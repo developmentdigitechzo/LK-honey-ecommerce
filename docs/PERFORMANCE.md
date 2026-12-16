@@ -90,7 +90,7 @@ Treat the numbers above as hypotheses. Measure with `npm run load` (below) and r
 | `PG_POOLER` | auto | `transaction` / `session` / `direct` to override detection |
 | `DB_SKIP_RUNTIME_MIGRATIONS` | unset | `1` after `npm run db:setup` to skip the cold-start schema check |
 | `CACHE_TTL_SECONDS` | unset | `0` disables the in-process cache; a number caps the default TTLs (max 4x the default) |
-| `RATE_LIMIT_STORE` | unset | `postgres` = shared atomic limiter for logins / `rateLimitDistributed` |
+| `RATE_LIMIT_STORE` | unset (= `postgres` automatically when a database is set on Vercel / Netlify / PM2 cluster / `MULTI_INSTANCE=1`, else per process) | `postgres` = shared atomic limiter for login, create-order, place-order, reorder, cart-capture; `memory` = force per process |
 | `IMAGES_UNOPTIMIZED` | unset | `1` serves images as-is |
 
 ## Load test
