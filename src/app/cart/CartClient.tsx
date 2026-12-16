@@ -8,29 +8,39 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
+import { Banner } from "@astryxdesign/core/Banner";
 import { useCart } from "@/context/CartContext";
+import { ReorderPanel } from "@/components/shop/Reorder";
+import { CartPairs } from "@/components/shop/PairsWellWith";
+import { RecentlyViewed } from "@/components/shop/RecentlyViewed";
+import { HelpChoosing } from "@/components/shop/HelpChoosing";
 import { PageContainer } from "@/components/shop/StorePage";
 import { CartLines } from "@/components/shop/CartLines";
 import { CouponBox } from "@/components/shop/CouponBox";
 import { OrderTotals } from "@/components/shop/OrderTotals";
 import { FreeShippingProgress } from "@/components/shop/CartDrawer";
 import { readSavedCoupon, saveCoupon, useQuote } from "@/components/shop/useShop";
-import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
 
 export function CartClient() {
-  const { cart, isHydrated, subtotal, totalItems, unavailableItems } = useCart();
+  const { cart, isHydrated, subtotal, totalItems, unavailableItems, syncWithCatalogue, showToast } = useCart();
   const [coupon, setCoupon] = useState("");
   useEffect(() => setCoupon(readSavedCoupon()), []);
+  // Opening the cart re-checks it against the live catalogue (removed products, new stock limits).
+  useEffect(() => {
+    if (isHydrated) syncWithCatalogue().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHydrated]);
   const sellable = unavailableItems.length === 0;
   const { state, refresh } = useQuote(cart, { couponCode: coupon || undefined, enabled: isHydrated && sellable });
 
   // A coupon that stops applying (cart changed) is dropped so checkout never fails on it.
   useEffect(() => {
     if (state.status === "error" && state.error.code === "coupon" && coupon) {
+      showToast("Coupon removed", `${coupon} no longer applies to this cart, so it was removed.`, undefined, "info");
       setCoupon("");
       saveCoupon("");
     }
-  }, [state, coupon]);
+  }, [state, coupon, showToast]);
 
   if (!isHydrated) {
     return (
@@ -45,6 +55,7 @@ export function CartClient() {
   if (cart.length === 0) {
     return (
       <PageContainer narrow>
+        <ReorderPanel />
         <div className="rounded-container border border-border bg-surface py-12">
           <EmptyState
             headingLevel={1}
@@ -54,6 +65,9 @@ export function CartClient() {
             actions={<Button label="Shop now" variant="honey" href="/shop" as={Link} icon={<ArrowRight size={16} />} />}
           />
         </div>
+        <div className="mt-10">
+          <RecentlyViewed />
+        </div>
       </PageContainer>
     );
   }
@@ -62,7 +76,18 @@ export function CartClient() {
 
   return (
     <PageContainer>
+      <ReorderPanel />
       <Heading level={1}>{`Your cart (${totalItems})`}</Heading>
+      {!sellable && (
+        <div role="alert" className="mt-4">
+          <Banner
+            status="warning"
+            title="Some items can no longer be bought"
+            description={`${unavailableItems.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight})`).join(", ")}. Remove ${unavailableItems.length === 1 ? "it" : "them"} to check out.`}
+            collapsible={false}
+          />
+        </div>
+      )}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_24rem] lg:gap-10">
         <section className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6" aria-label="Items">
           <FreeShippingProgress />
@@ -82,11 +107,6 @@ export function CartClient() {
               }}
             />
             <OrderTotals state={state} onRetry={refresh} estimateSubtotal={subtotal} />
-            {!sellable && (
-              <Text size="sm" color="primary">
-                Remove unavailable items to check out.
-              </Text>
-            )}
             <Button
               label="Checkout"
               variant="honey"
@@ -104,13 +124,12 @@ export function CartClient() {
               </Text>
             </span>
           </div>
-          <WhatsAppButton
-            message={`Hi, I need help with my order:\n${cart.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight}) x ${i.quantity}`).join("\n")}`}
-            label="Need help? WhatsApp us"
-            variant="ghost"
-            isFullWidth
-          />
+          <HelpChoosing compact context={`I have this in my cart:\n${cart.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight}) x ${i.quantity}`).join("\n")}`} />
         </aside>
+      </div>
+      <div className="mt-12 flex flex-col gap-10">
+        <CartPairs cartProducts={cart.map((i) => i.product)} />
+        <RecentlyViewed />
       </div>
     </PageContainer>
   );

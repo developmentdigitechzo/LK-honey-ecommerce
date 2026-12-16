@@ -407,8 +407,8 @@ await check("EV-03", "Double-click on Place order / Pay sends exactly one reques
   await f.getByLabel(/^Address/).fill("12 Main Street, KTC Nagar");
   await f.getByLabel(/Town/).fill("Tirunelveli");
   await f.getByLabel(/PIN code/).fill("627011");
-  await settle(page, 1500);
-  await page.getByRole("button", { name: /^Pay/ }).dblclick();
+  await page.getByRole("button", { name: /^Pay ₹/ }).waitFor({ timeout: 30000 }); // server quote ready
+  await page.getByRole("button", { name: /^Pay ₹/ }).dblclick();
   await page.waitForTimeout(2500);
   const alerts = (await page.locator("[role=alert]").allInnerTexts()).join(" ");
   await context.close();

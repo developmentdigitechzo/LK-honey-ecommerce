@@ -38,7 +38,7 @@ export function BrandStory({ image }: { image: string | null }) {
               A short list, <span className="lk-gold-text">kept with care.</span>
             </h2>
             <p className="m-0 max-w-md text-lg leading-relaxed text-cream/80">
-              {BRAND.name} is a honey brand from {BRAND.contact.locality}, {BRAND.contact.city}. We keep the range small: three honeys and, soon, honey mixed nuts.
+              {BRAND.name} is a honey brand from {BRAND.contact.locality}, {BRAND.contact.city}. We keep the range small.
             </p>
             <Button label="Our story" variant="secondary" href="/about" as={Link} endContent={<ArrowRight className="size-4" />} />
           </Reveal>

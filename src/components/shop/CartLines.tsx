@@ -7,6 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import type { CartItem } from "@/types";
 import { getAvailability } from "@/lib/catalog";
+import { packRows } from "@/lib/pack-compare";
 import { useCart } from "@/context/CartContext";
 import { formatINR } from "@/components/brand/PriceTag";
 import { ProductImage } from "./ProductImage";
@@ -16,7 +17,7 @@ const sizeOf = (i: CartItem) => i.selectedWeight || i.product.weight || "";
 
 /** Line items with pack size, stepper, remove (with an Undo bar for 5 s). Shared by the drawer and the cart page. */
 export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => void; compact?: boolean }) {
-  const { cart, updateQuantity, removeFromCart, restoreItem, getItemUnitPrice, getLineMax } = useCart();
+  const { cart, updateQuantity, removeFromCart, restoreItem, changeLineSize, getItemUnitPrice, getLineMax } = useCart();
   const [removed, setRemoved] = useState<{ item: CartItem; index: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -96,6 +97,7 @@ export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => 
                   />
                   <Button size="sm" variant="ghost" label="Remove" onClick={() => remove(item)} />
                 </div>
+                {a.purchasable && !compact && <SizeNudge item={item} size={size} onSwitch={(to) => changeLineSize(item.product.id, size, to)} />}
                 {a.purchasable && item.quantity > max && (
                   <Text size="sm" color="primary">{`Only ${max} available. Please reduce the quantity.`}</Text>
                 )}
@@ -104,6 +106,23 @@ export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => 
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** "Pick the right size" in the cart: only when another pack really costs less per 100 g (computed from the real prices). */
+function SizeNudge({ item, size, onSwitch }: { item: CartItem; size: string; onSwitch: (to: string) => void }) {
+  const rows = packRows(item.product);
+  const here = rows.find((r) => r.size === size);
+  if (!here || rows.length < 2) return null;
+  const better = rows
+    .filter((r) => r.size !== size && r.purchasable && r.per100 < here.per100 * 0.995)
+    .sort((a, b) => a.per100 - b.per100)[0];
+  if (!better) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-element bg-honey-tint px-3 py-2" data-testid="size-nudge">
+      <Text size="sm">{`${better.size}: ${formatINR(better.per100)} per 100 g (this pack ${formatINR(here.per100)})`}</Text>
+      <Button size="sm" variant="secondary" label={`Switch to ${better.size}`} onClick={() => onSwitch(better.size)} />
     </div>
   );
 }

@@ -133,6 +133,20 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/** Plain-language reason a reordered pack could not be added. */
+function skipReason(reason?: string): string {
+  switch (reason) {
+    case "out_of_stock":
+      return "sold out right now";
+    case "enquiry_only":
+      return "price coming soon, ask us on WhatsApp";
+    case "no_variant":
+      return "that pack size is no longer sold";
+    default:
+      return "no longer available";
+  }
+}
+
 /** Max units for one pack line, given the rest of the cart (mirrors resolveLinesAgainst on the server). */
 function lineMaxFor(cart: CartItem[], product: Product, size: string): number {
   const a = getAvailability(product, size || null);
@@ -347,7 +361,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const size = variant?.size || l.size || product.weight || "";
         const a = getAvailability(product, size || null);
         if (!a.purchasable) {
-          result.skipped.push({ name: product.name, size, reason: a.reason === "enquiry_only" ? "price coming soon" : a.label.toLowerCase() });
+          result.skipped.push({ name: product.name, size, reason: skipReason(a.reason) });
           continue;
         }
         const current = cartRef.current;

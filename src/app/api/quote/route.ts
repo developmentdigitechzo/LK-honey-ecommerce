@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { parseCartLines, priceCart } from "@/lib/pricing";
 import { rateLimit } from "@/lib/rate-limit";
 import { readJsonObject } from "@/lib/http";
+import { isDbBusyError } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, ...quote }, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
     console.error("POST /api/quote:", e?.message);
-    return NextResponse.json({ success: false, error: "Could not price the cart." }, { status: 500 });
+    // Pool exhausted / DB overloaded: tell the client to retry shortly instead of a generic failure.
+    const busy = isDbBusyError(e);
+    return NextResponse.json(
+      { success: false, error: busy ? "We are very busy right now. Please try again in a few seconds." : "Could not price the cart." },
+      { status: busy ? 503 : 500, headers: { "Cache-Control": "no-store", ...(busy ? { "Retry-After": "3" } : {}) } }
+    );
   }
 }

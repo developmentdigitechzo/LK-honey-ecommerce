@@ -25,7 +25,12 @@ function CollectionCard({ product, index }: { product: Product; index: number })
             {image ? (
               <Image src={image} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover" />
             ) : (
-              <ProductVisual slug={product.slug} name={product.name} decorative className="max-h-full w-auto" />
+              <>
+                <ProductVisual slug={product.slug} name={product.name} decorative className="max-h-full w-auto" />
+                <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
+                  Illustration
+                </span>
+              </>
             )}
           </span>
           {enquiry && (
@@ -88,12 +93,13 @@ function CollectionCard({ product, index }: { product: Product; index: number })
 
 /** "The collection": every published product, with real sizes and prices from the store. */
 export function HoneyCollection({ products }: { products: Product[] }) {
+  const soon = products.filter((p) => isEnquiryOnly(p)).map((p) => p.name);
   return (
     <Section tone="white" space="lg" id="collection" aria-label="The collection">
       <SectionHeading
         eyebrow="The collection"
-        title="Three honeys. One standard."
-        subtitle="And honey mixed nuts, coming soon."
+        title="The range"
+        subtitle={soon.length ? `${soon.join(" and ")} coming soon.` : undefined}
         action={<Button label="Shop all" variant="ghost" href="/shop" as={Link} endContent={<ArrowRight className="size-4" />} />}
       />
       {products.length === 0 ? (

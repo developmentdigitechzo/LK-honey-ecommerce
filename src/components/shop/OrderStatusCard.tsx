@@ -12,7 +12,7 @@ import { OrderTimeline } from "./OrderTimeline";
 import type { PublicOrder } from "./shop-api";
 
 /** Order view shared by tracking, confirmation and account history. Only shows fields the public API returns. */
-export function OrderStatusCard({ order, headingLevel = 2 }: { order: PublicOrder; headingLevel?: 2 | 3 }) {
+export function OrderStatusCard({ order, headingLevel = 2, actions }: { order: PublicOrder; headingLevel?: 2 | 3; actions?: React.ReactNode }) {
   const paid = order.paymentStatus === "Paid";
   return (
     <article className="flex flex-col gap-5 rounded-container border border-border bg-surface p-4 sm:p-6" data-testid="order-card">
@@ -85,6 +85,7 @@ export function OrderStatusCard({ order, headingLevel = 2 }: { order: PublicOrde
           </dd>
         </div>
       </dl>
+      {actions && <div className="flex flex-wrap gap-2 border-t border-border pt-4">{actions}</div>}
     </article>
   );
 }

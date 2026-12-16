@@ -200,9 +200,9 @@ function Audience({ contacts, reload, act }: { contacts: Contact[] | null; reloa
                 }
                 endContent={
                   c.optedOut ? (
-                    <Button size="sm" label="Re-subscribe" onClick={() => setResub(c)} />
+                    <Button label="Re-subscribe" onClick={() => setResub(c)} />
                   ) : (
-                    <Button size="sm" variant="ghost" label="Opt out" onClick={() => act({ action: "set_optout", phone: c.phone, optedOut: true }, "Opted out. No more messages.")} />
+                    <Button variant="ghost" label="Opt out" onClick={() => act({ action: "set_optout", phone: c.phone, optedOut: true }, "Opted out. No more messages.")} />
                   )
                 }
               />
@@ -322,9 +322,9 @@ function RestockAlertsView({ list, reload, say }: { list: any[] | null; reload: 
                     <Text type="supporting" color="secondary">{r.productName}{r.variantSize ? ` · ${r.variantSize}` : " · any pack"}</Text>
                     <Text type="supporting" color="secondary" className="break-all">{[r.phone ? `+${r.phone}` : "", r.email].filter(Boolean).join(" · ")} · {fmtDate(r.createdAt)}</Text>
                     <HStack gap={2} wrap="wrap">
-                      <Button size="sm" label="Send alert" icon={<Icon icon={BellRing} />} onClick={() => setFiring(r)} />
-                      {r.productSlug ? <Button size="sm" variant="ghost" label="View product" href={`/product/${r.productSlug}`} target="_blank" rel="noopener noreferrer" /> : null}
-                      <Button size="sm" variant="ghost" label="Remove" icon={<Icon icon={Trash2} />} onClick={() => setRemoving(r)} />
+                      <Button label="Send alert" icon={<Icon icon={BellRing} />} onClick={() => setFiring(r)} />
+                      {r.productSlug ? <Button variant="ghost" label="View product" href={`/product/${r.productSlug}`} target="_blank" rel="noopener noreferrer" /> : null}
+                      <Button variant="ghost" label="Remove" icon={<Icon icon={Trash2} />} onClick={() => setRemoving(r)} />
                     </HStack>
                   </VStack>
                 }

@@ -1,95 +1,66 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { ProductVisual, Reveal, Section, SectionHeading } from "@/components/brand";
+import type { Product } from "@/types";
+import { isEnquiryOnly } from "@/lib/catalog";
+import { packRows, lowestPer100 } from "@/lib/pack-compare";
+import { Reveal, Section, SectionHeading, formatINR } from "@/components/brand";
+import { ProductImage } from "@/components/shop/ProductImage";
 
 /**
- * "Choose your honey": a tasting-card guide. Copy is deliberately neutral:
- * a colour cue and everyday culinary pairings only (no health, purity or origin claims).
+ * "Compare the packs": every buyable honey with its real packs, prices and price per 100 g.
+ * All of it comes from the product store (names, packs, prices, and the owner's optional `tasteNote`).
+ * Nothing about colour, taste or pairings is written here: if the owner has not supplied a taste line, none is shown.
  */
-const GUIDE = [
-  {
-    slug: "eucalyptus-honey",
-    name: "Eucalyptus Honey",
-    colour: "Light gold",
-    swatch: "bg-honey-200",
-    mood: "For every day",
-    pairs: ["Morning tea", "Toast", "Curd & fruit"],
-  },
-  {
-    slug: "wild-forest-honey",
-    name: "Wild Forest Honey",
-    colour: "Deep amber",
-    swatch: "bg-honey-700",
-    mood: "Bold and rich",
-    pairs: ["Pancakes & dosa", "Porridge", "Roasted nuts"],
-  },
-  {
-    slug: "kashmir-saffron-honey",
-    name: "Kashmir Saffron Honey",
-    colour: "Golden, with saffron",
-    swatch: "bg-honey-400",
-    mood: "For special moments",
-    pairs: ["Warm milk", "Payasam & desserts", "Gifting"],
-  },
-] as const;
+export function FlavourGuide({ products }: { products: Product[] }) {
+  const list = products.filter((p) => !isEnquiryOnly(p)).slice(0, 4);
+  if (list.length < 2) return null;
 
-export function FlavourGuide({ available }: { available: Set<string> }) {
   return (
-    <Section tone="honey" space="lg" aria-label="Choose your honey">
-      <SectionHeading eyebrow="Choose your honey" title="Find your jar" align="center" subtitle="Three characters, one for every table." />
-      <ol className="m-0 grid list-none gap-4 p-0 md:grid-cols-3 md:gap-6">
-        {GUIDE.map((g, i) => {
-          const live = available.has(g.slug);
-          const body = (
-            <>
-              <span className="flex items-start justify-between gap-3">
-                <span className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold uppercase tracking-widest text-honey-deep">{`0${i + 1} · ${g.mood}`}</span>
-                  <span className="font-serif text-2xl font-bold leading-tight text-ink">{g.name}</span>
-                </span>
-                <ProductVisual slug={g.slug} name={g.name} size={64} decorative className="shrink-0 transition-transform duration-medium ease-standard group-hover:-rotate-6" />
-              </span>
-              <span className="flex items-center gap-2 text-sm text-secondary">
-                <span aria-hidden="true" className={`size-4 rounded-full ring-2 ring-surface ${g.swatch}`} />
-                <span>
-                  <span className="sr-only">Colour: </span>
-                  {g.colour}
-                </span>
-              </span>
-              <span className="flex flex-col gap-2 border-t border-border pt-4">
-                <span className="text-xs font-semibold uppercase tracking-widest text-secondary">Pairs with</span>
-                <span className="flex flex-wrap gap-1.5">
-                  {g.pairs.map((p) => (
-                    <span key={p} className="rounded-full bg-honey-tint px-2.5 py-1 text-xs font-medium text-ink">
-                      {p}
-                    </span>
-                  ))}
-                </span>
-              </span>
-              {live && (
-                <span className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-honey-deep">
-                  View honey <ArrowUpRight aria-hidden="true" className="size-4 transition-transform duration-fast group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                </span>
-              )}
-            </>
-          );
-          const cls =
-            "group flex h-full flex-col gap-4 rounded-container border border-border bg-surface p-5 shadow-low transition-[box-shadow,transform] duration-medium ease-standard sm:p-6";
+    <Section tone="honey" space="lg" aria-label="Compare the packs">
+      <SectionHeading eyebrow="Choose your honey" title="Compare the packs" align="center" subtitle="Real prices, with the price per 100 g so you can compare sizes." />
+      <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-3 md:gap-6">
+        {list.map((p, i) => {
+          const rows = packRows(p);
+          const best = lowestPer100(rows);
+          const packs = rows.length ? rows : (p.variants || []).filter((v) => Number(v.price) > 0).map((v) => ({ size: v.size, price: Number(v.price), per100: 0, grams: 0, purchasable: true }));
           return (
-            <li key={g.slug}>
+            <li key={p.id}>
               <Reveal delay={i * 80} className="h-full">
-                {live ? (
-                  <Link href={`/product/${g.slug}`} className={`${cls} hover:-translate-y-1 hover:shadow-med`}>
-                    {body}
-                  </Link>
-                ) : (
-                  <div className={cls}>{body}</div>
-                )}
+                <Link
+                  href={`/product/${p.slug}`}
+                  className="group flex h-full flex-col gap-4 rounded-container border border-border bg-surface p-4 shadow-low transition-[box-shadow,transform] duration-medium ease-standard hover:-translate-y-1 hover:shadow-med motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-5"
+                >
+                  <span className="flex items-center gap-4">
+                    <span className="relative size-20 shrink-0 overflow-hidden rounded-element border border-border">
+                      <ProductImage src={p.image} slug={p.slug} name={p.name} sizes="80px" showIllustrationLabel={false} />
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <span className="font-serif text-xl font-bold leading-tight text-ink sm:text-2xl">{p.name}</span>
+                      {p.tasteNote && <span className="text-sm text-secondary">{p.tasteNote}</span>}
+                    </span>
+                  </span>
+                  <ul className="m-0 flex list-none flex-col divide-y divide-border border-t border-border p-0" aria-label={`${p.name} packs`}>
+                    {packs.map((r) => (
+                      <li key={r.size} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                        <span className="font-semibold text-ink">{r.size}</span>
+                        <span className="flex items-baseline gap-2 tabular-nums">
+                          <span className="text-ink">{formatINR(r.price)}</span>
+                          {r.per100 > 0 && <span className="text-secondary">{`${formatINR(r.per100)} / 100 g`}</span>}
+                          {best?.size === r.size && <span className="sr-only">Lowest price per 100 g</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <span className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-honey-deep">
+                    View {p.name}
+                    <ArrowUpRight aria-hidden="true" className="size-4 transition-transform duration-fast group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                  </span>
+                </Link>
               </Reveal>
             </li>
           );
         })}
-      </ol>
+      </ul>
     </Section>
   );
 }

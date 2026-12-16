@@ -28,7 +28,7 @@ export const SECTION_LABELS: Record<Section, string> = {
   catalog: "Products, categories, banners",
   orders: "Orders & customers",
   inbox: "Inquiries & reviews",
-  marketing: "WhatsApp, broadcasts, popups, announcement bar, subscribers, coupons",
+  marketing: "WhatsApp, automations, broadcasts, popups, announcement bar, subscribers, coupons",
   blog: "Blog",
   settings: "Store settings & admin password",
   team: "Audit log",
@@ -46,6 +46,7 @@ const PAGE_RULES: [string, Section][] = [
   ["/admin/coupons", "marketing"],
   ["/admin/subscribers", "marketing"],
   ["/admin/whatsapp", "marketing"],
+  ["/admin/automations", "marketing"],
   ["/admin/popups", "marketing"],
   ["/admin/blog", "blog"],
   ["/admin/settings", "settings"],
@@ -55,6 +56,7 @@ const PAGE_RULES: [string, Section][] = [
 
 const API_RULES: [string, Section][] = [
   ["/api/admin/whatsapp", "marketing"],
+  ["/api/admin/automations", "marketing"],
   ["/api/admin/popups", "marketing"],
   ["/api/admin/announcements", "marketing"],
   ["/api/admin/broadcasts", "marketing"],

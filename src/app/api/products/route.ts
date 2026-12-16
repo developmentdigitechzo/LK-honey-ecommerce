@@ -15,6 +15,8 @@ import {
 import { getVerifiedAdmin, requireAdmin } from "@/lib/admin-guard";
 import { readJsonObject } from "@/lib/http";
 import { withUsableImages } from "@/lib/product-images";
+import { isDbBusyError } from "@/lib/db";
+import { publicCacheHeaders, PRIVATE_NO_STORE } from "@/lib/http-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -23,25 +25,28 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const isAdmin = !!(await getVerifiedAdmin(req));
     const id = searchParams.get("id");
+    // Admin reads skip the in-process cache (the editor needs the exact current row / updatedAt) and are never shared-cacheable.
+    const readOpts = { fresh: isAdmin };
+    const headers = isAdmin ? PRIVATE_NO_STORE : publicCacheHeaders(req, { sMaxAge: 30, swr: 120 });
     if (id) {
-      const product = await getProductByIdFromDb(id);
+      const product = await getProductByIdFromDb(id, readOpts);
       // Unpublished/draft products are only visible to the admin
       if (!product || (!isAdmin && product.status !== "Published")) {
-        return NextResponse.json({ success: false, error: "Product not found" }, { status: 404 });
+        return NextResponse.json({ success: false, error: "Product not found" }, { status: 404, headers: isAdmin ? PRIVATE_NO_STORE : undefined });
       }
-      return NextResponse.json({ success: true, product: isAdmin ? product : withUsableImages(product) });
+      return NextResponse.json({ success: true, product: isAdmin ? product : withUsableImages(product) }, { headers });
     }
 
     // Visitors only ever get published products; admins can filter by any status
     const status = isAdmin ? searchParams.get("status") || undefined : "published";
-    const products = await getProductsFromDb(status);
+    const products = await getProductsFromDb(status, readOpts);
     // Visitors only get photo paths that really exist (the storefront then never requests a missing file).
-    return NextResponse.json({ success: true, products: isAdmin ? products : products.map(withUsableImages) });
+    return NextResponse.json({ success: true, products: isAdmin ? products : products.map((p) => withUsableImages(p)) }, { headers });
   } catch (err: any) {
     console.error("GET /api/products:", err);
     return NextResponse.json(
       { success: false, error: "Failed to fetch products" },
-      { status: 500 }
+      { status: isDbBusyError(err) ? 503 : 500, headers: { "Cache-Control": "no-store", ...(isDbBusyError(err) ? { "Retry-After": "3" } : {}) } }
     );
   }
 }

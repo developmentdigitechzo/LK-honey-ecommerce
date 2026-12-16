@@ -8,7 +8,8 @@ import {
   deleteCategoryFromDb,
   categorySlugTaken,
 } from "@/lib/categories-store";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdmin, getVerifiedAdmin } from "@/lib/admin-guard";
+import { publicCacheHeaders, PRIVATE_NO_STORE } from "@/lib/http-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -19,13 +20,15 @@ export async function GET(req: NextRequest) {
     const slug = searchParams.get("slug");
     const id = searchParams.get("id");
     const publishedOnly = searchParams.get("published") === "true";
+    const isAdmin = !!(await getVerifiedAdmin(req));
+    const headers = isAdmin ? PRIVATE_NO_STORE : publicCacheHeaders(req, { sMaxAge: 60, swr: 300 });
 
     if (slug) {
       const cat = await getCategoryBySlugFromDb(slug);
       if (!cat) {
         return NextResponse.json({ success: false, error: "Category not found" }, { status: 404 });
       }
-      return NextResponse.json({ success: true, category: cat });
+      return NextResponse.json({ success: true, category: cat }, { headers });
     }
 
     if (id) {
@@ -33,11 +36,11 @@ export async function GET(req: NextRequest) {
       if (!cat) {
         return NextResponse.json({ success: false, error: "Category not found" }, { status: 404 });
       }
-      return NextResponse.json({ success: true, category: cat });
+      return NextResponse.json({ success: true, category: cat }, { headers });
     }
 
-    const categories = await getCategoriesFromDb(publishedOnly ? "published" : undefined);
-    return NextResponse.json({ success: true, categories });
+    const categories = await getCategoriesFromDb(publishedOnly ? "published" : undefined, { fresh: isAdmin });
+    return NextResponse.json({ success: true, categories }, { headers });
   } catch (error: any) {
     console.error("GET /api/categories error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

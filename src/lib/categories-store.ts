@@ -3,6 +3,7 @@ import path from "path";
 import { Category } from "@/types";
 import { getAllProducts, getCustomProducts, saveCustomProducts } from "@/lib/products-store";
 import { getDbPool } from "./db";
+import { cached, invalidateAndRevalidate } from "./cache";
 import { dataDir, seedDir } from "./data-dir";
 
 const dataFile = () => dataDir("custom-categories.json");
@@ -20,7 +21,13 @@ export function mapDbRowToCategory(row: any): Category {
   };
 }
 
-export async function getCategoriesFromDb(status?: string): Promise<Category[]> {
+export async function getCategoriesFromDb(status?: string, opts?: { fresh?: boolean }): Promise<Category[]> {
+  // One cached read of every category (with live product counts); the "published" view is a cheap filter on it.
+  const cats = await cached("categories", "all", { ttlSeconds: 30, fresh: opts?.fresh }, loadAllCategories);
+  return status === "published" ? cats.filter((c) => c.status !== "Unpublished") : cats;
+}
+
+async function loadAllCategories(): Promise<Category[]> {
   const pool = getDbPool();
   if (pool) {
     try {
@@ -38,16 +45,12 @@ export async function getCategoriesFromDb(status?: string): Promise<Category[]> 
         FROM categories c
         ORDER BY c.sort_order ASC NULLS LAST, c.name ASC;
       `);
-      const cats = res.rows.map(mapDbRowToCategory);
-      if (status === "published") {
-        return cats.filter((c) => c.status !== "Unpublished");
-      }
-      return cats;
+      return res.rows.map(mapDbRowToCategory);
     } catch (err: any) {
       console.error("Error fetching categories from DB:", err.message);
     }
   }
-  return status === "published" ? getPublishedCategories() : getAllCategories();
+  return getAllCategories();
 }
 
 export async function getCategoryByIdFromDb(id: string): Promise<Category | null> {
@@ -103,6 +106,7 @@ export async function addCategoryToDb(data: Partial<Category>): Promise<Category
         RETURNING *;
       `;
       const res = await pool.query(query, [id, slug, name, image, description, 0, status]);
+      invalidateAndRevalidate("categories");
       return mapDbRowToCategory(res.rows[0]);
     } catch (err: any) {
       console.error("Error adding category to DB:", err.message);
@@ -178,6 +182,7 @@ export async function updateCategoryInDb(id: string, updates: Partial<Category>)
           )
           .catch((e: any) => console.error("Could not relink products to the renamed category:", e.message));
       }
+      invalidateAndRevalidate("categories", "products");
       return mapDbRowToCategory(res.rows[0]);
     } catch (err: any) {
       console.error("Error updating category in DB:", err.message);
@@ -191,6 +196,7 @@ export async function deleteCategoryFromDb(id: string): Promise<boolean> {
   if (pool) {
     try {
       const res = await pool.query("DELETE FROM categories WHERE id = $1 RETURNING id", [id]);
+      invalidateAndRevalidate("categories");
       return res.rows.length > 0;
     } catch (err: any) {
       console.error("Error deleting category from DB:", err.message);
@@ -216,6 +222,7 @@ export function saveCustomCategories(categories: Category[]): void {
     const f = dataFile();
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, JSON.stringify(categories, null, 2), "utf-8");
+    invalidateAndRevalidate("categories");
   } catch (err) {
     console.error("Error saving categories:", err);
   }

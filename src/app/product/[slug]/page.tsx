@@ -9,6 +9,8 @@ import { getProductBySlugFromDb, getProductsFromDb } from "@/lib/products-store"
 import { getReviewsFromDb } from "@/lib/reviews-store";
 import { getAvailability, isEnquiryOnly, isPublished } from "@/lib/catalog";
 import { BRAND } from "@/config/brand";
+import { withUsableImages } from "@/lib/product-images";
+import { pairsFor } from "@/lib/pairs";
 import type { Product } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +19,7 @@ const siteUrl = BRAND.siteUrl.replace(/\/$/, "");
 
 async function load(slug: string): Promise<Product | null> {
   const p = await getProductBySlugFromDb(slug).catch(() => null);
-  return p && isPublished(p) ? p : null;
+  return p && isPublished(p) ? withUsableImages(p) : null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -81,8 +83,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const reviews: ProductReview[] = allReviews
     .filter((r) => r.status === "approved" && (r.productName || "").trim().toLowerCase() === product.name.trim().toLowerCase())
     .map((r) => ({ id: r.id, name: r.name, rating: r.rating, title: r.title, comment: r.comment, date: r.date, verified: r.verified }));
-  const others = all.filter((p) => p.id !== product.id);
-  const related = [...others.filter((p) => p.categorySlug === product.categorySlug), ...others.filter((p) => p.categorySlug !== product.categorySlug)].slice(0, 4);
+  // "Pairs well with": the owner's list (product.relatedIds) or, by default, the other products of the same kind (other honeys).
+  const pairs = pairsFor(product, all.map((p) => withUsableImages(p)), 4);
 
   return (
     <div className="flex min-h-screen flex-col bg-body">
@@ -94,7 +96,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           // JSON.stringify of catalogue data; "<" escaped so text cannot close the script tag.
           dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(product, reviews)).replace(/</g, "\\u003c") }}
         />
-        <ProductDetailClient product={product} reviews={reviews} related={related} productUrl={`${siteUrl}/product/${product.slug}`} />
+        <ProductDetailClient product={product} reviews={reviews} pairs={pairs} productUrl={`${siteUrl}/product/${product.slug}`} />
       </main>
       <Footer />
     </div>

@@ -2,6 +2,64 @@ import { Pool, PoolConfig } from "pg";
 
 let pool: Pool | null = null;
 
+const intEnv = (env: Record<string, string | undefined>, name: string, fallback: number, min = 0): number => {
+  const n = Number(env[name]);
+  return Number.isFinite(n) && env[name] !== undefined && env[name] !== "" ? Math.max(min, Math.floor(n)) : fallback;
+};
+
+/** True for PgBouncer / Supavisor transaction-mode endpoints (Supabase pooler port 6543, or ?pgbouncer=true). */
+export function isTransactionPooler(dbUrl: string | undefined, env: Record<string, string | undefined> = process.env): boolean {
+  if (env.PG_POOLER === "transaction") return true;
+  if (env.PG_POOLER === "session" || env.PG_POOLER === "direct") return false;
+  return !!dbUrl && (/[:@][^/@]*:6543(\/|\?|$)/.test(dbUrl) || /[?&]pgbouncer=true/i.test(dbUrl));
+}
+
+/**
+ * Pool sizing / timeouts, all overridable by env. Defaults:
+ *  - serverless (VERCEL): max 3 per instance (many instances x few connections, behind a pooler), 10 s idle, instances may exit when idle.
+ *  - long-running (VPS / PM2 / Passenger): max 10, 30 s idle.
+ * PG_POOL_MAX, PG_IDLE_TIMEOUT_MS, PG_CONNECT_TIMEOUT_MS (wait for a free connection; fail fast instead of piling up),
+ * PG_STATEMENT_TIMEOUT_MS (server side, 0 = off), PG_QUERY_TIMEOUT_MS (client side), PG_MAX_USES (recycle a connection).
+ * With a transaction pooler the server-side statement_timeout startup parameter is NOT sent (PgBouncer rejects
+ * unknown startup parameters); the client-side query timeout still applies. Set PG_STATEMENT_TIMEOUT_MS explicitly
+ * to force it (e.g. when the role has its own default via ALTER ROLE ... SET statement_timeout).
+ */
+export function poolOptionsFor(dbUrl: string | undefined, env: Record<string, string | undefined> = process.env): PoolConfig {
+  const serverless = !!env.VERCEL;
+  const pooled = isTransactionPooler(dbUrl, env);
+  const explicitStatement = env.PG_STATEMENT_TIMEOUT_MS !== undefined && env.PG_STATEMENT_TIMEOUT_MS !== "";
+  const statementMs = intEnv(env, "PG_STATEMENT_TIMEOUT_MS", 15000);
+  const opts: PoolConfig = {
+    max: intEnv(env, "PG_POOL_MAX", serverless ? 3 : 10, 1),
+    idleTimeoutMillis: intEnv(env, "PG_IDLE_TIMEOUT_MS", serverless ? 10000 : 30000),
+    connectionTimeoutMillis: intEnv(env, "PG_CONNECT_TIMEOUT_MS", 8000, 1),
+    query_timeout: intEnv(env, "PG_QUERY_TIMEOUT_MS", 20000),
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
+    maxUses: intEnv(env, "PG_MAX_USES", 7500, 0),
+    allowExitOnIdle: serverless,
+    application_name: "lk-honey-web",
+  };
+  if (statementMs > 0 && (!pooled || explicitStatement)) opts.statement_timeout = statementMs;
+  if (!pooled) opts.idle_in_transaction_session_timeout = intEnv(env, "PG_IDLE_IN_TX_TIMEOUT_MS", 30000);
+  return opts;
+}
+
+/** True when an error means "no connection available / DB overloaded" (pool exhausted, connect timeout, too many clients). */
+export function isDbBusyError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  const msg = String(e?.message || "");
+  return (
+    /timeout exceeded when trying to connect|Connection terminated|too many clients|remaining connection slots|query read timeout|MaxClientsInSessionMode|max clients reached/i.test(msg) ||
+    ["53300", "57P01", "57P03", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED"].includes(String(e?.code))
+  );
+}
+
+/** Pool counters for health checks / logs. */
+export function poolStats() {
+  return pool ? { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount, max: (pool as any).options?.max } : null;
+}
+
 export function getDbPool(): Pool | null {
   if (pool) return pool;
 
@@ -29,9 +87,7 @@ export function getDbPool(): Pool | null {
       const config: PoolConfig = {
         connectionString: normalizedUrl,
         ssl: sslConfig,
-        max: process.env.VERCEL ? 3 : 10,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 10000,
+        ...poolOptionsFor(normalizedUrl),
       };
 
       pool = new Pool(config);
@@ -52,9 +108,7 @@ export function getDbPool(): Pool | null {
         user,
         password: cleanPassword,
         ssl: sslConfig,
-        max: process.env.VERCEL ? 3 : 10,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 10000,
+        ...poolOptionsFor(undefined),
       });
     }
 
@@ -112,15 +166,48 @@ DO $$ BEGIN
   END IF;
 END $$;`;
 
+/**
+ * Cheap check first: when every column / index the upgrade adds already exists, skip it. The upgrade's ALTER TABLE
+ * statements take an ACCESS EXCLUSIVE lock even when they change nothing, which is a problem when many serverless
+ * instances cold-start together on a sale day. DB_SKIP_RUNTIME_MIGRATIONS=1 skips it outright (after `npm run db:setup`).
+ */
+const MIGRATION_PROBE = `
+SELECT
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema() AND (
+     (table_name = 'orders' AND column_name IN ('customer_id', 'stock_deducted', 'idempotency_key')) OR
+     (table_name = 'coupons' AND column_name IN ('show_on_site', 'starts_at')) OR
+     (table_name = 'coupon_redemptions' AND column_name IN ('phone_key', 'email_key')) OR
+     (table_name = 'customers' AND column_name = 'session_version'))) AS cols,
+  to_regclass('uq_orders_idempotency_key') IS NOT NULL AS idx`;
+
 function installMigrationGate(p: Pool) {
   let ready: Promise<void> | null = null;
+  let retryAfter = 0;
   const origQuery = p.query.bind(p) as any;
   const origConnect = p.connect.bind(p) as any;
-  const gate = () =>
-    (ready ||= origQuery(RUNTIME_MIGRATIONS).then(
+  const run = async () => {
+    if (process.env.DB_SKIP_RUNTIME_MIGRATIONS === "1") return;
+    const probe = await origQuery(MIGRATION_PROBE);
+    const row = probe.rows[0];
+    if (Number(row?.cols) === 9 && row?.idx === true) return;
+    await origQuery(`SET LOCAL lock_timeout = '5s'; ${RUNTIME_MIGRATIONS}`);
+  };
+  const gate = () => {
+    if (ready) return ready;
+    if (Date.now() < retryAfter) return Promise.resolve();
+    const attempt: Promise<void> = run().then(
       () => undefined,
-      (e: any) => console.error("[db] runtime schema upgrade skipped:", e?.message)
-    ));
+      (e: any) => {
+        // Not fatal: the app keeps working on the existing schema. Retry later instead of never (e.g. the DB was
+        // briefly unreachable at boot), but at most once per 30 s so a broken DB is not hammered.
+        console.error("[db] runtime schema upgrade skipped:", e?.message);
+        retryAfter = Date.now() + 30_000;
+        if (ready === attempt) ready = null;
+      }
+    );
+    ready = attempt;
+    return attempt;
+  };
   (p as any).query = (...args: any[]) => {
     if (typeof args[args.length - 1] === "function") return origQuery(...args); // callback style: not used here
     return gate().then(() => origQuery(...args));

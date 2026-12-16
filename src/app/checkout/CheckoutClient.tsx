@@ -21,6 +21,8 @@ import { BRAND } from "@/config/brand";
 import { INDIAN_STATES } from "@/lib/shipping";
 import { LK_HEX } from "@/theme/tokens";
 import { useCart } from "@/context/CartContext";
+import { trackInitiateCheckout, trackPurchase } from "@/lib/meta-pixel";
+import { GIFT_NOTE_MAX } from "@/lib/gift-note";
 import { formatINR } from "@/components/brand/PriceTag";
 import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
 import { PageContainer } from "@/components/shop/StorePage";
@@ -34,10 +36,13 @@ import {
   isEmail,
   isIndianMobile,
   isPincode,
+  newAttemptKey,
   phoneDigits,
   placeCodOrder,
+  postOptIn,
   toLinePayload,
   verifyPayment,
+  type ApiError,
 } from "@/components/shop/shop-api";
 import { saveConfirmation } from "@/components/shop/confirmation";
 
@@ -53,7 +58,7 @@ type Form = {
 type Field = keyof Form;
 type Errors = Partial<Record<Field, string>>;
 
-const EMPTY: Form = { fullName: "", phone: "", email: "", address: "", city: "", state: "Tamil Nadu", pincode: "" };
+const EMPTY: Form = { fullName: "", phone: "", email: "", address: "", city: "", state: "", pincode: "" };
 
 function validate(f: Form): Errors {
   const e: Errors = {};
@@ -73,8 +78,23 @@ const ADDRESS: Field[] = ["address", "city", "state", "pincode"];
 type PayState =
   | { kind: "idle" }
   | { kind: "busy"; step: string }
-  | { kind: "error"; message: string; whatsapp?: boolean }
+  | {
+      kind: "error";
+      message: string;
+      whatsapp?: boolean;
+      /** Offer a "Review your cart" link (stock or availability changed). */
+      reviewCart?: boolean;
+      /** "warning" for things the shopper should simply re-check (price changed, coupon removed). */
+      tone?: "warning";
+    }
+  /** Razorpay took the payment but we could not confirm it yet: keep the details and let the shopper retry. */
+  | { kind: "verify_failed"; paymentId: string; message: string }
   | { kind: "dismissed" };
+
+type PaymentResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
+const PENDING_VERIFY_KEY = "lk_pending_verify";
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const isTransient = (e: ApiError) => e.status === 0 || e.status >= 500 || e.status === 429;
 
 declare global {
   interface Window {
@@ -152,11 +172,15 @@ function SummaryItems({ cart, unit }: { cart: CartItem[]; unit: (i: CartItem) =>
 
 export function CheckoutClient() {
   const router = useRouter();
-  const { cart, isHydrated, subtotal, getItemUnitPrice, unavailableItems, settings, clearCart } = useCart();
+  const { cart, isHydrated, subtotal, getItemUnitPrice, unavailableItems, settings, clearCart, showToast, syncWithCatalogue } = useCart();
   const [form, setForm] = useState<Form>(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [waOptIn, setWaOptIn] = useState(false);
+  const [refillOptIn, setRefillOptIn] = useState(false);
+  const [isGift, setIsGift] = useState(false);
+  const [giftNote, setGiftNote] = useState("");
+  const [serverErrors, setServerErrors] = useState<Errors>({});
   const [method, setMethod] = useState<"online" | "cod">("online");
   const [coupon, setCoupon] = useState("");
   const [saved, setSaved] = useState<{ name?: string; phone?: string; email?: string; address?: string } | null>(null);
@@ -164,6 +188,10 @@ export function CheckoutClient() {
   const inFlight = useRef(false);
   const rzpCache = useRef<{ key: string; orderId: string; amount: number; keyId: string; total: number } | null>(null);
   const done = useRef(false);
+  /** One id per checkout attempt (COD double-submit / retry protection). Renewed only when the payload changes or after success. */
+  const attempt = useRef<{ key: string; sig: string } | null>(null);
+  const paidResp = useRef<PaymentResponse | null>(null);
+  const beganCheckout = useRef(false);
 
   const codEnabled = settings?.codEnabled === true;
   useEffect(() => {
@@ -200,9 +228,15 @@ export function CheckoutClient() {
   }, []);
 
   const errors = useMemo(() => validate(form), [form]);
-  const show = (k: Field) => (submitted || touched[k]) && errors[k];
-  const status = (k: Field) => (show(k) ? { type: "error" as const, message: errors[k]! } : undefined);
-  const set = (k: Field) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const fieldError = (k: Field) => serverErrors[k] || ((submitted || touched[k]) && errors[k]) || undefined;
+  const status = (k: Field) => {
+    const m = fieldError(k);
+    return m ? { type: "error" as const, message: m } : undefined;
+  };
+  const set = (k: Field) => (v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    if (serverErrors[k]) setServerErrors((e) => ({ ...e, [k]: undefined }));
+  };
   const blur = (k: Field) => () => setTouched((t) => ({ ...t, [k]: true }));
   const contactDone = CONTACT.every((k) => !errors[k]);
   const addressDone = ADDRESS.every((k) => !errors[k]);
@@ -218,12 +252,39 @@ export function CheckoutClient() {
   });
   const quote = quoteState.status === "ready" ? quoteState.quote : undefined;
 
+  // A coupon that stops applying is dropped, and the shopper is told (the total changes when it goes).
   useEffect(() => {
     if (quoteState.status === "error" && quoteState.error.code === "coupon" && coupon) {
+      showToast("Coupon removed", `${coupon} no longer applies to this order, so it was removed.`, undefined, "info");
       setCoupon("");
       saveCoupon("");
     }
-  }, [quoteState, coupon]);
+  }, [quoteState, coupon, showToast]);
+
+  // begin_checkout (Meta InitiateCheckout): once per visit, when there is something to buy.
+  useEffect(() => {
+    if (!isHydrated || beganCheckout.current || cart.length === 0) return;
+    beganCheckout.current = true;
+    trackInitiateCheckout(
+      cart.map((i) => ({ id: i.product.id, name: `${i.product.name} (${i.selectedWeight || i.product.weight})`, price: getItemUnitPrice(i), quantity: i.quantity })),
+      subtotal
+    );
+  }, [isHydrated, cart, getItemUnitPrice, subtotal]);
+
+  // Resume: Razorpay took a payment earlier but confirming it failed (page closed / offline). Offer the retry again.
+  useEffect(() => {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(PENDING_VERIFY_KEY) || "null");
+      if (d?.resp?.razorpay_payment_id && d?.resp?.razorpay_order_id && d?.resp?.razorpay_signature) {
+        paidResp.current = d.resp;
+        setPay({
+          kind: "verify_failed",
+          paymentId: d.resp.razorpay_payment_id,
+          message: "We could not finish confirming your last payment. Your money is safe. Please try again.",
+        });
+      }
+    } catch {}
+  }, []);
 
   if (!isHydrated) {
     return (
@@ -260,21 +321,29 @@ export function CheckoutClient() {
     pincode: form.pincode.replace(/\D/g, ""),
   });
 
-  const succeed = (orderId: string, total: number, paymentMethod: string) => {
+  const succeed = (orderId: string, total: number, paymentMethod: string, pixelOrderId: string = orderId) => {
     done.current = true;
+    attempt.current = null; // the next checkout gets a fresh id
+    paidResp.current = null;
+    try {
+      sessionStorage.removeItem(PENDING_VERIFY_KEY);
+    } catch {}
     const c = customer();
     try {
       // Prefill for next time on this device (no street address stored).
       const { address: _a, ...prefill } = c;
       localStorage.setItem(STORAGE_KEYS.checkoutContact, JSON.stringify(prefill));
     } catch {}
-    if (waOptIn) {
-      fetch("/api/optin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ consent: true, phone: c.phone, name: c.fullName, email: c.email, source: "checkout" }),
-      }).catch(() => {});
-    }
+    // WhatsApp consent: only what the shopper ticked (both boxes start unticked).
+    if (waOptIn) postOptIn({ phone: c.phone, name: c.fullName, email: c.email, source: "checkout" }).catch(() => {});
+    if (refillOptIn) postOptIn({ phone: c.phone, name: c.fullName, email: c.email, source: "refill_reminder" }).catch(() => {});
+    try {
+      trackPurchase(
+        pixelOrderId,
+        cart.map((i) => ({ id: i.product.id, name: `${i.product.name} (${i.selectedWeight || i.product.weight})`, price: getItemUnitPrice(i), quantity: i.quantity })),
+        total
+      );
+    } catch {}
     saveConfirmation({
       id: orderId,
       total,
@@ -285,6 +354,81 @@ export function CheckoutClient() {
     saveCoupon("");
     clearCart();
     router.replace(`/order-confirmation?id=${encodeURIComponent(orderId)}`);
+  };
+
+  /** Confirms a payment Razorpay already took. A temporary failure is retried a few times, then offered as a button. */
+  const confirmPayment = async (resp: PaymentResponse) => {
+    paidResp.current = resp;
+    try {
+      sessionStorage.setItem(PENDING_VERIFY_KEY, JSON.stringify({ resp, at: Date.now() }));
+    } catch {}
+    inFlight.current = true;
+    setPay({ kind: "busy", step: "Confirming your payment…" });
+    try {
+      let v = await verifyPayment(resp);
+      for (const delay of [800, 2000, 4000]) {
+        if (v.ok || !isTransient(v)) break;
+        await wait(delay);
+        v = await verifyPayment(resp);
+      }
+      if (v.ok) {
+        succeed(v.order.id, v.order.totalAmount, "Online (Razorpay)", resp.razorpay_order_id);
+        return;
+      }
+      if (isTransient(v)) {
+        setPay({ kind: "verify_failed", paymentId: resp.razorpay_payment_id, message: "We could not confirm your payment just yet. Your money is safe: please try again." });
+      } else {
+        // The server answered and said no (signature / checkout not found): retrying will not help, a person must look.
+        try {
+          sessionStorage.removeItem(PENDING_VERIFY_KEY);
+        } catch {}
+        setPay({
+          kind: "error",
+          message: `${v.error} Payment ID: ${resp.razorpay_payment_id}. Please do not pay again; contact us and we will sort it out.`,
+          whatsapp: true,
+        });
+      }
+    } finally {
+      inFlight.current = false;
+    }
+  };
+
+  /** Turns a server refusal into the right message and the right next step (S-02, S-16). */
+  const explain = (r: ApiError) => {
+    const code = r.code || "";
+    if (code === "invalid_state") {
+      setSubmitted(true);
+      setServerErrors((e) => ({ ...e, state: r.error }));
+      setPay({ kind: "error", message: r.error });
+      document.querySelector<HTMLElement>('[data-field="state"] button, [data-field="state"] input')?.focus();
+      return;
+    }
+    if (code === "coupon") {
+      const gone = coupon;
+      setCoupon("");
+      saveCoupon("");
+      refresh();
+      setPay({ kind: "error", tone: "warning", message: `${gone ? `Coupon ${gone}` : "Your coupon"} could not be applied and was removed. Please check your total, then place the order again.` });
+      return;
+    }
+    if (code === "cod_open_limit") {
+      setMethod("online");
+      setPay({ kind: "error", message: "You have several cash-on-delivery orders waiting. Please pay online instead, or message us and we will help.", whatsapp: true });
+      return;
+    }
+    if (r.status === 409 && r.data && typeof r.data.total === "number") {
+      refresh();
+      setPay({ kind: "error", tone: "warning", message: `Prices were updated. Your new total is ${formatINR(r.data.total)}. Please review it and pay again.` });
+      return;
+    }
+    if (["insufficient_stock", "not_found", "max_qty", "out_of_stock", "not_published", "no_variant", "enquiry_only"].includes(code) || r.status === 409) {
+      refresh();
+      syncWithCatalogue().catch(() => {});
+      setPay({ kind: "error", message: r.error, reviewCart: true });
+      return;
+    }
+    if (r.status === 409) refresh();
+    setPay({ kind: "error", message: r.error, whatsapp: r.status === 503 || r.status === 502 });
   };
 
   const placeOrder = async () => {
@@ -299,7 +443,7 @@ export function CheckoutClient() {
       return;
     }
     if (unavailableItems.length) {
-      setPay({ kind: "error", message: "Some items are no longer available. Please update your cart." });
+      setPay({ kind: "error", message: "Some items are no longer available. Please update your cart.", reviewCart: true });
       return;
     }
     if (!quote) {
@@ -310,13 +454,16 @@ export function CheckoutClient() {
     inFlight.current = true;
     const items = toLinePayload(cart);
     const c = customer();
+    const note = isGift ? giftNote.trim() : "";
+    // The id of this attempt stays the same for retries of the SAME order; a changed cart / details / coupon / note starts a new one.
+    const sig = JSON.stringify({ c, items, coupon, note, method });
+    if (!attempt.current || attempt.current.sig !== sig) attempt.current = { key: newAttemptKey(), sig };
     try {
       if (method === "cod") {
         setPay({ kind: "busy", step: "Placing your order…" });
-        const r = await placeCodOrder({ customer: c, items, couponCode: coupon || undefined });
+        const r = await placeCodOrder({ customer: c, items, couponCode: coupon || undefined, giftNote: note || undefined, idempotencyKey: attempt.current.key });
         if (!r.ok) {
-          setPay({ kind: "error", message: r.error });
-          refresh();
+          explain(r);
           return;
         }
         succeed(r.order.id, r.order.totalAmount, "Cash on Delivery");
@@ -324,13 +471,12 @@ export function CheckoutClient() {
       }
 
       setPay({ kind: "busy", step: "Starting secure payment…" });
-      const key = JSON.stringify({ c, items, coupon, total: quote.total });
+      const key = JSON.stringify({ c, items, coupon, note, total: quote.total });
       let rz = rzpCache.current?.key === key ? rzpCache.current : null;
       if (!rz) {
-        const r = await createRazorpayOrder({ customer: c, items, couponCode: coupon || undefined, expectedTotal: quote.total });
+        const r = await createRazorpayOrder({ customer: c, items, couponCode: coupon || undefined, expectedTotal: quote.total, giftNote: note || undefined });
         if (!r.ok) {
-          if (r.status === 409) refresh();
-          setPay({ kind: "error", message: r.error, whatsapp: r.status === 503 || r.status === 502 });
+          explain(r);
           return;
         }
         if (!r.key_id) {
@@ -347,6 +493,7 @@ export function CheckoutClient() {
         return;
       }
 
+      let paid: PaymentResponse | null = null;
       await new Promise<void>((resolve) => {
         let settled = false;
         const finish = () => {
@@ -364,19 +511,9 @@ export function CheckoutClient() {
           order_id: rz!.orderId,
           prefill: { name: c.fullName, email: c.email, contact: c.phone },
           theme: { color: LK_HEX.ink },
-          handler: async (resp: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+          handler: (resp: PaymentResponse) => {
             settled = true;
-            setPay({ kind: "busy", step: "Confirming your payment…" });
-            const v = await verifyPayment(resp);
-            if (v.ok) {
-              succeed(v.order.id, v.order.totalAmount, "Online (Razorpay)");
-            } else {
-              setPay({
-                kind: "error",
-                message: `${v.error} Payment ID: ${resp.razorpay_payment_id}. Please do not pay again; contact us and we will sort it out.`,
-                whatsapp: true,
-              });
-            }
+            paid = resp;
             resolve();
           },
           modal: {
@@ -391,6 +528,11 @@ export function CheckoutClient() {
         });
         rzp.open();
       });
+      // Money was taken: confirm it (with retries) outside the Razorpay callback so a failure keeps the details.
+      if (paid) {
+        inFlight.current = false;
+        await confirmPayment(paid);
+      }
     } finally {
       inFlight.current = false;
       setPay((p) => (p.kind === "busy" && !done.current ? { kind: "idle" } : p));
@@ -424,6 +566,18 @@ export function CheckoutClient() {
         <Heading level={1}>Checkout</Heading>
         <Button label="Back to cart" variant="ghost" size="sm" href="/cart" as={Link} icon={<ArrowLeft size={16} />} />
       </div>
+
+      {unavailableItems.length > 0 && (
+        <div role="alert" className="mb-5">
+          <Banner
+            status="warning"
+            title="Some items in your cart can no longer be bought"
+            description={`${unavailableItems.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight})`).join(", ")}. Remove them in your cart to continue.`}
+            endContent={<Button label="Fix in cart" variant="secondary" size="sm" href="/cart" as={Link} />}
+            collapsible={false}
+          />
+        </div>
+      )}
 
       {/* progress */}
       <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Checkout progress">
@@ -506,12 +660,20 @@ export function CheckoutClient() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <CheckboxInput
-                  label="Send me order updates and offers on WhatsApp"
-                  description={`From ${BRAND.name}. You can opt out any time.`}
-                  value={waOptIn}
-                  onChange={(c) => setWaOptIn(c)}
-                />
+                <div className="flex flex-col gap-3">
+                  <CheckboxInput
+                    label="Send me order updates and offers on WhatsApp"
+                    description={`From ${BRAND.name}. You can opt out any time.`}
+                    value={waOptIn}
+                    onChange={(c) => setWaOptIn(c)}
+                  />
+                  <CheckboxInput
+                    label="Remind me when it's time to refill"
+                    description={`A WhatsApp message from ${BRAND.name}. Reply STOP any time.`}
+                    value={refillOptIn}
+                    onChange={(c) => setRefillOptIn(c)}
+                  />
+                </div>
               </div>
             </div>
           </SectionCard>
@@ -561,13 +723,37 @@ export function CheckoutClient() {
                   isRequired
                   options={INDIAN_STATES}
                   value={form.state}
-                  onChange={(v) => setForm((f) => ({ ...f, state: v || "" }))}
+                  onChange={(v) => {
+                    setForm((f) => ({ ...f, state: v || "" }));
+                    setServerErrors((e) => ({ ...e, state: undefined }));
+                  }}
+                  placeholder="Choose your state"
                   hasSearch
                   presentation="adaptive"
                   status={status("state")}
                   width="100%"
                 />
               </div>
+            </div>
+            <div className="flex flex-col gap-3 rounded-element border border-border bg-honey-tint p-3 sm:p-4">
+              <CheckboxInput
+                label="This is a gift"
+                description="Add a short note and we will write it on a card."
+                value={isGift}
+                onChange={(c) => setIsGift(c)}
+              />
+              {isGift && (
+                <TextArea
+                  label="Gift note"
+                  description={`${giftNote.length}/${GIFT_NOTE_MAX}`}
+                  placeholder="Happy birthday! With love, …"
+                  rows={3}
+                  maxLength={GIFT_NOTE_MAX}
+                  value={giftNote}
+                  onChange={(v) => setGiftNote(v.slice(0, GIFT_NOTE_MAX))}
+                  width="100%"
+                />
+              )}
             </div>
           </SectionCard>
 
@@ -597,9 +783,17 @@ export function CheckoutClient() {
               <Text size="sm" color="primary">
                 {quoteState.error.error}
               </Text>
+            ) : unavailableItems.length > 0 ? (
+              <Text size="sm" color="secondary">
+                Delivery is worked out once your cart is fixed.
+              </Text>
+            ) : !form.state ? (
+              <Text size="sm" color="secondary">
+                Choose your state above to see delivery.
+              </Text>
             ) : (
               <Text size="sm" color="secondary">
-                Delivery charges shown at checkout.
+                Delivery is worked out as you fill in your details.
               </Text>
             )}
           </SectionCard>
@@ -618,7 +812,8 @@ export function CheckoutClient() {
 
             {pay.kind === "error" && (
               <div role="alert" className="flex flex-col gap-3">
-                <Banner status="error" title={pay.message} collapsible={false} />
+                <Banner status={pay.tone === "warning" ? "warning" : "error"} title={pay.message} collapsible={false} />
+                {pay.reviewCart && <Button label="Review your cart" variant="secondary" href="/cart" as={Link} icon={<ShoppingBag size={16} />} />}
                 {pay.whatsapp && (
                   <WhatsAppButton
                     message={`Hi, I'd like to place an order:\n${cart.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight}) x ${i.quantity}`).join("\n")}`}
@@ -627,6 +822,28 @@ export function CheckoutClient() {
                     isFullWidth
                   />
                 )}
+              </div>
+            )}
+            {pay.kind === "verify_failed" && (
+              <div role="alert" className="flex flex-col gap-3">
+                <Banner
+                  status="warning"
+                  title="Payment received, confirmation pending"
+                  description={`${pay.message} Payment ID: ${pay.paymentId}. Please do not pay again.`}
+                  collapsible={false}
+                />
+                <Button
+                  label="Retry confirmation"
+                  variant="honey"
+                  isLoading={busy}
+                  onClick={() => paidResp.current && confirmPayment(paidResp.current)}
+                />
+                <WhatsAppButton
+                  message={`Hi, I paid for my order but the website could not confirm it. Payment ID: ${pay.paymentId}`}
+                  label="Contact us with this payment ID"
+                  variant="secondary"
+                  isFullWidth
+                />
               </div>
             )}
             {pay.kind === "dismissed" && (
@@ -642,7 +859,7 @@ export function CheckoutClient() {
               size="lg"
               width="100%"
               isLoading={busy}
-              isDisabled={unavailableItems.length > 0}
+              isDisabled={pay.kind === "verify_failed"}
               icon={<Lock size={18} />}
             />
             <Text size="sm" color="secondary" justify="center">

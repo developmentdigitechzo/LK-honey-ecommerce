@@ -70,9 +70,15 @@ function CartBody({ onClose }: { onClose: () => void }) {
             {formatINR(subtotal)}
           </Text>
         </div>
-        <Text size="sm" color="secondary">
-          Delivery and coupons are worked out at checkout.
-        </Text>
+        {unavailableItems.length > 0 ? (
+          <Text size="sm" color="primary" role="alert">
+            {`${unavailableItems.map((i) => i.product.name).join(", ")} can no longer be bought. Remove ${unavailableItems.length === 1 ? "it" : "them"} to check out.`}
+          </Text>
+        ) : (
+          <Text size="sm" color="secondary">
+            Delivery and coupons are worked out at checkout.
+          </Text>
+        )}
         <Button
           label="Checkout"
           variant="honey"

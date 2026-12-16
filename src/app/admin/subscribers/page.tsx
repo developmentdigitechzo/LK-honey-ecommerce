@@ -182,7 +182,7 @@ export default function AdminSubscribersPage() {
             collapsible={false}
           />
           <HStack>
-            <Button label="Open settings" size="sm" href="/admin/settings" />
+            <Button label="Open settings" href="/admin/settings" />
           </HStack>
         </VStack>
       )}
@@ -495,13 +495,18 @@ function Compose({ activeCount, smtp, onSent }: { activeCount: number; smtp: boo
         onOpenChange={(o) => !o && !sending && setConfirm(false)}
         title={`Send to ${activeCount} subscriber${activeCount === 1 ? "" : "s"}?`}
         description={
-          `Subject: ${subject.trim()}\n` +
-          (type === "coupon" && coupon ? `Coupon: ${coupon.code} (${couponText(coupon)})\n` : "") +
-          (type === "new_product" && product ? `Product: ${product.name}\n` : "") +
-          `\n${message.trim().slice(0, 240)}${message.trim().length > 240 ? "…" : ""}\n\n` +
-          (smtp === false ? "Email is not set up, so this is saved as a record and nothing is delivered. " : "") +
-          "An email cannot be taken back once it is sent."
+          [
+              `Subject: ${subject.trim()}`,
+              type === "coupon" && coupon ? `Coupon: ${coupon.code} (${couponText(coupon)})` : "",
+              type === "new_product" && product ? `Product: ${product.name}` : "",
+              `${message.trim().slice(0, 240)}${message.trim().length > 240 ? "…" : ""}`,
+              smtp === false ? "Email is not set up, so this is saved as a record and nothing is delivered." : "",
+              "An email cannot be taken back once it is sent.",
+          ]
+            .filter(Boolean)
+            .join(". ")
         }
+        actionVariant="primary"
         actionLabel="Send now"
         onAction={send}
         isActionLoading={sending}

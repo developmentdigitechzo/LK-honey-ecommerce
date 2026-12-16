@@ -117,9 +117,9 @@ export default function AdminReviewsPage() {
 
       {reviews && (
         <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={3}>
-          <KpiTile label="Waiting for approval" value={counts.pending} icon={EyeOff} />
-          <KpiTile label="Live on the website" value={counts.approved} icon={Eye} />
-          <KpiTile label="Average (live reviews)" value={avg} icon={Star} hint={counts.approved ? `from ${counts.approved} review${counts.approved === 1 ? "" : "s"}` : "No live reviews yet"} />
+          <KpiTile label="To approve" value={counts.pending} icon={EyeOff} />
+          <KpiTile label="Live" value={counts.approved} icon={Eye} />
+          <KpiTile label="Average" value={avg} icon={Star} hint={counts.approved ? `from ${counts.approved} review${counts.approved === 1 ? "" : "s"}` : "No live reviews yet"} />
         </Grid>
       )}
 

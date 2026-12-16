@@ -209,7 +209,7 @@ export function Broadcasts({ call, say, templates }: { call: any; say: any; temp
                         </HStack>
                         {x.status === "scheduled" && (s.pending || 0) > 0 && (
                           <HStack>
-                            <Button size="sm" variant="ghost" label="Cancel" onClick={() => setCancelTarget(x)} />
+                            <Button variant="ghost" label="Cancel" onClick={() => setCancelTarget(x)} />
                           </HStack>
                         )}
                       </VStack>
@@ -227,15 +227,20 @@ export function Broadcasts({ call, say, templates }: { call: any; say: any; temp
         onOpenChange={(o) => !o && busy !== "send" && setConfirm(false)}
         title={`Send to ${count ?? "?"} customer${count === 1 ? "" : "s"}?`}
         description={
-          `${b.name.trim()}\n` +
-          `Who: ${segLabel}${count != null ? ` (${count} people)` : ""}\n` +
-          (wa ? `Template: ${b.templateKey} (${chosen?.status?.toLowerCase() || "unknown"})\n` : "") +
-          (push ? `Browser alert: ${b.push.title.trim()}\n` : "") +
-          `When: ${fmtDate(b.scheduledAt)}\n` +
-          (cost ? `Estimated Meta charge: about ₹${cost}\n` : "") +
-          (count === 0 ? "\nNo one matches right now, so nobody will get a WhatsApp message. " : "\n") +
-          "You can cancel messages that have not gone out yet."
+          [
+              b.name.trim(),
+              `Who: ${segLabel}${count != null ? ` (${count} people)` : ""}`,
+              wa ? `Template: ${b.templateKey} (${chosen?.status?.toLowerCase() || "unknown"})` : "",
+              push ? `Browser alert: ${b.push.title.trim()}` : "",
+              `When: ${fmtDate(b.scheduledAt)}`,
+              cost ? `Estimated Meta charge: about ₹${cost}` : "",
+              count === 0 ? "No one matches right now, so nobody will get a WhatsApp message." : "",
+              "You can cancel messages that have not gone out yet.",
+          ]
+            .filter(Boolean)
+            .join(". ")
         }
+        actionVariant="primary"
         actionLabel="Schedule it"
         onAction={send}
         isActionLoading={busy === "send"}

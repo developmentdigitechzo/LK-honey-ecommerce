@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
-import { runQueue } from "@/lib/automations";
+import { runQueueBatches } from "@/lib/automations";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Automation worker trigger. The app already runs this every 5 minutes on its own (instrumentation.ts);
- * this URL is a backup for hosts that sleep idle apps, e.g. a cPanel cron job:
+ * Automation worker trigger (retention + notification messages). The app also runs the worker on its own every
+ * minute (instrumentation.ts) where the host keeps it awake; on hosts that sleep idle apps (serverless, cPanel)
+ * schedule this URL every 5 minutes, e.g. a cron job:
  *   curl -s -H "x-cron-secret: $CRON_SECRET" https://<your-domain>/api/cron/whatsapp
  * The secret is read from a header only (x-cron-secret, or "Authorization: Bearer" as Vercel Cron sends it),
  * never from the query string (URLs end up in access logs), and compared in constant time.
@@ -23,7 +24,7 @@ async function handle(req: NextRequest) {
   const bearer = (req.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1] || null;
   const given = req.headers.get("x-cron-secret") || bearer;
   if (!secret || !secretMatches(given, secret)) return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
-  const result = await runQueue();
+  const result = await runQueueBatches();
   return NextResponse.json({ success: true, ...result });
 }
 export const GET = handle;

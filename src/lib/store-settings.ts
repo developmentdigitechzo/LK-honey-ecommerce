@@ -2,6 +2,7 @@ import fs from "fs";
 import { BRAND, fullAddress } from "@/config/brand";
 import { kvGet, kvPut } from "./kv-store";
 import { seedDir } from "./data-dir";
+import { cached, invalidateAndRevalidate } from "./cache";
 import { DEFAULT_SHIPPING_CONFIG, normalizeShippingTiers, type ShippingConfig, type ShippingMode } from "./shipping";
 
 /**
@@ -113,23 +114,29 @@ export function sanitizeSettingsUpdate(body: Record<string, any>): Partial<Store
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Partial<StoreSettings>;
 }
 
-export async function getStoreSettingsFromDb(): Promise<StoreSettings> {
+async function loadStoreSettings(): Promise<StoreSettings> {
   const defaults = defaultStoreSettings();
+  const saved = await kvGet<any>(C, ID);
+  if (!saved) return defaults;
+  const { id: _id, updatedAt: _u, ...rest } = saved;
+  return { ...defaults, ...rest };
+}
+
+/** Store settings, cached ~30 s in-process (every price quote and page reads them). `fresh` bypasses the cache. */
+export async function getStoreSettingsFromDb(opts?: { fresh?: boolean }): Promise<StoreSettings> {
   try {
-    const saved = await kvGet<any>(C, ID);
-    if (!saved) return defaults;
-    const { id: _id, updatedAt: _u, ...rest } = saved;
-    return { ...defaults, ...rest };
+    return await cached("settings", "store", { ttlSeconds: 30, fresh: opts?.fresh }, loadStoreSettings);
   } catch (err: any) {
     console.error("Store settings read failed, using defaults:", err?.message);
-    return defaults;
+    return defaultStoreSettings();
   }
 }
 
 export async function updateStoreSettingsInDb(updates: Partial<StoreSettings>): Promise<StoreSettings> {
-  const current = await getStoreSettingsFromDb();
+  const current = await getStoreSettingsFromDb({ fresh: true });
   const next: StoreSettings = { ...current, ...sanitizeSettingsUpdate(updates as Record<string, any>) };
   await kvPut(C, { id: ID, ...next, updatedAt: new Date().toISOString() });
+  invalidateAndRevalidate("settings");
   return next;
 }
 

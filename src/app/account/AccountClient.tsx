@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogIn, LogOut, MapPin, Package, RefreshCw, Search, User } from "lucide-react";
+import { Home, LogIn, LogOut, MapPin, Package, RefreshCw, Search, User } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Button } from "@astryxdesign/core/Button";
@@ -13,10 +13,13 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { Badge } from "@astryxdesign/core/Badge";
 import type { Order } from "@/types";
 import { getCourierTrackingUrl } from "@/lib/shipping";
 import { Skeleton } from "@/components/brand/Skeleton";
 import { OrderStatusCard } from "@/components/shop/OrderStatusCard";
+import { ReorderButton } from "@/components/shop/Reorder";
+import { formatINR } from "@/components/brand/PriceTag";
 import { STORAGE_KEYS, isIndianMobile, phoneDigits, type PublicOrder } from "@/components/shop/shop-api";
 
 interface Me {
@@ -49,7 +52,6 @@ const toPublic = (o: Order): PublicOrder => ({
 export function AccountClient() {
   const router = useRouter();
   const [session, setSession] = useState<Session>({ kind: "loading" });
-  const [tab, setTab] = useState("orders");
 
   const loadMe = () => {
     setSession({ kind: "loading" });
@@ -102,6 +104,26 @@ export function AccountClient() {
   }
 
   const me = session.me;
+  return <SignedIn me={me} onLogout={logout} onSaved={(m) => setSession({ kind: "ok", me: m })} />;
+}
+
+type OrdersState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; orders: Order[] };
+
+function SignedIn({ me, onLogout, onSaved }: { me: Me; onLogout: () => void; onSaved: (m: Me) => void }) {
+  const [tab, setTab] = useState("home");
+  const [orders, setOrders] = useState<OrdersState>({ kind: "loading" });
+  const load = () => {
+    setOrders({ kind: "loading" });
+    fetch("/api/orders?mine=1")
+      .then(async (r) => {
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.success) return setOrders({ kind: "error", message: d?.error || "Could not load your orders." });
+        setOrders({ kind: "ok", orders: (d.orders as Order[]).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) });
+      })
+      .catch(() => setOrders({ kind: "error", message: "You seem to be offline." }));
+  };
+  useEffect(load, []);
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -109,32 +131,94 @@ export function AccountClient() {
           <Heading level={1}>{`Hello, ${me.name?.split(" ")[0] || "there"}`}</Heading>
           <Text color="secondary">{me.email}</Text>
         </div>
-        <Button label="Sign out" variant="ghost" icon={<LogOut size={16} />} onClick={logout} />
+        <Button label="Sign out" variant="ghost" icon={<LogOut size={16} />} onClick={onLogout} />
       </header>
       <TabList value={tab} onChange={setTab} hasDivider>
+        <Tab value="home" label="Home" icon={<Home size={16} />} />
         <Tab value="orders" label="Orders" icon={<Package size={16} />} />
         <Tab value="profile" label="Profile & address" icon={<MapPin size={16} />} />
       </TabList>
-      {tab === "orders" ? <Orders /> : <Profile me={me} onSaved={(m) => setSession({ kind: "ok", me: m })} />}
+      {tab === "home" ? (
+        <AccountHome me={me} orders={orders} onRetry={load} goTo={setTab} />
+      ) : tab === "orders" ? (
+        <Orders state={orders} onRetry={load} />
+      ) : (
+        <Profile me={me} onSaved={onSaved} />
+      )}
     </div>
   );
 }
 
-function Orders() {
-  const [state, setState] = useState<{ kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; orders: Order[] }>({ kind: "loading" });
-  const load = () => {
-    setState({ kind: "loading" });
-    fetch("/api/orders?mine=1")
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (!r.ok || !d?.success) return setState({ kind: "error", message: d?.error || "Could not load your orders." });
-        const orders = (d.orders as Order[]).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        setState({ kind: "ok", orders });
-      })
-      .catch(() => setState({ kind: "error", message: "You seem to be offline." }));
-  };
-  useEffect(load, []);
+const itemsSummary = (o: Order) =>
+  (o.items || [])
+    .map((i) => `${i.name}${i.weight ? ` ${i.weight}` : ""}${i.quantity > 1 ? ` × ${i.quantity}` : ""}`)
+    .join(", ");
 
+/** Signed-in home: the last order with a one-tap "Buy again", and the saved delivery address. */
+function AccountHome({ me, orders, onRetry, goTo }: { me: Me; orders: OrdersState; onRetry: () => void; goTo: (tab: string) => void }) {
+  const last = orders.kind === "ok" ? orders.orders[0] : undefined;
+  return (
+    <div className="grid gap-4 md:grid-cols-2" data-testid="account-home">
+      <section aria-labelledby="acc-last" className="flex flex-col gap-3 rounded-container border border-border bg-surface p-4 sm:p-6">
+        <Heading level={2} id="acc-last">
+          Your last order
+        </Heading>
+        {orders.kind === "loading" ? (
+          <div aria-busy aria-label="Loading your last order" className="flex flex-col gap-3">
+            <Skeleton height={20} width="60%" />
+            <Skeleton height={44} />
+          </div>
+        ) : orders.kind === "error" ? (
+          <div className="flex flex-col items-start gap-3">
+            <Text color="secondary">{orders.message}</Text>
+            <Button label="Retry" variant="secondary" icon={<RefreshCw size={14} />} onClick={onRetry} />
+          </div>
+        ) : !last ? (
+          <div className="flex flex-col items-start gap-3">
+            <Text color="secondary">No orders yet. Your first order will show up here.</Text>
+            <Button label="Shop honey" variant="honey" href="/shop" as={Link} />
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Text weight="semibold">{`Order ${last.id}`}</Text>
+              <Badge variant={last.status === "Cancelled" ? "error" : last.status === "Delivered" ? "success" : "info"} label={last.status} />
+            </div>
+            <Text size="sm" color="secondary">
+              {[last.date, formatINR(last.totalAmount)].filter(Boolean).join(" · ")}
+            </Text>
+            <Text size="sm">{itemsSummary(last)}</Text>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {last.status === "Delivered" && <ReorderButton orderId={last.id} />}
+              <Button label="View details" variant="secondary" onClick={() => goTo("orders")} />
+            </div>
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby="acc-addr" className="flex flex-col gap-3 rounded-container border border-border bg-surface p-4 sm:p-6">
+        <Heading level={2} id="acc-addr">
+          Saved address
+        </Heading>
+        {me.address ? (
+          <>
+            <Text as="p" className="whitespace-pre-line">
+              {me.address}
+            </Text>
+            {me.phone && <Text size="sm" color="secondary">{me.phone}</Text>}
+          </>
+        ) : (
+          <Text color="secondary">No address saved yet. Save one and checkout fills itself in.</Text>
+        )}
+        <div>
+          <Button label={me.address ? "Edit address" : "Add address"} variant="secondary" icon={<MapPin size={16} />} onClick={() => goTo("profile")} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Orders({ state, onRetry }: { state: OrdersState; onRetry: () => void }) {
   if (state.kind === "loading") {
     return (
       <div className="flex flex-col gap-4" aria-busy aria-label="Loading orders">
@@ -144,7 +228,7 @@ function Orders() {
     );
   }
   if (state.kind === "error") {
-    return <EmptyState title="Could not load orders" description={state.message} actions={<Button label="Retry" icon={<RefreshCw size={14} />} onClick={load} />} />;
+    return <EmptyState title="Could not load orders" description={state.message} actions={<Button label="Retry" icon={<RefreshCw size={14} />} onClick={onRetry} />} />;
   }
   if (!state.orders.length) {
     return (
@@ -157,7 +241,7 @@ function Orders() {
     <ul className="flex flex-col gap-4">
       {state.orders.map((o) => (
         <li key={o.id}>
-          <OrderStatusCard order={toPublic(o)} />
+          <OrderStatusCard order={toPublic(o)} actions={o.status === "Delivered" ? <ReorderButton orderId={o.id} /> : undefined} />
         </li>
       ))}
     </ul>

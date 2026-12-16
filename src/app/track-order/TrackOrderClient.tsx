@@ -11,6 +11,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
 import { Skeleton } from "@/components/brand/Skeleton";
 import { OrderStatusCard } from "@/components/shop/OrderStatusCard";
+import { ReorderButton } from "@/components/shop/Reorder";
 import { isEmail, isIndianMobile, trackOrder, type PublicOrder } from "@/components/shop/shop-api";
 
 export function TrackOrderClient() {
@@ -84,7 +85,12 @@ export function TrackOrderClient() {
             <WhatsAppButton message={`Hi, I need help tracking my order ${orderId.trim()}.`} label="Ask us on WhatsApp" variant="secondary" />
           </div>
         )}
-        {state.kind === "found" && <OrderStatusCard order={state.order} />}
+        {state.kind === "found" && (
+          <OrderStatusCard
+            order={state.order}
+            actions={state.order.status === "Delivered" ? <ReorderButton orderId={state.order.id} contact={contact.trim()} /> : undefined}
+          />
+        )}
       </div>
     </div>
   );

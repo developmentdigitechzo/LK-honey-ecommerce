@@ -10,6 +10,7 @@ import { CatalogBrowser } from "@/components/shop/CatalogBrowser";
 import { getProductsFromDb } from "@/lib/products-store";
 import { getCategoryBySlugFromDb } from "@/lib/categories-store";
 import { BRAND } from "@/config/brand";
+import { withUsableImages } from "@/lib/product-images";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function CategoryPage({ params, searchParams }: { params: P
   const sp = await searchParams;
   const category = await loadCategory(slug);
   if (!category) notFound();
-  const products = (await getProductsFromDb("published").catch(() => [])).filter((p) => p.categorySlug === category.slug);
+  const products = (await getProductsFromDb("published").catch(() => [])).filter((p) => p.categorySlug === category.slug).map((p) => withUsableImages(p));
 
   return (
     <StorePage>

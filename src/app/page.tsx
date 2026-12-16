@@ -8,7 +8,8 @@ import { TrustStrip, type DeliveryInfo } from "@/components/home/TrustStrip";
 import { GiftingBand } from "@/components/home/GiftingBand";
 import { ReviewsSection } from "@/components/home/ReviewsSection";
 import { NewsletterBand, WhatsAppBand } from "@/components/home/ContactBands";
-import { usableImage } from "@/components/home/media";
+import { usableImage, withUsableImages } from "@/components/home/media";
+import { WelcomeStrip } from "@/components/shop/WelcomeStrip";
 import { getProductsFromDb } from "@/lib/products-store";
 import { getApprovedReviewsFromDb } from "@/lib/reviews-store";
 import { getSiteImagesFromDb } from "@/lib/site-images-store";
@@ -36,8 +37,8 @@ export default async function HomePage() {
     getStoreSettingsFromDb().catch(() => null),
   ]);
 
-  const ordered = orderProducts(products).slice(0, 8);
-  const available = new Set(products.map((p) => p.slug));
+  const resolved = products.map((p) => withUsableImages(p));
+  const ordered = orderProducts(resolved).slice(0, 8);
   const img = (k: string) => usableImage(siteImages[k]);
   const delivery: DeliveryInfo | null = settings
     ? {
@@ -54,8 +55,9 @@ export default async function HomePage() {
       <main id="main" className="flex-1">
         <HomeHero desktopImage={img("home_hero_desktop")} mobileImage={img("home_hero_mobile")} />
         <TrustStrip settings={delivery} />
+        <WelcomeStrip products={ordered} />
         <HoneyCollection products={ordered} />
-        <FlavourGuide available={available} />
+        <FlavourGuide products={ordered} />
         <BrandStory image={img("home_story_image")} />
         <GiftingBand image={img("home_gifting_image")} />
         <ReviewsSection reviews={reviews} />

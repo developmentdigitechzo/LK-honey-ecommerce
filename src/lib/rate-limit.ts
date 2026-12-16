@@ -4,8 +4,17 @@ import { NextRequest, NextResponse } from "next/server";
  * Rate limiting.
  *  - rateLimit(): in-memory sliding window, per server PROCESS. Cheap, good against casual abuse, but on
  *    serverless every instance has its own counters, so treat it as best-effort.
- *  - rateLimitShared(): same rule stored in the shared store (lk_kv in Postgres when DATABASE_URL is set),
- *    used for logins so the limit holds across instances. Not strictly atomic, which is fine for throttling.
+ *  - rateLimitShared(): same rule stored in the shared store, used for logins so the limit holds across instances.
+ *    Default store: lk_kv (read-modify-write, not atomic, fine for throttling).
+ *    With RATE_LIMIT_STORE=postgres (and DATABASE_URL set) it uses the atomic fixed-window table lk_rate_limits
+ *    instead: one `INSERT ... ON CONFLICT DO UPDATE SET hits = hits + 1 RETURNING hits` per call, correct across
+ *    any number of instances, and no Redis/Upstash needed.
+ *  - rateLimitDistributed(): memory check + (when RATE_LIMIT_STORE=postgres) the same DB window. Use it for the few
+ *    endpoints where a per-instance limit is not enough (login, OTP, order creation). Do NOT put it on read-heavy
+ *    public endpoints: it costs one DB write per request.
+ *  MULTI-INSTANCE NOTE: rateLimit() alone only counts per process. With N instances (Vercel, PM2 cluster) the
+ *  effective limit is N x max. Turn on RATE_LIMIT_STORE=postgres for those deployments, or add an edge limit
+ *  (Cloudflare / Vercel Firewall). See docs/PERFORMANCE.md.
  *
  * Client IP: a header is only believed when the deployment says which edge sets it, because any client can
  * send any header and a fresh fake value per request would get a fresh rate-limit bucket.
@@ -72,6 +81,7 @@ const sharedId = (name: string, req: HeaderReq, extraKey: string) =>
 export async function rateLimitShared(req: HeaderReq, name: string, max: number, windowMs: number, extraKey = ""): Promise<NextResponse | null> {
   const local = rateLimit(req, name, max, windowMs, extraKey);
   if (local) return local;
+  if (dbStoreOn()) return dbRateLimit(req, name, max, windowMs, extraKey);
   try {
     const { kvGet, kvPut } = await import("./kv-store");
     const id = sharedId(name, req, extraKey);
@@ -87,9 +97,73 @@ export async function rateLimitShared(req: HeaderReq, name: string, max: number,
   return null;
 }
 
+/* ------------------------------------------------- Postgres fixed-window store */
+
+type Queryable = { query(text: string, params?: any[]): Promise<{ rows: any[] }> };
+
+export const RATE_LIMIT_TABLE_SQL = `CREATE TABLE IF NOT EXISTS lk_rate_limits (
+  key VARCHAR(160) NOT NULL,
+  window_start BIGINT NOT NULL,
+  hits INT NOT NULL DEFAULT 0,
+  expires_at BIGINT NOT NULL,
+  PRIMARY KEY (key, window_start)
+);
+CREATE INDEX IF NOT EXISTS idx_lk_rate_limits_expires ON lk_rate_limits(expires_at);`;
+
+const dbStoreOn = () => process.env.RATE_LIMIT_STORE === "postgres";
+const tableReady: WeakMap<object, Promise<void>> = new WeakMap();
+
+/**
+ * Counts one hit for `key` in the current fixed window and returns the hit count and seconds until the window ends.
+ * Atomic (single UPSERT), so concurrent instances cannot undercount. Exported for tests.
+ */
+export async function dbWindowHit(db: Queryable, key: string, windowMs: number, now = Date.now()): Promise<{ hits: number; retryAfter: number }> {
+  let ready = tableReady.get(db);
+  if (!ready) {
+    ready = db.query(RATE_LIMIT_TABLE_SQL).then(() => undefined);
+    tableReady.set(db, ready);
+    ready.catch(() => tableReady.delete(db));
+  }
+  await ready;
+  const windowStart = Math.floor(now / windowMs) * windowMs;
+  const res = await db.query(
+    `INSERT INTO lk_rate_limits (key, window_start, hits, expires_at) VALUES ($1, $2, 1, $3)
+     ON CONFLICT (key, window_start) DO UPDATE SET hits = lk_rate_limits.hits + 1 RETURNING hits`,
+    [key, windowStart, windowStart + windowMs]
+  );
+  // housekeeping, ~1 call in 200: drop windows that ended
+  if (Math.random() < 0.005) db.query("DELETE FROM lk_rate_limits WHERE expires_at < $1", [now - 60_000]).catch(() => {});
+  return { hits: Number(res.rows[0]?.hits) || 1, retryAfter: Math.max(1, Math.ceil((windowStart + windowMs - now) / 1000)) };
+}
+
+/** Postgres-backed check for `name`+IP. Returns a 429 response, or null (also null when the DB is unavailable: fail open). */
+async function dbRateLimit(req: HeaderReq, name: string, max: number, windowMs: number, extraKey: string): Promise<NextResponse | null> {
+  try {
+    const { getDbPool } = await import("./db");
+    const pool = getDbPool();
+    if (!pool) return null;
+    const { hits, retryAfter } = await dbWindowHit(pool, sharedId(name, req, extraKey), windowMs);
+    return hits > max ? tooMany(retryAfter) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** In-memory limit first (cheap), then the shared Postgres window when RATE_LIMIT_STORE=postgres. */
+export async function rateLimitDistributed(req: HeaderReq, name: string, max: number, windowMs: number, extraKey = ""): Promise<NextResponse | null> {
+  const local = rateLimit(req, name, max, windowMs, extraKey);
+  if (local) return local;
+  return dbStoreOn() ? dbRateLimit(req, name, max, windowMs, extraKey) : null;
+}
+
 export async function resetRateLimitShared(req: HeaderReq, name: string, extraKey = ""): Promise<void> {
   resetRateLimit(req, name, extraKey);
   try {
+    if (dbStoreOn()) {
+      const { getDbPool } = await import("./db");
+      await getDbPool()?.query("DELETE FROM lk_rate_limits WHERE key = $1", [sharedId(name, req, extraKey)]);
+      return;
+    }
     const { kvDelete } = await import("./kv-store");
     await kvDelete(SHARED, sharedId(name, req, extraKey));
   } catch {}

@@ -270,6 +270,41 @@ CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_email ON coupon_redemptions(co
 
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS session_version INT NOT NULL DEFAULT 0;
 
+-- ---------------------------------------------------------------------
+-- Performance indexes (idempotent). Each matches an actual query in src/lib (see docs/PERFORMANCE.md).
+-- Expression indexes must use the exact expression the query uses, or Postgres cannot use them.
+-- ---------------------------------------------------------------------
+-- products: detail page lookup (LOWER(slug)), storefront list (status, sort_order)
+CREATE INDEX IF NOT EXISTS idx_products_slug_lower ON products(LOWER(slug));
+CREATE INDEX IF NOT EXISTS idx_products_status_sort ON products(status, sort_order);
+-- customers: login / lookup by email and by the last 10 digits of the phone (customers-store.ts)
+CREATE INDEX IF NOT EXISTS idx_customers_email_norm ON customers(LOWER(TRIM(email)));
+CREATE INDEX IF NOT EXISTS idx_customers_phone10 ON customers((RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\D', '', 'g'), 10)));
+-- orders: tracking by id (UPPER(id)), my orders by customer, lookups by phone / email, newest first, review queue
+CREATE INDEX IF NOT EXISTS idx_orders_id_upper ON orders(UPPER(id));
+CREATE INDEX IF NOT EXISTS idx_orders_email_norm ON orders(LOWER(TRIM(customer_email)));
+CREATE INDEX IF NOT EXISTS idx_orders_phone10 ON orders((RIGHT(REGEXP_REPLACE(COALESCE(customer_phone, ''), '\D', '', 'g'), 10)));
+CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON orders(customer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_needs_review ON orders(created_at DESC) WHERE needs_review;
+-- coupons: validate by code (UPPER(code))
+CREATE INDEX IF NOT EXISTS idx_coupons_code_upper ON coupons(UPPER(code));
+-- reviews: approved list per product, moderation queue
+CREATE INDEX IF NOT EXISTS idx_reviews_status_created ON reviews(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id);
+-- lk_kv: automation queue / claims filter on data->>'status' within a collection; newest-first listings
+CREATE INDEX IF NOT EXISTS idx_lk_kv_collection_status ON lk_kv(collection, (data->>'status'));
+CREATE INDEX IF NOT EXISTS idx_lk_kv_collection_updated ON lk_kv(collection, updated_at DESC);
+
+-- Shared rate-limit windows (only used when RATE_LIMIT_STORE=postgres; also created on demand)
+CREATE TABLE IF NOT EXISTS lk_rate_limits (
+  key VARCHAR(160) NOT NULL,
+  window_start BIGINT NOT NULL,
+  hits INT NOT NULL DEFAULT 0,
+  expires_at BIGINT NOT NULL,
+  PRIMARY KEY (key, window_start)
+);
+CREATE INDEX IF NOT EXISTS idx_lk_rate_limits_expires ON lk_rate_limits(expires_at);
+
 -- =====================================================================
 -- Seed: LK Honey catalogue only (from src/data/custom-categories.json and custom-products.json).
 -- Prices as confirmed by the client. Honey Mixed Nuts has no price yet → enquiry only.

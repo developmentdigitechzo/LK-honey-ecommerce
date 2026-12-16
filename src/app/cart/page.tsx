@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { StorePage } from "@/components/shop/StorePage";
 import { CartClient } from "./CartClient";
@@ -14,7 +14,9 @@ export const metadata: Metadata = {
 export default function CartPage() {
   return (
     <StorePage>
-      <CartClient />
+      <Suspense>
+        <CartClient />
+      </Suspense>
     </StorePage>
   );
 }

@@ -264,7 +264,7 @@ export async function PUT(req: NextRequest) {
     if (!updated) return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
 
     if (statusChanged && updated.customer?.phone) {
-      const trigger = updated.status === "Shipped" ? "order_shipped" : updated.status === "Delivered" ? "order_delivered" : null;
+      const trigger = updated.status === "Packed" ? "order_packed" : updated.status === "Shipped" ? "order_shipped" : updated.status === "Delivered" ? "order_delivered" : null;
       if (trigger) {
         emitEvent(trigger, {
           phone: updated.customer.phone,

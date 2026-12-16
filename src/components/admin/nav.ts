@@ -16,6 +16,7 @@ import {
   Settings,
   BarChart3,
   Tags,
+  Workflow,
 } from "lucide-react";
 
 /**
@@ -58,6 +59,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { label: "Messages", short: "Inbox", href: "/admin/messages", icon: Inbox, section: "inbox" },
       { label: "Subscribers", href: "/admin/subscribers", icon: Mail, section: "marketing" },
       { label: "WhatsApp", href: "/admin/whatsapp", icon: MessageCircle, section: "marketing" },
+      { label: "Automations", href: "/admin/automations", icon: Workflow, section: "marketing" },
     ],
   },
   {

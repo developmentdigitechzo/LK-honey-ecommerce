@@ -5,6 +5,7 @@ import type { Product, ProductPriceTier, ProductVariant } from "@/types";
 import { getDbPool, withTransaction } from "./db";
 import { dataDir, seedDir } from "./data-dir";
 import { readJsonFileStrict } from "./json-file";
+import { cached, invalidateAndRevalidate, onStockChanged } from "./cache";
 
 /**
  * Product catalogue store.
@@ -215,6 +216,12 @@ function productToRow(p: Product): any[] {
   ];
 }
 
+/** Drops cached reads (this process) and revalidates ISR pages after a catalogue write. */
+function afterWrite<T>(value: T): T {
+  invalidateAndRevalidate("products", "categories");
+  return value;
+}
+
 async function upsertRow(p: Product): Promise<Product> {
   const pool = getDbPool()!;
   const placeholders = COLUMNS.map((_, i) => `$${i + 1}`).join(", ");
@@ -250,6 +257,7 @@ export function saveCustomProducts(products: Product[]): void {
   const tmp = `${f}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(products, null, 2), "utf-8");
   fs.renameSync(tmp, f);
+  invalidateAndRevalidate("products", "categories");
 }
 
 /** Thrown when an admin save is based on an outdated copy of the product (optimistic concurrency). */
@@ -279,39 +287,61 @@ const sortProducts = (list: Product[]) =>
       a.name.localeCompare(b.name)
   );
 
-/** All products; pass "published" for the storefront (Draft / Unpublished are hidden). */
-export async function getProductsFromDb(status?: string): Promise<Product[]> {
-  let list: Product[];
+/** Reads options. `fresh` skips the in-process cache (admin screens and write paths must see the latest row). */
+export interface ReadOpts {
+  fresh?: boolean;
+}
+const PRODUCT_TTL_SECONDS = 15;
+
+async function loadAllProducts(): Promise<Product[]> {
   const pool = getDbPool();
   if (pool) {
     const res = await pool.query("SELECT * FROM products");
-    list = res.rows.map(mapDbRowToProduct);
-  } else {
-    list = getCustomProducts();
+    return res.rows.map(mapDbRowToProduct);
   }
+  return getCustomProducts();
+}
+
+/** The whole catalogue (every status), cached: one DB query serves every list / detail read for the TTL. */
+function allProducts(opts?: ReadOpts): Promise<Product[]> {
+  return cached("products", "all", { ttlSeconds: PRODUCT_TTL_SECONDS, fresh: opts?.fresh }, loadAllProducts);
+}
+
+/**
+ * All products; pass "published" for the storefront (Draft / Unpublished are hidden).
+ * Served from a short in-process cache (invalidated by every write below); pass { fresh: true } to bypass it.
+ */
+export async function getProductsFromDb(status?: string, opts?: ReadOpts): Promise<Product[]> {
+  let list = await allProducts(opts);
   if (status === "published") list = list.filter((p) => p.status === "Published");
   else if (status) list = list.filter((p) => String(p.status).toLowerCase() === status.toLowerCase());
   return sortProducts(list);
 }
 
-export async function getProductByIdFromDb(id: string): Promise<Product | null> {
-  const pool = getDbPool();
-  if (pool) {
-    const res = await pool.query("SELECT * FROM products WHERE id = $1", [id]);
-    return res.rows[0] ? mapDbRowToProduct(res.rows[0]) : null;
+export async function getProductByIdFromDb(id: string, opts?: ReadOpts): Promise<Product | null> {
+  if (opts?.fresh) {
+    const pool = getDbPool();
+    if (pool) {
+      const res = await pool.query("SELECT * FROM products WHERE id = $1", [id]);
+      return res.rows[0] ? mapDbRowToProduct(res.rows[0]) : null;
+    }
+    return getCustomProducts().find((p) => p.id === id) || null;
   }
-  return getCustomProducts().find((p) => p.id === id) || null;
+  return (await allProducts()).find((p) => p.id === id) || null;
 }
 
-export async function getProductBySlugFromDb(slug: string): Promise<Product | null> {
+export async function getProductBySlugFromDb(slug: string, opts?: ReadOpts): Promise<Product | null> {
   const clean = decodeURIComponent(String(slug || "")).toLowerCase().trim();
   if (!clean) return null;
-  const pool = getDbPool();
-  if (pool) {
-    const res = await pool.query("SELECT * FROM products WHERE LOWER(slug) = $1 OR LOWER(id) = $1 LIMIT 1", [clean]);
-    return res.rows[0] ? mapDbRowToProduct(res.rows[0]) : null;
+  if (opts?.fresh) {
+    const pool = getDbPool();
+    if (pool) {
+      const res = await pool.query("SELECT * FROM products WHERE LOWER(slug) = $1 OR LOWER(id) = $1 LIMIT 1", [clean]);
+      return res.rows[0] ? mapDbRowToProduct(res.rows[0]) : null;
+    }
   }
-  return getCustomProducts().find((p) => p.slug.toLowerCase() === clean || p.id.toLowerCase() === clean) || null;
+  const list = await allProducts(opts);
+  return list.find((p) => p.slug.toLowerCase() === clean || p.id.toLowerCase() === clean) || null;
 }
 
 /** Sync helpers kept for older server components (JSON catalogue only). */
@@ -325,7 +355,7 @@ export function getPublishedProducts(): Product[] {
 /* ------------------------------------------------------------------ writes */
 
 export async function slugTaken(slug: string, exceptId?: string): Promise<boolean> {
-  const all = await getProductsFromDb();
+  const all = await getProductsFromDb(undefined, { fresh: true });
   return all.some((p) => p.slug === slug && p.id !== exceptId);
 }
 
@@ -333,7 +363,7 @@ export async function addProductToDb(body: Partial<Product> & Record<string, any
   const product = normalizeProduct({ ...body, id: body.id || `prod-${Date.now().toString(36)}`, updatedAt: new Date().toISOString() });
   if (!product.name || product.name === "Untitled product") throw new Error("Product name is required.");
   if (await slugTaken(product.slug)) throw new Error(`Another product already uses the link "${product.slug}".`);
-  if (getDbPool()) return upsertRow(product);
+  if (getDbPool()) return afterWrite(await upsertRow(product));
   return withFileLock(() => {
     const all = getCustomProducts();
     if (all.some((p) => p.id === product.id)) throw new Error("A product with this id already exists.");
@@ -367,7 +397,7 @@ function keepStockUnlessGiven(updates: Record<string, any>, existing: Product): 
  * ProductConflictError is thrown and nothing is saved.
  */
 export async function updateProductInDb(id: string, updates: Partial<Product> & Record<string, any>): Promise<Product | null> {
-  const existing = await getProductByIdFromDb(id);
+  const existing = await getProductByIdFromDb(id, { fresh: true });
   if (!existing) return null;
   const { id: _ignored, updatedAt: expected, ...rest } = updates;
   if (expected !== undefined && expected !== null && expected !== "" && String(expected) !== String(existing.updatedAt || "")) {
@@ -389,9 +419,9 @@ export async function updateProductInDb(id: string, updates: Partial<Product> & 
         [...productToRow(next), String(expected)]
       );
       if (!res.rows[0]) throw new ProductConflictError();
-      return mapDbRowToProduct(res.rows[0]);
+      return afterWrite(mapDbRowToProduct(res.rows[0]));
     }
-    return upsertRow(next);
+    return afterWrite(await upsertRow(next));
   }
   return withFileLock(() => {
     const all = getCustomProducts();
@@ -408,6 +438,7 @@ export async function deleteProductFromDb(id: string): Promise<boolean> {
   const pool = getDbPool();
   if (pool) {
     const res = await pool.query("DELETE FROM products WHERE id = $1 RETURNING id", [id]);
+    invalidateAndRevalidate("products", "categories");
     return res.rows.length > 0;
   }
   return withFileLock(() => {
@@ -504,6 +535,8 @@ export async function decrementStockWithClient(client: PoolClient, lines: StockL
       JSON.stringify(p.variants || []),
     ]);
   }
+  // The caller commits after this returns: onStockChanged() re-invalidates shortly after, covering the commit.
+  if (changed.size) onStockChanged();
   return { ok: true as const };
 }
 
@@ -511,7 +544,9 @@ export async function decrementStockForItems(lines: StockLine[]): Promise<StockR
   const ids = Array.from(new Set(lines.map((l) => l.id)));
   if (!ids.length) return { ok: true };
   if (getDbPool()) {
-    return withTransaction((client) => decrementStockWithClient(client, lines));
+    const r = await withTransaction((client) => decrementStockWithClient(client, lines));
+    if (r.ok) onStockChanged(0); // committed now: drop immediately
+    return r;
   }
   return withFileLock(() => {
     const all = getCustomProducts();
@@ -528,7 +563,7 @@ export async function incrementStockForItems(lines: StockLine[]): Promise<{ back
   const ids = Array.from(new Set(lines.map((l) => l.id)));
   if (!ids.length) return { backInStock: [] };
   if (getDbPool()) {
-    return withTransaction(async (client) => {
+    const out = await withTransaction(async (client) => {
       const products = await lockedProducts(client, ids);
       const { changed, backInStock } = applyStockDeltas(products, lines, 1);
       for (const p of Array.from(changed.values())) {
@@ -540,6 +575,8 @@ export async function incrementStockForItems(lines: StockLine[]): Promise<{ back
       }
       return { backInStock };
     });
+    onStockChanged(0);
+    return out;
   }
   return withFileLock(() => {
     const all = getCustomProducts();

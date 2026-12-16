@@ -1,12 +1,86 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Tag, X } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Text } from "@astryxdesign/core/Text";
 import type { CartItem } from "@/types";
-import { toLinePayload, validateCoupon } from "./shop-api";
+import { useCartState } from "@/context/CartContext";
+import { formatINR } from "@/components/brand/PriceTag";
+import { fetchSiteCoupons, toLinePayload, validateCoupon, type SiteCoupon } from "./shop-api";
+
+const couponOffer = (c: SiteCoupon) =>
+  c.discountType === "percentage"
+    ? `${c.discountValue}% off${c.maxDiscount ? `, up to ${formatINR(c.maxDiscount)}` : ""}`
+    : `${formatINR(c.discountValue)} off`;
+
+/**
+ * Coupons the shop chose to show on the site (showOnSite). One tap applies a code that fits this cart;
+ * a code with a minimum order says exactly how much more is needed. Nothing is shown when there are none.
+ */
+function SiteCoupons({ cart, contact, onApply }: { cart: CartItem[]; contact?: { phone?: string; email?: string }; onApply: (code: string) => void }) {
+  const { subtotal } = useCartState();
+  const [list, setList] = useState<SiteCoupon[]>([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    fetchSiteCoupons().then((c) => alive && setList(c));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!list.length) return null;
+
+  const use = async (code: string) => {
+    setBusy(code);
+    setError("");
+    const r = await validateCoupon(code, toLinePayload(cart), contact);
+    setBusy("");
+    if (!r.ok) return setError(r.error);
+    onApply(r.coupon?.code || code);
+  };
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="site-coupons">
+      <Text size="sm" weight="semibold" color="secondary">
+        Offers for you
+      </Text>
+      <ul className="flex flex-col gap-2">
+        {list.map((c) => {
+          const short = c.minOrderValue && subtotal < c.minOrderValue ? c.minOrderValue - subtotal : 0;
+          return (
+            <li key={c.code} className="flex items-center justify-between gap-3 rounded-element border border-dashed border-champagne bg-honey-tint px-3 py-2">
+              <span className="flex min-w-0 flex-col">
+                <span className="text-sm font-bold tracking-wide text-ink">{c.code}</span>
+                <span className="text-sm text-secondary">
+                  {short > 0 ? `${couponOffer(c)}. Add ${formatINR(short)} more to use it.` : c.description || couponOffer(c)}
+                </span>
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                label={`Apply ${c.code}`}
+                isDisabled={short > 0}
+                isLoading={busy === c.code}
+                onClick={() => use(c.code)}
+              >
+                Apply
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {error && (
+        <Text size="sm" color="primary" role="alert">
+          {error}
+        </Text>
+      )}
+    </div>
+  );
+}
 
 export interface CouponBoxProps {
   cart: CartItem[];
@@ -55,6 +129,7 @@ export function CouponBox({ cart, applied, onChange, discount, contact }: Coupon
   }
 
   return (
+    <div className="flex flex-col gap-3">
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
         <TextInput
@@ -74,6 +149,8 @@ export function CouponBox({ cart, applied, onChange, discount, contact }: Coupon
         />
       </div>
       <Button label="Apply" variant="secondary" isLoading={busy} onClick={apply} />
+    </div>
+    <SiteCoupons cart={cart} contact={contact} onApply={onChange} />
     </div>
   );
 }

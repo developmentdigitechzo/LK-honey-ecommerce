@@ -24,7 +24,11 @@ import { PackSizePicker, defaultPackSize } from "./PackSizePicker";
 import { QuantityStepper } from "./QuantityStepper";
 import { WishlistButton } from "./WishlistButton";
 import { NotifyMe } from "./NotifyMe";
-import { ProductCard } from "./ProductCard";
+import { PackSizeHelper } from "./PackSizeHelper";
+import { PairsWellWith } from "./PairsWellWith";
+import { RecentlyViewed } from "./RecentlyViewed";
+import { HelpChoosing } from "./HelpChoosing";
+import { trackViewContent } from "@/lib/meta-pixel";
 
 export interface ProductReview {
   id: string;
@@ -39,7 +43,8 @@ export interface ProductReview {
 export interface ProductDetailClientProps {
   product: Product;
   reviews: ProductReview[];
-  related: Product[];
+  /** "Pairs well with": other real, buyable products (owner-editable list, default the other honeys). */
+  pairs: Product[];
   /** Absolute product URL for the WhatsApp message. */
   productUrl: string;
 }
@@ -56,7 +61,7 @@ function deliveryLine(settings: Record<string, any> | null): string {
   return parts.length ? parts.join(" · ") : "Delivery charges shown at checkout.";
 }
 
-export function ProductDetailClient({ product, reviews, related, productUrl }: ProductDetailClientProps) {
+export function ProductDetailClient({ product, reviews, pairs, productUrl }: ProductDetailClientProps) {
   const router = useRouter();
   const { addToCart, settings, cart, openCart } = useCart();
   const [size, setSize] = useState(() => defaultPackSize(product));
@@ -76,6 +81,14 @@ export function ProductDetailClient({ product, reviews, related, productUrl }: P
   useEffect(() => {
     setQty((q) => Math.max(1, Math.min(q, maxQty || 1)));
   }, [maxQty]);
+
+  // view_item (Meta ViewContent): once per product page view.
+  useEffect(() => {
+    try {
+      const first = getAvailability(product, defaultPackSize(product) || null);
+      trackViewContent({ id: product.id, name: product.name, price: first.price, quantity: 1 });
+    } catch {}
+  }, [product]);
 
   useEffect(() => {
     const el = ctaRef.current;
@@ -166,6 +179,8 @@ export function ProductDetailClient({ product, reviews, related, productUrl }: P
               <Text color="secondary">{`Pack: ${product.variants?.[0]?.size || product.weight}`}</Text>
             )}
 
+            {!enquiry && <PackSizeHelper product={product} value={size} onChange={setSize} />}
+
             {enquiry ? (
               <div className="flex flex-col gap-3">
                 <Banner status="info" title="Price coming soon" description="Message us on WhatsApp to ask about this product, or get notified when it launches." collapsible={false} />
@@ -174,13 +189,11 @@ export function ProductDetailClient({ product, reviews, related, productUrl }: P
               </div>
             ) : (
               <div ref={ctaRef} className="flex flex-col gap-3">
-                <Text size="sm" color={a.purchasable ? "secondary" : "primary"}>
-                  {a.purchasable
-                    ? a.stock !== null && a.stock <= 5
-                      ? `Only ${a.stock} left`
-                      : "In stock"
-                    : a.label}
-                </Text>
+                {(!a.purchasable || a.stock !== null) && (
+                  <Text size="sm" color={a.purchasable ? "secondary" : "primary"}>
+                    {a.purchasable ? (a.stock! <= 5 ? `Only ${a.stock} left` : "In stock") : a.label}
+                  </Text>
+                )}
                 {a.purchasable ? (
                   <>
                     <div className="flex flex-wrap items-center gap-3">
@@ -231,6 +244,8 @@ export function ProductDetailClient({ product, reviews, related, productUrl }: P
               )}
             </ul>
 
+            <HelpChoosing context={`I am looking at ${product.name}${size ? ` (${size})` : ""}. ${productUrl}`} />
+
             <Divider />
 
             <section aria-labelledby="pdp-info" className="flex flex-col gap-2">
@@ -256,18 +271,10 @@ export function ProductDetailClient({ product, reviews, related, productUrl }: P
 
         <ReviewsBlock product={product} reviews={reviews} avg={avg} />
 
-        {related.length > 0 && (
-          <section aria-labelledby="related" className="mt-14 flex flex-col gap-5">
-            <Heading level={2} id="related">
-              You may also like
-            </Heading>
-            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-              {related.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          </section>
-        )}
+        <div className="mt-14 flex flex-col gap-12">
+          <PairsWellWith products={pairs} />
+          <RecentlyViewed currentId={product.id} />
+        </div>
       </section>
 
       {/* Sticky mobile bar: appears once the main buttons scroll out of view. Sits above the app's bottom nav. */}
@@ -356,7 +363,7 @@ function ReviewsBlock({ product, reviews, avg }: { product: Product; reviews: Pr
       ) : (
         open && (
           <div className="flex max-w-xl flex-col gap-3 rounded-container border border-border bg-surface p-4">
-            <TextInput label="Your name" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} width="100%" />
+            <TextInput label="Your name" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v.slice(0, 80) }))} autoComplete="name" width="100%" />
             <fieldset className="flex flex-col gap-1">
               <legend className="mb-1 text-sm font-semibold text-primary">Rating</legend>
               <span className="flex gap-1">
