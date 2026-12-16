@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --require ./tests/setup/register.cjs --test tests/*.test.cjs",
+    "test": "node --require ./tests/setup/register.cjs --test --test-concurrency=1 tests/*.test.cjs",
     "db:setup": "node scripts/db-setup.mjs",
     "db:seed-demo": "node scripts/demo-data.mjs seed",
     "db:purge-demo": "node scripts/demo-data.mjs purge",

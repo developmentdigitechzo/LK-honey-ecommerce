@@ -116,8 +116,8 @@ export function buildDemoData(productRows, { now = Date.now(), storeName = "the 
 
   // Coupons (none is shown on the storefront)
   const coupons = [
-    { id: `${DEMO.couponPrefix}1`, code: "DEMO10", description: "Demo coupon: 10% off orders from ₹999 (sample data)", type: "percentage", value: 10, min: 999, max: 200, status: "Active", usageLimit: 100, perCustomer: null, expiresAt: null },
-    { id: `${DEMO.couponPrefix}2`, code: "DEMOWELCOME", description: "Demo coupon: ₹100 off a first order from ₹1,500 (sample data)", type: "fixed", value: 100, min: 1500, max: null, status: "Active", usageLimit: null, perCustomer: 1, expiresAt: null },
+    { id: `${DEMO.couponPrefix}1`, code: "DEMO10", description: "Demo coupon: 10% off orders from ₹999 (sample data)", type: "percentage", value: 10, min: 999, max: 200, status: "Inactive", usageLimit: 100, perCustomer: null, expiresAt: null },
+    { id: `${DEMO.couponPrefix}2`, code: "DEMOWELCOME", description: "Demo coupon: ₹100 off a first order from ₹1,500 (sample data)", type: "fixed", value: 100, min: 1500, max: null, status: "Inactive", usageLimit: null, perCustomer: 1, expiresAt: null },
     { id: `${DEMO.couponPrefix}3`, code: "DEMOFESTIVE", description: "Demo coupon: ended festive offer (sample data)", type: "percentage", value: 15, min: 1200, max: 300, status: "Inactive", usageLimit: 50, perCustomer: null, expiresAt: new Date(now - 5 * DAY).toISOString() },
   ].map((c) => ({ ...c, used: 0 }));
 

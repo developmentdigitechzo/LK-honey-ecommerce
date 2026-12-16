@@ -118,7 +118,7 @@ export default function DashboardPage() {
             <KpiTile icon={ShoppingBag} label="Orders" value={kpi.sel.orders} hint={rangeLabel} />
             <KpiTile icon={Receipt} label="Average order" value={money(Math.round(kpi.sel.aov))} hint={rangeLabel} />
             <KpiTile icon={IndianRupee} label="Today's revenue" value={money(kpi.today.revenue)} hint={`${kpi.today.orders} order${kpi.today.orders === 1 ? "" : "s"} today`} />
-            <KpiTile icon={IndianRupee} label="This week" value={money(weekRevenue)} hint="Last 7 days" />
+            <KpiTile icon={IndianRupee} label="Last 7 days" value={money(weekRevenue)} hint="Rolling, incl. today" />
             <KpiTile icon={PackageOpen} label="To pack" value={kpi.toPack} hint={kpi.review ? `${kpi.review} need review` : "New + processing"} />
           </Grid>
 

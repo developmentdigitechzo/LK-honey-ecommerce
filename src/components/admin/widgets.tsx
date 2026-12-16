@@ -23,10 +23,10 @@ export function KpiTile({ label, value, hint, icon }: { label: string; value: Re
               <Icon icon={icon} size="sm" />
             </span>
           )}
-          <Text type="supporting" color="secondary" maxLines={1}>{label}</Text>
+          <Text type="supporting" color="secondary" maxLines={2}>{label}</Text>
         </HStack>
         <Text size="2xl" weight="bold" hasTabularNumbers maxLines={1}>{value}</Text>
-        {hint && <Text type="supporting" color="secondary" maxLines={1}>{hint}</Text>}
+        {hint && <Text type="supporting" color="secondary" maxLines={2}>{hint}</Text>}
       </VStack>
     </Card>
   );

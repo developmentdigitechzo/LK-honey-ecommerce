@@ -1,4 +1,114 @@
-# TESTING REPORT: LK Honey Products (final QA, T9 / T18)
+# TESTING REPORT: LK Honey Products
+
+## Run 3 (2026-12-16, QA engineer, branch `claude/magical-ramanujan-ze9nyw` at b72e734)
+
+Scope: every automated check on a PRODUCTION build (`NODE_ENV=production next build` then `next start`), at 375px and 1280px where the spec supports a viewport. Run from worktree `/home/user/LK-honey-ecommerce/.claude/worktrees/agent-a9202d73d0f34b213` (clean at start, clean at end; no tracked file changed, no source edited, nothing pushed). Data: JSON fallback in temp dirs (`LK_DATA_DIR`) and a throwaway Postgres 16.15 on 127.0.0.1:55441 (databases `lk_qa`, `lk_deploy`, `lk_demo`, `qa_*`).
+
+### Verdict
+
+- No Critical finding. Typecheck, unit tests, brand grep, and every e2e suite pass on HEAD except where a result is explained below as a harness or test-data problem.
+- Storefront-conversion TimeoutError (`Apply WELCOME10`) is a test-data/env problem, not a regression (see Triage 1).
+- One real layout finding (Medium): the "Illustrative artwork" note on the Honey Mixed Nuts scroll story is hidden behind the mobile bottom bar at 768px (see F-A).
+- Admin screens load, save and show the new tiles, notes, tags, Razorpay line and enquiry-only helper. Role matrix matches `src/lib/permissions.ts` with 0 mismatches.
+- Demo data: seed and visibility checks pass (purge not run); the demo coupon DEMO10 is live and gives a visitor a discount (D-04 confirmed, must be purged before launch).
+- Lint: NOT VERIFIED (no ESLint config; `next lint` exits 1 non-interactively).
+
+### Results by area
+
+Each row is the exact command and its counts. Viewports: 375 and 1280 unless marked.
+
+| Area | Command (run from worktree, server on `http://localhost:3121`) | Result | Pass/Fail |
+|---|---|---|---|
+| Typecheck | `npx tsc --noEmit` | exit 0 | Pass |
+| Unit (no Postgres) | `npm test` | 263 tests: 251 pass, 0 fail, 12 skipped (PG-gated) | Pass |
+| Brand grep | `grep -rniE "zuhi\|hijab" src public` | no matches (`public/sw.js` no longer contains the old brand; earlier F-01 is fixed) | Pass |
+| Build | `NODE_ENV=production NEXT_PUBLIC_APP_URL=http://localhost:3121 ALLOW_LOCALHOST_SITE_URL=1 npm run build` | exit 0 (warning: workspace root inferred) | Pass |
+| Lint | `npm run lint < /dev/null` | exit 1, `next lint` asks for config, no ESLint config in repo | NOT VERIFIED |
+| Home + content pages | `node tests/e2e/home.spec.mjs` (375 and 1280 internally) | 10 pages x 2 widths: status, overflow, console all clean; reduced motion 0 hidden reveals; mobile menu opens | Pass |
+| Shopping | `node tests/e2e/shopping.spec.mjs` | 80/80 (default widths 375, 1280) | Pass |
+| Conversion (HEAD, admin env set) | `ADMIN_EMAIL=... ADMIN_PASSWORD=... BASE_URL=... node tests/e2e/storefront-conversion.spec.mjs` | 23 pass, 0 fail (375 only, spec is hard-coded) | Pass |
+| Conversion (HEAD, admin env NOT set) | same, `env -u ADMIN_EMAIL -u ADMIN_PASSWORD` | 10 pass, 4 fail, TimeoutError on `Apply WELCOME10` | Fail (test-data, Triage 1) |
+| Conversion (3050ab5, env set / unset) | same on `git archive 3050ab5` build | 23 pass / 10 pass 4 fail, identical | Same as HEAD |
+| Admin 375 | `VIEWPORTS=375 node tests/e2e/admin.spec.mjs` | 59 pass, 0 fail | Pass |
+| Admin 1280 | `VIEWPORTS=1280 node tests/e2e/admin.spec.mjs` | 59 pass, 0 fail | Pass |
+| Automations | `VIEWPORTS=375,1280 node tests/e2e/automations.spec.mjs` | 64 ok, "All checks passed" | Pass |
+| Bug hunt storefront (as written) | `node tests/e2e/bughunt-storefront.spec.mjs` | 25 pass, 4 fail (BH-04, BH-06, BH-07, BH-12: `page.goto` networkidle 30 s timeout), EV-01..09 pass | Fail (harness, Triage 2) |
+| Bug hunt admin, no trusted proxy | `node tests/e2e/bughunt-admin.spec.mjs` | 36 ok, 2 BUG: B11 (expected without `TRUST_PROXY`, known F-05), U01 (harness, Triage 3) | Expected / harness |
+| Bug hunt admin, `TRUST_PROXY=1` | same, server with `TRUST_PROXY=1` | 37 ok, 1 BUG: U01 (harness) | Harness |
+| Role matrix (new) | `node <scratch>/roles.mjs` (creates Manager and Staff via `/api/admin/team`) | 28 of 28 assertions match `permissions.ts`; 4 setup steps ok | Pass |
+| Admin look (new) | `node <scratch>/admin-look.mjs` (screens below) | 51 PASS, 4 FAIL (all four are the same missing image console error, F-C), 4 INFO | Pass with F-C |
+| Home scroll stories (new) | `node <scratch>/stories.mjs` at 375, 768, 1280 and reduced motion at 375 | 24 positions: no overflow, no headline/art overlap, 0 console errors; note hidden at 768 Nuts p=0 | Fail (F-A, Medium) |
+| Storefront visual pass (new) | `node <scratch>/visual-pass.mjs` (15 pages x 2 widths, COD order placed and tracked) | 30 audits: overflow 0, broken images 0, console errors 0; only failed request is Google Maps (sandbox proxy blocks google.com) | Pass |
+| Postgres unit, one database for all files | `LK_TEST_PG_URL=postgresql://postgres@127.0.0.1:55441/lk_qa npm test` | 263: 254 pass, 4 fail, 5 skipped. Parallel files share one DB (Finding F-G) | Fail (test isolation) |
+| Postgres per file, own DB | `node --require ./tests/setup/register.cjs --test tests/<f>.test.cjs` with `db:setup` first on `qa_cache` | cache 10/10, deploy-data 10/10, rate-limit-db 3/3, postgres 4/4, regression-postgres 4/4 (with `LK_TEST_BUGHUNT_PG_URL`) | Pass |
+| db:setup on empty DB | `DATABASE_URL=... npm run db:setup` | Applied schema.sql and 001_demo_flag.sql, 16 tables, 4 products | Pass |
+| Demo data | `npm run db:seed-demo` then PG-backed server, `demo-check.mjs` | seeded 32 orders, 14 customers, 3 coupons; admin lists 32 demo orders with banner; storefront pages show none; 26 of 26 checks pass | Pass |
+| Demo coupon exposure | `POST /api/quote` with `couponCode: DEMO10`, `paymentMethod: online` | discount 150 applied to a guest quote | Confirmed (D-04) |
+
+### Triage 1: storefront-conversion `Apply WELCOME10` TimeoutError (root cause: test data, not a regression)
+
+- The spec creates the coupon itself, through `POST /api/coupons` at `tests/e2e/storefront-conversion.spec.mjs:27`. That call and the admin login at line 23 use `ADMIN_EMAIL` and `ADMIN_PASSWORD`. With the variables unset, the login returns 401, no coupon exists, the cart shows no on-site coupon, and the click at line 96 waits 30 s and times out. The same run also fails earlier at "seed: a COD order exists" and "reorder" checks.
+- Same failure on 3050ab5 (before the storefront merge): with env unset it fails identically; with env set it passes 23/23. The typography commit `9f47493` changed no coupon or cart-logic file (`src/components/shop/CouponBox.tsx` and `src/app/api/coupons` unchanged; `src/app/cart/CartClient.tsx` changed only Heading class names).
+- Verdict: test-data/env. Not a product bug. Fix: make the spec fail fast with a clear message when `ADMIN_EMAIL` or `ADMIN_PASSWORD` is missing (Low).
+
+### Triage 2: bughunt-storefront `networkidle` timeouts (harness)
+
+- BH-04, BH-06, BH-07, BH-12 fail on `page.goto(..., { waitUntil: "networkidle" })` (spec lines 114, 124, 126 and others). Playwright never reports the network idle.
+- Probe: `/cart` with an item in the cart reached `networkidle` only after 20 s (timeout). In the same page `/api/settings` and `/api/products` show as pending in Playwright, but each returns 200 in 1 to 9 ms when the page receives it, and an in-page `fetch('/api/settings')` takes 8 ms. The cart renders correctly (visual pass: "Your cart (1)" with the line). So this is the harness's network tracking, not a stalled product request. The previous QA also passed these four checks with `load` (not re-run here).
+- Observation (Low): the cart page requests `/api/products` three times and `/api/settings` twice on one load.
+
+### Triage 3: bughunt-admin U01 (harness selector, product behaves correctly)
+
+- The check clicks `getByText("Cash on delivery").first()` (`tests/e2e/bughunt-admin.spec.mjs:349`). The first match is a non-clickable `<span>`. The real switch label is the second match, inside `<label for=...>`. Clicking the first match leaves "Save settings" disabled (`aria-disabled=true`), and the check times out.
+- With the correct element, the two-tab scenario passes: tab B turns COD on and saves; tab A, loaded before that save, changes the phone and saves; `codEnabled` stays `true` and `storePhone` updates. So the stale-tab overwrite described in U01 does not reproduce. Previous run (`6e7d0c4`) reported 0 BUG with `TRUST_PROXY=1`; this run's U01 BUG is the harness.
+
+### Findings (new in this run)
+
+| id | sev | where | finding | repro | root cause |
+|---|---|---|---|---|---|
+| F-A | Medium | `src/components/home/NutsScroll.tsx:143` (note), `src/components/common/MobileBottomBar.tsx:86` (bar) | At 768px on the Honey Mixed Nuts story at scroll p=0, the "Illustrative artwork" note sits at y 969 to 986 of a 1024px viewport and the fixed bottom bar covers it (`elementFromPoint` returns the bar). Visible at p=0.5 and p=1, and at 375 and 1280. Screenshot `shots/stories/768-nuts-p0.png`. | scroll `[data-lk-nuts]` to top at 768 and check the note (`stories.mjs`). | NOT DIAGNOSED: the CSS was not inspected. Measured geometry only. Hero story at 768 is clear. Disclosure of AI artwork (CLAUDE.md rule) is partly hidden. |
+| F-B | Low | `tests/e2e/bughunt-admin.spec.mjs:349` | U01 check uses the wrong element (Triage 3). Test bug, not product. | run bughunt-admin | selector |
+| F-C | Low | `src/data/custom-products.json:118,120` | Seed image `/images/lk/products/honey-mixed-nuts.webp` does not exist in `public/images/lk/products/` (only eucalyptus, wild-forest, kashmir-saffron exist). Console 404 on the inventory page and the Mixed Nuts edit page at both widths. Known class (KNOWN_ISSUES "seed product images"). | `/admin/products/inventory` console | missing asset |
+| F-D | Low | `src/app/admin/dashboard/page.tsx:77,120,121` | "This week" tile is a rolling window (today minus 6 days), labelled "This week" with hint "Last 7 days". Its value equals the 7-day Revenue tile. Also "Today's revenue" label is clipped with an ellipsis at 375 ("Today's reve..."). | `/admin/dashboard` at 375 | copy and label |
+| F-E | Low | `src/app/admin/dashboard/reports/page.tsx:100,101` | At 375 the KPI hints are clipped ("Excludes cancelled,...", "₹1,500 still to collec..."). Sales includes unpaid COD (known A-30). | `/admin/dashboard/reports` at 375 | truncation |
+| F-F | Low | order drawer toast on `/admin/orders` (source file not located; variant of F-07) | At 375 the "Order is now Processing" toast covers the Subtotal and Total rows at the bottom of the order drawer (buttons stay clear). Screenshot `shots/look2/375-orders-after-start.png`. | open an order at 375, Start processing | toast placement |
+| F-G | Low (test isolation) | `tests/postgres.test.cjs:19`, `tests/cache.test.cjs` | `npm test` runs files in parallel. With all PG URLs on one database, `postgres.test.cjs` drops `products`, `orders` and others while `cache.test.cjs` and `deploy-data.test.cjs` use them: 4 fails (`relation "products" does not exist`, `relation "orders" does not exist`). Run per file on its own database with `db:setup` first, all pass. Not a product defect. | `LK_TEST_PG_URL=.../lk_qa npm test` | shared database across parallel files |
+| F-H | Low (known D-04, confirmed live) | `scripts/demo-data.mjs:119-120` | Demo coupons DEMO10 and DEMOWELCOME are active on a seeded database. A guest quote with `couponCode: DEMO10` returns a discount of 150 on 1500. Not shown on the site (`/api/coupons` lists no DEMO codes). Escalate to High if the demo seed ever runs on the live store. | `curl -X POST /api/quote` with `couponCode: "DEMO10"`, `paymentMethod: "online"` | demo seed; purge before launch (`npm run db:purge-demo`) |
+| F-I | Low (spec) | `tests/e2e/storefront-conversion.spec.mjs:14,23,27` | Spec does not fail fast without admin env (Triage 1). | run without env | spec design |
+
+Previously known and re-checked here: F-01 (sw.js brand text) is fixed (grep empty). F-05 (B11 without `TRUST_PROXY`) reproduces as expected. F-07 is still present as F-F. The `honey-mixed-nuts` image is the seed-image issue (F-C).
+
+### Admin screens (375 and 1280, `shots/look2/`)
+
+- Dashboard: Today, 7 days, 30 days, KPI tiles and "To pack" render; no overflow. Labels see F-D.
+- Orders: drawer shows status pills, Mark packed / shipped / delivered, Cancel, WhatsApp, Packing slip, Invoice / receipt. Status step "Start processing" worked at 375. Order-list filters and search were NOT exercised this run. Toast see F-F.
+- Inventory: stock edit saves and persists (375 set 77, 1280 set 88, confirmed via `/api/products`). Low-stock limit card present. Row Save is disabled until the value changes (correct).
+- Customers drawer: tag "vip-test" and two notes saved and shown with timestamp and author; "Note saved" toast.
+- Settings: Razorpay line shows "Not set up yet. Only cash on delivery works until the Razorpay keys are added on the server." (no keys on test server; "Test mode" text path not exercised). COD switch toggles and Save settings enables.
+- Reports: KPIs and date range; see F-E.
+- Honey Mixed Nuts edit: "Enquiry only" badge, helper "Enquiry only: no price yet, so customers see 'Ask on WhatsApp'" and "Price pending"; price input empty at both widths.
+- Roles (API, `roles.mjs`): notes, prefs allowed for super_admin, manager and staff; `payments-status` and `team` allowed only for super_admin; anonymous 401 everywhere. 0 mismatches.
+
+### Home scroll stories (`shots/stories/`)
+
+- 375, 768, 1280 at p=0, 0.5, 1 for hero and Nuts: `overflowX` 0 everywhere; headline bounding box never intersects the art (0 px); 0 console errors.
+- Artwork note visible above the bottom bar: yes at every position except 768 Nuts p=0 (F-A).
+- Reduced motion (375, both stories, p=0, 0.5, 1): no `--p` listener, finished frame shown, note visible, no overflow.
+- Visual check of screenshots: 375 hero p=0 and 1280 Nuts p=0.5 read cleanly (headline, art, note). The 768 Nuts p=0 shot shows the note clipped under the bar.
+
+### Storefront visual pass (375 and 1280, `shots/visual/`)
+
+Pages: home, shop, `/category/honey`, `/category/honey-mixed-nuts`, PDP without cart, PDP with item, cart drawer, `/cart`, checkout empty and filled (COD), order confirmation, track order (result shown), about, contact, `/privacy-policy`. All 30 audits: overflow 0, broken images 0, console errors 0. Failed requests: only the Google Maps iframe (`ERR_TUNNEL_CONNECTION_FAILED`, sandbox proxy refuses google.com). The "9px HONEY" hits on home and about are SVG `<text>` in an `aria-hidden` decorative wave, not body text. Full-page 375 home image is 10748 px tall and cannot be read at review scale: home at 375 is checked by metrics and by the viewport story shots only (NOT VERIFIED for every section).
+
+### Angles tried and not verified
+
+- Tried: typecheck, unit, brand grep, build, e2e (home, shopping, conversion, admin 375/1280, automations, bughunt storefront, bughunt admin with and without trusted proxy), admin look (visual and interactions), role matrix, scroll stories (3 widths, reduced motion), storefront visual pass (15 pages x 2 widths incl. checkout COD and track order), Postgres unit per file, db:setup and db:seed-demo, demo visibility, D-04 coupon quote, networkidle probes, two-tab settings save.
+- NOT verified: lint (no config); axe and keyboard-only checks (`tests/e2e/a11y-basics.mjs` is not in the repo, so not run this pass); live Razorpay (no keys), SMTP, WhatsApp; Google Maps embed (sandbox blocks google.com); real devices, iOS address-bar behaviour; screen readers; the `Test mode` Razorpay status text; role "No access" live (covered by unit tests only); Supabase pooler (PgBouncer port 6543); full-page visual review of home at 375 (too tall, see above); 1920 width; Honey Mixed Nuts artwork label copy (client sign-off, KNOWN_ISSUES).
+- Environment: Postgres ran as the `postgres` system user from `/var/tmp` (scratch path under `/tmp/claude-0` is mode 700). The cluster was stopped and its data removed at the end.
+
+### Older runs
+
+## Earlier run (2026-12-16, final QA, T9 / T18)
 
 Date: 2026-12-16. Tester: QA (independent pass). Scope: Playwright e2e at 375px and 1280px, unit and typecheck, previous-brand grep, customer and admin journey at 375px, accessibility basics, lighthouse-style basics, reduced motion.
 

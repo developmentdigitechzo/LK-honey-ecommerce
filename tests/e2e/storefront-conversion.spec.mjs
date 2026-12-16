@@ -20,6 +20,10 @@ const check = (name, ok, detail = "") => {
 const j = (path, method, body, cookie) =>
   fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
 
+if (!ADMIN.email || !ADMIN.password) {
+  console.error("ADMIN_EMAIL and ADMIN_PASSWORD are required: this spec creates the WELCOME10 coupon through the admin API.");
+  process.exit(2);
+}
 const login = await j("/api/admin/login", "POST", ADMIN);
 const cookie = (login.headers.getSetCookie?.() || []).map((c) => c.split(";")[0]).join("; ");
 const before = await (await j("/api/settings", "GET", null, cookie)).json();

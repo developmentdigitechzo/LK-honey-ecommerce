@@ -138,3 +138,10 @@ Full report: docs/REVIEW_HERO_2026-12-16.md (in the reviewer worktree branch).
 - D-04 Low: demo coupons (DEMO10, DEMOWELCOME) are active and could be typed at checkout by anyone who guesses them until `npm run db:purge-demo`. They are never shown on the site.
 - D-05 Info: `npm run db:seed-demo` replaces the whole demo set (status changes made to demo orders during a walkthrough are reset).
 - NOT VERIFIED: a real Supabase transaction pooler (PgBouncer/Supavisor) connection; verified only against a local Postgres 16 (direct). Pool settings for port 6543 are covered by existing unit tests.
+
+## QA run 3 (2026-12-16): triage
+- storefront-conversion failure: NOT a regression. The spec needs ADMIN_EMAIL/ADMIN_PASSWORD (it creates WELCOME10 through the admin API); it now exits with a clear message if they are missing. 23/23 pass with them, on HEAD and on the commit before the typography merge.
+- Fixed: nuts product image path (404 on inventory/product edit), demo coupons are seeded Inactive so a guest cannot redeem DEMO10 on the storefront (F-H), "This week" tile renamed "Last 7 days", KPI tile labels and hints wrap instead of clipping at 375px, unit tests run with --test-concurrency=1 so Postgres tests stop dropping each other's tables (F-G).
+- Not reproduced: "Illustrative artwork" note covered by the bottom bar at 768 on the nuts story at p=0 (measured on a dev server: note at y 931-948, topmost element is the note).
+- Open (Low): order-drawer toast covers Subtotal/Total rows at 375 (F-F, variant of F-07); cart page calls /api/products 3x per load; bughunt-storefront BH-04/06/07/12 use networkidle and time out by harness design (use load); bughunt-admin U01 harness clicks a non-clickable span.
+- NOT VERIFIED: lint (no ESLint config), axe/keyboard (a11y-basics.mjs not in repo; storefront agent ran an ad-hoc axe: 0 violations on 5 pages at 375 and 1280), live Razorpay/SMTP/WhatsApp, Supabase pooler, real devices, 1920 width.
