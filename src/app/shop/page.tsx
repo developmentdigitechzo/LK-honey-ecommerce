@@ -1,63 +1,46 @@
 import React from "react";
 import type { Metadata } from "next";
-import { AnnouncementBar } from "@/components/home/AnnouncementBar";
-import { Header } from "@/components/home/Header";
-import { Footer } from "@/components/home/Footer";
-import { ShopClient } from "./ShopClient";
-import { getMedusaProducts, mapMedusaProduct } from "@/lib/medusa-client";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { StorePage, PageContainer } from "@/components/shop/StorePage";
+import { CatalogBrowser } from "@/components/shop/CatalogBrowser";
 import { getProductsFromDb } from "@/lib/products-store";
 import { getCategoriesFromDb } from "@/lib/categories-store";
-import { getCombosFromDb } from "@/lib/combos-store";
-import { getBundlesFromDb } from "@/lib/bundles-store";
-import { getCombosVisible } from "@/lib/combos-visibility";
-import { getSiteImagesFromDb } from "@/lib/site-images-store";
+import { BRAND } from "@/config/brand";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Shop Hijabs Online – Modal, Jersey, Chiffon, Satin & Instant",
-  description:
-    "Shop premium hijabs from Zuhi Hijabs, Coimbatore — breathable modal, everyday jersey, chiffon, satin silk, instant hijabs, pins and gift hampers. Delivered across India.",
-  alternates: { canonical: "https://zuhihijabs.in/shop" },
-  openGraph: {
-    title: "Shop Hijabs | Zuhi Hijabs",
-    description: "Premium hijabs for every mood and occasion.",
-    url: "https://zuhihijabs.in/shop",
-    siteName: "Zuhi Hijabs",
-    locale: "en_IN",
-    type: "website",
-  },
+  title: "Shop honey and honey mixed nuts",
+  description: `Shop ${BRAND.name}: Eucalyptus, Wild Forest and Kashmir Saffron honey in 500 g and 1 kg packs, and Honey Mixed Nuts. From ${BRAND.contact.city}, delivered across India.`,
+  alternates: { canonical: `${BRAND.siteUrl.replace(/\/$/, "")}/shop` },
 };
 
-export default async function ShopPage() {
-  // Only published products, categories, and combos should appear in the frontend Shop
-  const storeProducts = await getProductsFromDb("published");
-  const publishedCategories = await getCategoriesFromDb("published");
-  const activeCombos = (await getCombosVisible()) ? await getCombosFromDb(true) : [];
-  const activeBundles = await getBundlesFromDb(true).catch(() => []);
-  const siteImages = await getSiteImagesFromDb();
+type SP = Promise<Record<string, string | string[] | undefined>>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
 
-  // Try Medusa backend first — fallback to persistent store products
-  const medusaData = await getMedusaProducts({ limit: 100 });
-  const liveProducts =
-    medusaData?.products?.length > 0
-      ? medusaData.products.map(mapMedusaProduct).filter((p: any) => p.status !== "Unpublished")
-      : storeProducts;
-
+export default async function ShopPage({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const [products, categories] = await Promise.all([
+    getProductsFromDb("published").catch(() => []),
+    getCategoriesFromDb("published").catch(() => []),
+  ]);
   return (
-    <div className="min-h-screen flex flex-col bg-[#fdf8fa]">
-      <AnnouncementBar />
-      <Header />
-      <main className="flex-1">
-        <ShopClient
-          initialProducts={liveProducts}
-          initialCategories={publishedCategories}
-          initialCombos={activeCombos}
-          initialBundles={activeBundles}
-          siteImages={siteImages}
+    <StorePage>
+      <PageContainer>
+        <header className="mb-6 flex flex-col gap-1">
+          <Text size="sm" weight="semibold" color="accent">
+            {BRAND.name}
+          </Text>
+          <Heading level={1}>Shop</Heading>
+        </header>
+        <CatalogBrowser
+          products={products}
+          categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
+          basePath="/shop"
+          initial={{ q: one(sp.q), category: one(sp.category), size: one(sp.size), availability: one(sp.availability) as any, sort: one(sp.sort) as any }}
         />
-      </main>
-      <Footer />
-    </div>
+      </PageContainer>
+    </StorePage>
   );
 }

@@ -381,3 +381,58 @@
   .marquee-track, .marquee-track-reverse { animation: none !important; }
   .lk-sheen::after { display: none; }
 }
+
+/* home ----------------------------------------------------------------------
+   Homepage hero pour (src/components/home/HeroArt.tsx) + product card tilt.
+   Owner: Home & Content agent. Transform/opacity only; every element's base
+   (un-animated) state is the final poured state, so reduced motion and
+   no-animation browsers see the finished picture.
+   -------------------------------------------------------------------------- */
+@keyframes lk-home-dipper { from { opacity: 0; transform: translate3d(24px, -28px, 0) rotate(-6deg); } }
+@keyframes lk-home-stream { from { transform: scaleY(0); } }
+@keyframes lk-home-fill { from { transform: translate3d(0, 120px, 0); } }
+@keyframes lk-home-ripple {
+  0% { transform: scale(0.5); opacity: 0.9; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@keyframes lk-home-sheen {
+  from { transform: translate3d(0, -50px, 0); }
+  to { transform: translate3d(0, 130px, 0); }
+}
+.lk-hero-art .lk-hero-dipper {
+  transform-box: view-box;
+  transform-origin: 300px 60px;
+  animation: lk-home-dipper 900ms var(--ease-entrance, ease-out) both;
+}
+.lk-hero-art .lk-hero-stream {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: lk-home-stream 900ms var(--ease-move, ease-in-out) 650ms both;
+}
+.lk-hero-art .lk-hero-fill { animation: lk-home-fill 1800ms var(--ease-entrance, ease-out) 1100ms both; }
+.lk-hero-art .lk-hero-ripple {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  animation: lk-home-ripple 2.4s ease-out 1.6s infinite;
+}
+@keyframes lk-home-sheen-show { to { opacity: 0.8; } }
+.lk-hero-art .lk-hero-sheen { opacity: 0; animation: lk-home-sheen 2.2s linear 1.6s infinite, lk-home-sheen-show 1ms linear 1.6s forwards; }
+[data-lk-paused="true"].lk-hero-art .lk-hero-ripple,
+[data-lk-paused="true"].lk-hero-art .lk-hero-sheen { animation-play-state: paused; }
+
+/* Product visual tilt on card hover (fine pointers only). */
+@media (hover: hover) and (pointer: fine) {
+  .lk-tilt-card .lk-tilt-media { transition: transform var(--duration-medium, 360ms) var(--ease-standard, ease); }
+  .lk-tilt-card:hover .lk-tilt-media { transform: translate3d(0, -6px, 0) rotate(-2deg) scale(1.03); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-hero-art .lk-hero-dipper,
+  .lk-hero-art .lk-hero-stream,
+  .lk-hero-art .lk-hero-fill,
+  .lk-hero-art .lk-hero-ripple,
+  .lk-hero-art .lk-hero-sheen { animation: none !important; }
+  .lk-tilt-card:hover .lk-tilt-media { transform: none; }
+}
+/* end home ------------------------------------------------------------------ */

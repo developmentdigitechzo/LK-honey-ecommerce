@@ -1,172 +1,83 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { ShoppingBag, Check, ShieldCheck, Truck, RefreshCw, Heart, Sparkles, Zap, MessageCircle } from "lucide-react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Product, ProductVariant } from "@/types";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Info, ShieldCheck, ShoppingBag, Star, Truck, Zap } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
+import { Divider } from "@astryxdesign/core/Divider";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { Banner } from "@astryxdesign/core/Banner";
+import type { Product } from "@/types";
+import { BRAND } from "@/config/brand";
+import { getAvailability, isEnquiryOnly, maxOrderableQty } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
-import { NotifyMe } from "@/components/zuhi/NotifyMe";
-import { shadeOf, extractShadeName } from "@/lib/style-intel";
-import { getTieredUnitPrice, normalizePriceTiers } from "@/lib/bulk-pricing";
-import { trackViewContent } from "@/lib/meta-pixel";
+import { PriceTag, formatINR } from "@/components/brand/PriceTag";
+import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
+import { ProductImageGallery } from "./ProductImageGallery";
+import { PackSizePicker, defaultPackSize } from "./PackSizePicker";
+import { QuantityStepper } from "./QuantityStepper";
+import { WishlistButton } from "./WishlistButton";
+import { NotifyMe } from "./NotifyMe";
+import { ProductCard } from "./ProductCard";
 
-interface ProductDetailClientProps {
-  product: Product;
+export interface ProductReview {
+  id: string;
+  name: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  date: string;
+  verified?: boolean;
 }
 
-export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product }) => {
-  const { addToCart, cart, showToast } = useCart();
-  const [quantity, setQuantity] = useState(1);
-  const [isWishlisted, setIsWishlisted] = useState(false);
+export interface ProductDetailClientProps {
+  product: Product;
+  reviews: ProductReview[];
+  related: Product[];
+  /** Absolute product URL for the WhatsApp message. */
+  productUrl: string;
+}
 
-  // Meta Pixel + Conversions API: one ViewContent per product opened
-  useEffect(() => {
-    trackViewContent({ id: product.id, name: product.name, price: Number(product.price) || 0, quantity: 1 });
-  }, [product.id]); // eslint-disable-line react-hooks/exhaustive-deps
+function deliveryLine(settings: Record<string, any> | null): string {
+  if (!settings) return "Delivery charges shown at checkout.";
+  const est = String(settings.deliveryEstimate || "").trim();
+  const mode = settings.shippingMode;
+  const parts: string[] = [];
+  if (mode === "free") parts.push("Free delivery");
+  else if (mode === "flat" && Number(settings.flatFee) > 0) parts.push(`Delivery ${formatINR(Number(settings.flatFee))}`);
+  if (Number(settings.freeShippingAbove) > 0 && mode !== "free") parts.push(`free above ${formatINR(Number(settings.freeShippingAbove))}`);
+  if (est) parts.push(est);
+  return parts.length ? parts.join(" · ") : "Delivery charges shown at checkout.";
+}
 
-  useEffect(() => {
-    const checkWishlist = () => {
-      try {
-        const saved = localStorage.getItem("zuhi_wishlist");
-        if (saved) {
-          const list: string[] = JSON.parse(saved);
-          setIsWishlisted(Array.isArray(list) && list.includes(product.id));
-        } else {
-          setIsWishlisted(false);
-        }
-      } catch {
-        setIsWishlisted(false);
-      }
-    };
+export function ProductDetailClient({ product, reviews, related, productUrl }: ProductDetailClientProps) {
+  const router = useRouter();
+  const { addToCart, settings, cart, openCart } = useCart();
+  const [size, setSize] = useState(() => defaultPackSize(product));
+  const [qty, setQty] = useState(1);
+  const [added, setAdded] = useState(false);
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const [showSticky, setShowSticky] = useState(false);
 
-    checkWishlist();
-    window.addEventListener("wishlistUpdated", checkWishlist);
-    window.addEventListener("storage", checkWishlist);
-    return () => {
-      window.removeEventListener("wishlistUpdated", checkWishlist);
-      window.removeEventListener("storage", checkWishlist);
-    };
-  }, [product.id]);
-
-  const toggleWishlist = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const nextState = !isWishlisted;
-    setIsWishlisted(nextState);
-
-    try {
-      const saved = localStorage.getItem("zuhi_wishlist");
-      let list: string[] = saved ? JSON.parse(saved) : [];
-      if (!Array.isArray(list)) list = [];
-
-      if (nextState) {
-        if (!list.includes(product.id)) list.push(product.id);
-        showToast("Added to Wishlist", `${product.name} saved to your wishlist.`, product.image);
-      } else {
-        list = list.filter((id) => id !== product.id);
-        showToast("Removed from Wishlist", `${product.name} removed from wishlist.`, product.image);
-      }
-      localStorage.setItem("zuhi_wishlist", JSON.stringify(list));
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("wishlistUpdated"));
-      }
-    } catch {
-      // LocalStorage error fallback
-    }
-  };
-
-  // Use product variants if available, otherwise fallback to product.weight
-  const variantList: ProductVariant[] =
-    product.variants && product.variants.length > 0
-      ? product.variants
-      : [{ size: product.weight || "Standard", price: product.price }];
-
-  const isBundle =
-    product.categorySlug === "hijab-bundles" || variantList.some((v) => Boolean(v.shades));
-  const hasPerImageVariants = variantList.some((v) => typeof v.imageIndex === "number");
-  const [activeImageIndex, setActiveImageIndex] = useState(0);
-
-  const visibleVariants = isBundle
-    ? variantList
-    : hasPerImageVariants
-    ? (() => {
-        const matched = variantList.filter((v) => v.imageIndex === activeImageIndex);
-        return matched.length > 0 ? matched : variantList;
-      })()
-    : variantList;
-
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(visibleVariants[0]);
+  const enquiry = isEnquiryOnly(product);
+  const a = getAvailability(product, size || null);
+  const inCart = cart.filter((i) => i.product.id === product.id && (i.selectedWeight || i.product.weight) === size).reduce((s, i) => s + i.quantity, 0);
+  const maxQty = Math.max(0, maxOrderableQty(product, size) - inCart);
+  const lineTotal = a.price * qty;
+  const variantIndex = a.variant?.imageIndex ?? 0;
+  const images = product.images?.length ? product.images : [product.image];
 
   useEffect(() => {
-    if (!hasPerImageVariants || typeof window === "undefined") return;
-    const onSlideChange = (e: Event) => {
-      const detail = (e as CustomEvent<{ productId?: string; index?: number }>).detail;
-      if (detail?.productId !== product.id || typeof detail.index !== "number") return;
-      const nextIdx = detail.index;
-      setActiveImageIndex(nextIdx);
-      const matched = variantList.filter((v) => v.imageIndex === nextIdx);
-      if (matched.length > 0) {
-        setSelectedVariant(matched[0]);
-      }
-    };
-    window.addEventListener("productGalleryIndex", onSlideChange);
-    return () => window.removeEventListener("productGalleryIndex", onSlideChange);
-  }, [hasPerImageVariants, product.id, variantList]);
-
-  const currentPrice = selectedVariant?.price || product.price;
-
-  const selectedVariantStock =
-    typeof selectedVariant?.stock === "number" ? selectedVariant.stock : product.stock;
-  const isOutOfStock =
-    product.inStock === false ||
-    (selectedVariantStock !== undefined && selectedVariantStock !== null && selectedVariantStock <= 0);
-
-  const variantMaxLimit =
-    selectedVariant?.maxOrderQuantity && selectedVariant.maxOrderQuantity > 0
-      ? Math.floor(selectedVariant.maxOrderQuantity)
-      : null;
-  const productMaxLimit =
-    product.maxOrderQuantity && product.maxOrderQuantity > 0
-      ? Math.floor(product.maxOrderQuantity)
-      : null;
-  const activeMaxLimit = variantMaxLimit ?? productMaxLimit;
-  const inBagForLimit =
-    variantMaxLimit !== null
-      ? cart
-          .filter(
-            (i) =>
-              i.product.id === product.id &&
-              (i.selectedWeight || i.product.weight || "Standard") === selectedVariant.size
-          )
-          .reduce((s, i) => s + i.quantity, 0)
-      : cart
-          .filter((i) => i.product.id === product.id)
-          .reduce((s, i) => s + i.quantity, 0);
-  const remainingForLimit =
-    activeMaxLimit !== null ? Math.max(0, activeMaxLimit - inBagForLimit) : null;
-  const maxSelectableQty =
-    remainingForLimit !== null
-      ? Math.max(1, remainingForLimit)
-      : selectedVariantStock !== undefined && selectedVariantStock !== null
-      ? Math.max(1, selectedVariantStock)
-      : 999;
+    setQty((q) => Math.max(1, Math.min(q, maxQty || 1)));
+  }, [maxQty]);
 
   useEffect(() => {
-    setQuantity((q) => Math.min(q, maxSelectableQty));
-  }, [maxSelectableQty, selectedVariant.size]);
-
-  const isInCart = cart.some(
-    (item) =>
-      item.product.id === product.id &&
-      (item.selectedWeight || item.product.weight || "Standard") === selectedVariant.size
-  );
-
-  /* Mobile: sticky buy bar above the bottom nav once the main button scrolls out of view */
-  const ctaRef = React.useRef<HTMLDivElement>(null);
-  const [showSticky, setShowSticky] = React.useState(false);
-  React.useEffect(() => {
     const el = ctaRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(([e]) => setShowSticky(!e.isIntersecting && e.boundingClientRect.top < 0), { threshold: 0 });
@@ -174,375 +85,326 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ produc
     return () => io.disconnect();
   }, []);
 
-  const router = useRouter();
-  // Product code shown to shoppers and sent in WhatsApp orders (first size's SKU without the size suffix)
-  const productCode = (variantList[0]?.sku || "").replace(/-\d+$/, "");
-  const whatsappOrderUrl = `https://wa.me/917010681385?text=${encodeURIComponent(
-    `Assalamu alaikum, I'd like to order:\n${product.name}${productCode ? ` (Code: ${productCode})` : ""}\nSize: ${selectedVariant.size}\nQty: ${quantity}\nPrice: ₹${currentPrice * quantity}\nhttps://zuhihijabs.in/product/${product.slug}`
-  )}`;
-  const handleBuyNow = () => {
-    if (isOutOfStock) return;
-    if (!isInCart) addToCart({ ...product, price: currentPrice, weight: selectedVariant.size }, quantity, selectedVariant.size);
-    router.push("/checkout");
+  const avg = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0;
+  const waMessage = enquiry
+    ? `Hi ${BRAND.shortName}, I'd like to know the price of ${product.name}${size ? ` (${size})` : ""}. ${productUrl}`
+    : `Hi ${BRAND.shortName}, I'd like to order:\n${product.name} (${size}) x ${qty} = ${formatINR(lineTotal)}\n${productUrl}`;
+
+  const add = (e?: React.MouseEvent) => {
+    const ok = addToCart(product, qty, size, e);
+    if (ok) {
+      setAdded(true);
+      window.setTimeout(() => setAdded(false), 1800);
+    }
+    return ok;
   };
 
-  const handleAddToCart = (e?: React.MouseEvent) => {
-    if (isOutOfStock) return;
-    addToCart(
-      {
-        ...product,
-        price: currentPrice,
-        weight: selectedVariant.size,
-      },
-      quantity,
-      selectedVariant.size,
-      e
-    );
+  const buyNow = () => {
+    if (add()) router.push("/checkout");
+    else if (inCart > 0) router.push("/checkout");
   };
 
-  const selectedBundleShades = (selectedVariant?.shades || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const highlights = (product.highlights?.length ? product.highlights : product.benefits || []).filter(Boolean);
 
   return (
-    <div className="space-y-6">
-      {/* Selected Bundle Card Shades (Dynamic per selected Card A / B / C...) */}
-      {isBundle && selectedBundleShades.length > 0 && (
-        <div className="rounded-2xl border border-[#e7cde2] bg-[#fdf7fc] p-4 space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#7b2d8e]">
-            {selectedVariant.size} — Shades Included ({selectedBundleShades.length})
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {selectedBundleShades.map((shade) => (
-              <span
-                key={shade}
-                className="px-2.5 py-1 rounded-full bg-white border border-[#ecd3de] text-[#45112f] text-xs font-medium shadow-2xs"
-              >
-                {shade}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+    <>
+      <section className="mx-auto w-full max-w-7xl px-4 pb-28 pt-4 sm:px-6 lg:px-8 lg:pb-16">
+        <Breadcrumbs variant="supporting">
+          <BreadcrumbItem href="/" as={Link}>
+            Home
+          </BreadcrumbItem>
+          <BreadcrumbItem href="/shop" as={Link}>
+            Shop
+          </BreadcrumbItem>
+          {product.categorySlug && (
+            <BreadcrumbItem href={`/category/${product.categorySlug}`} as={Link}>
+              {product.category}
+            </BreadcrumbItem>
+          )}
+          <BreadcrumbItem isCurrent>{product.name}</BreadcrumbItem>
+        </Breadcrumbs>
 
-      {/* Weight / Size / Shade / Card Selector */}
-      <div>
-        <div className="flex items-center justify-between mb-2.5">
-          <label className="block text-xs font-semibold text-stone-700 uppercase tracking-wider">
-            {isBundle
-              ? "Select Card / Box"
-              : hasPerImageVariants
-              ? visibleVariants.length < variantList.length && typeof visibleVariants[0]?.imageIndex === "number"
-                ? `Select Shade (${visibleVariants[0].imageIndex === 0 ? "Main" : `Card ${String.fromCharCode(64 + (visibleVariants[0].imageIndex as number))}`})`
-                : "Select Shade"
-              : "Select Size / Quantity"}
-          </label>
-          <div className="flex items-center gap-2">
-            {isOutOfStock && (
-              <span className="text-[11px] font-bold uppercase tracking-wider text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
-                Out of Stock
-              </span>
-            )}
-            <span className="text-xs text-[#7b2d8e] font-bold">
-              Selected: {selectedVariant.size} (₹{currentPrice})
-            </span>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {visibleVariants.map((v, idx) => {
-            const isSelected = selectedVariant.size === v.size && selectedVariant.sku === v.sku;
-            const vOut = typeof v.stock === "number" && v.stock <= 0;
-            return (
-              <button
-                key={`${v.sku || ""}-${v.size}-${idx}`}
-                type="button"
-                onClick={() => {
-                  setSelectedVariant(v);
-                  if (isBundle && typeof v.imageIndex === "number" && typeof window !== "undefined") {
-                    window.dispatchEvent(
-                      new CustomEvent("setProductGalleryIndex", {
-                        detail: { productId: product.id, index: v.imageIndex },
-                      })
-                    );
-                  }
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                  isSelected
-                    ? "border-[#7b2d8e] bg-[#f8edf5] text-[#7b2d8e] ring-2 ring-[#7b2d8e]/20 font-bold shadow-xs"
-                    : vOut
-                    ? "border-stone-200 bg-stone-50 text-stone-400 line-through"
-                    : "border-stone-200 bg-white text-stone-700 hover:border-stone-300"
-                }`}
-              >
-                <span>{v.size}</span>
-                {vOut && <span className="ml-1 text-[10px] text-red-500 no-underline">(Out)</span>}
-                {!hasPerImageVariants && v.price && (
-                  <span className="ml-1.5 opacity-80 font-normal">
-                    - ₹{v.price}
-                  </span>
+        <div className="mt-4 grid gap-6 lg:grid-cols-2 lg:gap-12">
+          <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
+
+          <div className="flex flex-col gap-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                {product.category && (
+                  <Text size="sm" weight="semibold" color="accent">
+                    {product.category}
+                  </Text>
                 )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                <Heading level={1}>{product.name}</Heading>
+                {reviews.length > 0 && (
+                  <a href="#reviews" className="inline-flex items-center gap-1.5 text-sm text-secondary hover:text-primary">
+                    <Star size={16} className="fill-honey text-honey-deep" aria-hidden />
+                    <span>{`${avg.toFixed(1)} · ${reviews.length} review${reviews.length === 1 ? "" : "s"}`}</span>
+                  </a>
+                )}
+              </div>
+              <WishlistButton product={product} />
+            </div>
 
-      {/* Bulk Quantity Pricing Strip (Buy More, Save More) */}
-      {normalizePriceTiers(product.priceTiers).length > 0 && (
-        <div className="rounded-2xl border border-[#e7cde2] bg-[#fdf7fc] p-3.5 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7b2d8e]">
-              ✨ Buy More, Save More (Mix &amp; Match Colours)
-            </span>
-            {getTieredUnitPrice(currentPrice, quantity, product.priceTiers) < currentPrice && (
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                ₹{getTieredUnitPrice(currentPrice, quantity, product.priceTiers)}/pc applied!
-              </span>
+            <div className="flex flex-col gap-1" aria-live="polite" data-testid="pdp-price">
+              <PriceTag amount={enquiry ? null : a.price || null} compareAt={a.variant?.mrp ?? null} showSavings size="lg" fallback="Price coming soon" />
+              {!enquiry && settings?.pricesIncludeGst === true && (
+                <Text size="sm" color="secondary">
+                  Inclusive of all taxes
+                </Text>
+              )}
+            </div>
+
+            {(product.variants?.length || 0) > 1 ? (
+              <div className="flex flex-col gap-2">
+                <Text weight="semibold" size="sm">
+                  Pack size
+                </Text>
+                <PackSizePicker product={product} value={size} onChange={(s) => setSize(s)} size="lg" />
+              </div>
+            ) : (
+              <Text color="secondary">{`Pack: ${product.variants?.[0]?.size || product.weight}`}</Text>
             )}
+
+            {enquiry ? (
+              <div className="flex flex-col gap-3">
+                <Banner status="info" title="Price coming soon" description="Message us on WhatsApp to ask about this product, or get notified when it launches." collapsible={false} />
+                <WhatsAppButton message={waMessage} label="Ask on WhatsApp" variant="honey" size="lg" isFullWidth />
+                <NotifyMe slug={product.slug} name={product.name} productId={product.id} variantSize={size} />
+              </div>
+            ) : (
+              <div ref={ctaRef} className="flex flex-col gap-3">
+                <Text size="sm" color={a.purchasable ? "secondary" : "primary"}>
+                  {a.purchasable
+                    ? a.stock !== null && a.stock <= 5
+                      ? `Only ${a.stock} left`
+                      : "In stock"
+                    : a.label}
+                </Text>
+                {a.purchasable ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <QuantityStepper value={qty} onChange={setQty} max={Math.max(1, maxQty)} itemLabel={`${product.name} ${size}`} isDisabled={maxQty < 1} />
+                      {maxQty < 1 && (
+                        <Text size="sm" color="secondary">
+                          Maximum already in your cart
+                        </Text>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        label={added ? "Added" : "Add to cart"}
+                        variant="honey"
+                        size="lg"
+                        width="100%"
+                        icon={added ? <CheckCircle2 size={18} /> : <ShoppingBag size={18} />}
+                        isDisabled={maxQty < 1}
+                        onClick={(e) => add(e)}
+                      />
+                      <Button label="Buy now" variant="primary" size="lg" width="100%" icon={<Zap size={18} />} onClick={buyNow} />
+                    </div>
+                    {inCart > 0 && (
+                      <Button label={`${inCart} in cart · View cart`} variant="ghost" size="sm" onClick={openCart} />
+                    )}
+                  </>
+                ) : (
+                  <NotifyMe slug={product.slug} name={product.name} productId={product.id} variantSize={size} />
+                )}
+                <WhatsAppButton message={waMessage} label="Order on WhatsApp" variant="secondary" isFullWidth />
+              </div>
+            )}
+
+            <ul className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4">
+              <li className="flex items-start gap-3">
+                <Truck size={18} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
+                <Text size="sm">{deliveryLine(settings)}</Text>
+              </li>
+              <li className="flex items-start gap-3">
+                <ShieldCheck size={18} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
+                <Text size="sm">Secure online payment</Text>
+              </li>
+              {product.certification && (
+                <li className="flex items-start gap-3">
+                  <Info size={18} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
+                  <Text size="sm">{product.certification}</Text>
+                </li>
+              )}
+            </ul>
+
+            <Divider />
+
+            <section aria-labelledby="pdp-info" className="flex flex-col gap-2">
+              <Heading level={2} id="pdp-info">
+                Product information
+              </Heading>
+              <Text as="p" color="secondary">
+                {product.description || `${product.name} from ${BRAND.name}, ${BRAND.contact.city}.`}
+              </Text>
+              {highlights.length > 0 && (
+                <ul className="mt-2 flex flex-col gap-1.5">
+                  {highlights.map((h) => (
+                    <li key={h} className="flex items-start gap-2">
+                      <CheckCircle2 size={16} className="mt-1 shrink-0 text-honey-deep" aria-hidden />
+                      <Text>{h}</Text>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setQuantity(1)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                getTieredUnitPrice(currentPrice, quantity, product.priceTiers) === currentPrice
-                  ? "border-[#7b2d8e] bg-white text-[#7b2d8e] shadow-2xs"
-                  : "border-stone-200 bg-white/70 text-stone-600"
-              }`}
-            >
-              1 pc: ₹{currentPrice}
-            </button>
-            {normalizePriceTiers(product.priceTiers).map((tier) => {
-              const active = getTieredUnitPrice(currentPrice, quantity, product.priceTiers) === tier.price;
-              return (
-                <button
-                  key={tier.minQty}
-                  type="button"
-                  onClick={() => setQuantity(tier.minQty)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                    active
-                      ? "border-[#7b2d8e] bg-[#7b2d8e] text-white shadow-xs"
-                      : "border-[#dfc2da] bg-white text-[#2d1238] hover:border-[#7b2d8e]"
-                  }`}
-                >
-                  Buy {tier.minQty}+: ₹{tier.price}/pc
-                </button>
-              );
-            })}
+        </div>
+
+        <ReviewsBlock product={product} reviews={reviews} avg={avg} />
+
+        {related.length > 0 && (
+          <section aria-labelledby="related" className="mt-14 flex flex-col gap-5">
+            <Heading level={2} id="related">
+              You may also like
+            </Heading>
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+              {related.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        )}
+      </section>
+
+      {/* Sticky mobile bar: appears once the main buttons scroll out of view. Sits above the app's bottom nav. */}
+      {!enquiry && a.purchasable && (
+        <div
+          className={`fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-surface/95 px-4 py-2 shadow-high backdrop-blur-md transition-[transform,opacity] duration-medium ease-standard motion-reduce:transition-none lg:hidden ${
+            showSticky ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
+          }`}
+          aria-hidden={!showSticky}
+          data-testid="sticky-atc"
+        >
+          <div className="mx-auto flex max-w-xl items-center gap-3">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Text size="sm" maxLines={1}>{`${product.name} · ${size}`}</Text>
+              <PriceTag amount={a.price} size="sm" />
+            </div>
+            <Button label={added ? "Added" : "Add to cart"} variant="honey" icon={<ShoppingBag size={16} />} isDisabled={maxQty < 1 || !showSticky} onClick={(e) => add(e)} />
           </div>
         </div>
       )}
+    </>
+  );
+}
 
-      {/* Purchase Limit Notice (per-colour or product-level) */}
-      {activeMaxLimit !== null && (
-        <div
-          className={`rounded-xl px-3.5 py-2 text-xs font-semibold border flex items-center justify-between gap-2 ${
-            remainingForLimit === 0
-              ? "bg-amber-50 border-amber-200 text-amber-800"
-              : "bg-[#f8edf5] border-[#e7cde2] text-[#7b2d8e]"
-          }`}
-        >
-          <span>
-            {remainingForLimit === 0
-              ? `Purchase limit reached: Max ${activeMaxLimit} per order (${inBagForLimit}/${activeMaxLimit} in bag)`
-              : variantMaxLimit !== null
-              ? `Purchase Limit (${selectedVariant.size}): Max ${activeMaxLimit} ${activeMaxLimit === 1 ? "unit" : "units"} per order`
-              : `Purchase Limit: Max ${activeMaxLimit} ${activeMaxLimit === 1 ? "unit" : "units"} per order`}
-          </span>
-          {inBagForLimit > 0 && remainingForLimit !== null && remainingForLimit > 0 && (
-            <span className="text-[11px] font-bold">({remainingForLimit} more allowed)</span>
+function Stars({ value, size = 16 }: { value: number; size?: number }) {
+  return (
+    <span className="inline-flex gap-0.5" aria-label={`${value} out of 5 stars`} role="img">
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star key={i} size={size} aria-hidden className={i <= Math.round(value) ? "fill-honey text-honey-deep" : "text-border-control"} />
+      ))}
+    </span>
+  );
+}
+
+function ReviewsBlock({ product, reviews, avg }: { product: Product; reviews: ProductReview[]; avg: number }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ name: "", rating: 5, comment: "" });
+  const [state, setState] = useState<"idle" | "sending" | "done">("idle");
+  const [error, setError] = useState("");
+
+  const submit = async () => {
+    setError("");
+    if (!form.name.trim() || form.comment.trim().length < 5) {
+      setError("Please add your name and a few words about the product.");
+      return;
+    }
+    setState("sending");
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: form.name, rating: form.rating, comment: form.comment, productName: product.name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || "Could not send your review. Please try again.");
+      setState("done");
+    } catch (e: any) {
+      setError(e?.message || "Could not send your review. Please try again.");
+      setState("idle");
+    }
+  };
+
+  const sorted = useMemo(() => reviews.slice(0, 12), [reviews]);
+
+  return (
+    <section id="reviews" aria-labelledby="reviews-h" className="mt-14 flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <Heading level={2} id="reviews-h">
+            Reviews
+          </Heading>
+          {reviews.length > 0 ? (
+            <span className="flex items-center gap-2">
+              <Stars value={avg} />
+              <Text size="sm" color="secondary">{`${avg.toFixed(1)} from ${reviews.length} review${reviews.length === 1 ? "" : "s"}`}</Text>
+            </span>
+          ) : (
+            <Text color="secondary">No reviews yet. Tried it? Tell others what you think.</Text>
           )}
         </div>
-      )}
+        {state !== "done" && <Button label={open ? "Close" : "Write a review"} variant="secondary" onClick={() => setOpen((o) => !o)} />}
+      </div>
 
-      {/* Quantity & Add to Cart button */}
-      <div ref={ctaRef} aria-hidden className="h-0" />
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 pt-2">
-        <div className="flex items-center gap-3">
-          <div className="flex-1 sm:flex-initial flex items-center justify-between border border-stone-200 rounded-2xl bg-white shadow-2xs overflow-hidden h-12">
-            <button
-              type="button"
-              disabled={isOutOfStock}
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              className={`px-4 h-full font-bold text-base transition-colors ${
-                isOutOfStock ? "text-stone-300 cursor-not-allowed" : "text-stone-600 hover:bg-stone-100"
-              }`}
-              aria-label="Decrease quantity"
-            >
-              -
-            </button>
-            <span className={`w-10 text-center font-bold text-sm ${isOutOfStock ? "text-stone-400" : "text-stone-900"}`}>
-              {quantity}
-            </span>
-            <button
-              type="button"
-              disabled={isOutOfStock || quantity >= maxSelectableQty || remainingForLimit === 0}
-              onClick={() => {
-                if (activeMaxLimit !== null && quantity >= maxSelectableQty) {
-                  showToast("Purchase Limit Reached", `Maximum ${activeMaxLimit} per order for ${product.name}.`, product.image);
-                  return;
-                }
-                setQuantity((q) => Math.min(maxSelectableQty, q + 1));
-              }}
-              className={`px-4 h-full font-bold text-base transition-colors ${
-                isOutOfStock || quantity >= maxSelectableQty || remainingForLimit === 0
-                  ? "text-stone-300 cursor-not-allowed"
-                  : "text-stone-600 hover:bg-stone-100"
-              }`}
-              aria-label="Increase quantity"
-            >
-              +
-            </button>
+      {state === "done" ? (
+        <Banner status="success" title="Thank you" description="Your review will appear once our team has checked it." collapsible={false} />
+      ) : (
+        open && (
+          <div className="flex max-w-xl flex-col gap-3 rounded-container border border-border bg-surface p-4">
+            <TextInput label="Your name" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} width="100%" />
+            <fieldset className="flex flex-col gap-1">
+              <legend className="mb-1 text-sm font-semibold text-primary">Rating</legend>
+              <span className="flex gap-1">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`${i} star${i > 1 ? "s" : ""}`}
+                    aria-pressed={form.rating === i}
+                    onClick={() => setForm((f) => ({ ...f, rating: i }))}
+                    className="flex size-11 items-center justify-center rounded-element hover:bg-muted"
+                  >
+                    <Star size={22} aria-hidden className={i <= form.rating ? "fill-honey text-honey-deep" : "text-border-control"} />
+                  </button>
+                ))}
+              </span>
+            </fieldset>
+            <TextArea label="Your review" value={form.comment} onChange={(v) => setForm((f) => ({ ...f, comment: v }))} rows={4} maxLength={1000} width="100%" />
+            {error && <Banner status="error" title={error} collapsible={false} />}
+            <Button label="Submit review" variant="primary" isLoading={state === "sending"} onClick={submit} />
           </div>
-
-          {/* Wishlist Button on Mobile */}
-          <button
-            type="button"
-            onClick={toggleWishlist}
-            className={`sm:hidden h-12 w-12 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center justify-center shadow-xs active:scale-95 shrink-0 ${
-              isWishlisted
-                ? "bg-red-50 border-red-200 text-red-500"
-                : "bg-white border-stone-200 text-stone-600 hover:text-red-500 hover:border-red-200"
-            }`}
-            aria-label={isWishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
-            title={isWishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
-          >
-            <Heart className={`w-5 h-5 ${isWishlisted ? "fill-red-500 text-red-500" : ""}`} />
-          </button>
-        </div>
-
-        {isOutOfStock ? (
-          <button
-            type="button"
-            disabled
-            className="w-full sm:flex-1 min-h-[48px] py-3.5 px-6 rounded-2xl bg-stone-100 text-stone-400 font-semibold text-sm sm:text-base flex items-center justify-center gap-2.5 border border-stone-200 cursor-not-allowed"
-          >
-            <span>Out of Stock</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={handleAddToCart}
-            className="w-full sm:flex-1 min-h-[48px] py-3.5 px-6 rounded-2xl bg-[#7b2d8e] hover:bg-[#5e2170] active:scale-98 text-white font-medium text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer"
-          >
-            {isInCart ? (
-              <>
-                <Check className="w-5 h-5 text-emerald-300" />
-                <span>Add More to Bag</span>
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="w-5 h-5" />
-                <span>Add to Cart – ₹{getTieredUnitPrice(currentPrice, quantity, product.priceTiers) * quantity}</span>
-              </>
-            )}
-          </button>
-        )}
-
-        {/* Wishlist Button on Desktop */}
-        <button
-          type="button"
-          onClick={toggleWishlist}
-          className={`hidden sm:flex p-3.5 rounded-2xl border transition-all duration-200 cursor-pointer items-center justify-center shadow-xs hover:scale-105 active:scale-95 shrink-0 ${
-            isWishlisted
-              ? "bg-red-50 border-red-200 text-red-500"
-              : "bg-white border-stone-200 text-stone-600 hover:text-red-500 hover:border-red-200"
-          }`}
-          aria-label={isWishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
-          title={isWishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
-        >
-          <Heart className={`w-5 h-5 ${isWishlisted ? "fill-red-500 text-red-500" : ""}`} />
-        </button>
-      </div>
-
-      {isOutOfStock && (
-        <NotifyMe
-          slug={product.slug}
-          name={product.name}
-          productId={product.id}
-          currentShade={extractShadeName(product.name)}
-          shadeHex={shadeOf({ slug: product.slug, name: product.name })?.hex}
-          variantSize={selectedVariant?.size}
-        />
+        )
       )}
 
-      {/* Quick order: straight to checkout, or order on WhatsApp with the product details filled in */}
-      {!isOutOfStock && (
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={handleBuyNow}
-            className="min-h-[48px] px-4 rounded-2xl bg-[#b1276f] hover:bg-[#8d2560] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
-          >
-            <Zap className="w-4 h-4" /> Buy Now
-          </button>
-          <a
-            href={whatsappOrderUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[48px] px-4 rounded-2xl bg-[#25D366] hover:bg-[#1eb457] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
-          >
-            <MessageCircle className="w-4 h-4" /> Order on WhatsApp
-          </a>
-        </div>
+      {sorted.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {sorted.map((r) => (
+            <li key={r.id} className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4">
+              <span className="flex items-center justify-between gap-2">
+                <Stars value={r.rating} size={14} />
+                <Text size="sm" color="secondary">
+                  {r.date}
+                </Text>
+              </span>
+              {r.title && <Text weight="semibold">{r.title}</Text>}
+              <Text as="p">{r.comment}</Text>
+              <span className="flex items-center gap-2">
+                <Text size="sm" weight="semibold">
+                  {r.name}
+                </Text>
+                {r.verified && <Badge variant="success" label="Verified buyer" />}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
-
-      {/* AI helpers – small links, keep the page as it is */}
-      {!["hijab-essentials", "head-caps", "handbags-collection"].includes(product.categorySlug) && (
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={`/shade-mirror?shade=${encodeURIComponent(product.slug)}`}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-[#7b2d8e]/30 bg-white text-[#7b2d8e] text-xs sm:text-sm font-semibold hover:bg-[#7b2d8e]/5 transition-colors"
-          >
-            <Sparkles className="w-4 h-4" /> Try this shade on you
-          </Link>
-          <Link
-            href="/stylist"
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-stone-200 bg-white text-stone-700 text-xs sm:text-sm font-semibold hover:border-[#7b2d8e]/40 transition-colors"
-          >
-            <Sparkles className="w-4 h-4 text-[#b1276f]" /> Ask AI Stylist
-          </Link>
-        </div>
-      )}
-
-      {/* Trust Badges */}
-      <div className="grid grid-cols-1 xs:grid-cols-3 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-6 border-t border-stone-200/60 text-stone-600 text-[11px] sm:text-xs">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-          <span>Premium, quality-checked fabric</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Truck className="w-4 h-4 text-emerald-700 shrink-0" />
-          <span>Fast dispatch from Coimbatore</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <RefreshCw className="w-4 h-4 text-emerald-700 shrink-0" />
-          <span>Quality Guaranteed</span>
-        </div>
-      </div>
-      {/* Sticky mobile buy bar */}
-      <div
-        className={`lg:hidden fixed inset-x-0 z-30 bottom-[calc(4rem+env(safe-area-inset-bottom))] px-3 pb-2 transition-all duration-300 ${showSticky ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0 pointer-events-none"}`}
-        aria-hidden={!showSticky}
-      >
-        <div className="flex items-center gap-3 bg-white/95 backdrop-blur-xl rounded-2xl border border-[#f0dcea] shadow-[0_12px_30px_-10px_rgba(45,18,56,0.35)] p-2.5 pl-4">
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] text-stone-500 truncate">{product.name} · {selectedVariant.size}</p>
-            <p className="font-bold text-[#2d1238] leading-tight">₹{currentPrice * quantity}</p>
-          </div>
-          <button
-            type="button"
-            disabled={isOutOfStock}
-            tabIndex={showSticky ? 0 : -1}
-            onClick={handleAddToCart}
-            className="min-h-[46px] px-5 rounded-xl bg-[#7b2d8e] active:scale-95 text-white font-semibold text-sm flex items-center gap-2 disabled:bg-stone-200 disabled:text-stone-400 transition-transform"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            {isOutOfStock ? "Out of stock" : isInCart ? "Add more" : "Add to cart"}
-          </button>
-        </div>
-      </div>
-    </div>
+    </section>
   );
-};
+}
+
+export default ProductDetailClient;

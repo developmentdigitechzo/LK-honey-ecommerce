@@ -19,7 +19,7 @@ import { SearchModal } from "@/components/shop/SearchModal";
 import { QuickViewModal } from "@/components/shop/QuickViewModal";
 import { ToastContainer } from "@/components/common/Toast";
 import { MobileBottomBar } from "@/components/common/MobileBottomBar";
-import { PopupHost } from "@/components/zuhi/PopupHost";
+import { PopupHost } from "@/components/common/PopupHost";
 import { MetaPixel } from "@/components/common/MetaPixel";
 
 export const viewport: Viewport = {

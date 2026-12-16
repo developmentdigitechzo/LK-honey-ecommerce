@@ -1,8 +1,7 @@
-"use client";
-
-import React from "react";
-
-// Integrated directly into sticky navigation in Header.tsx so navbar remains 100% fixed on scroll
-export const AnnouncementBar: React.FC = () => {
+/**
+ * Kept for older page imports. The announcement ticker now renders inside
+ * <Header /> (src/components/common/AnnouncementTicker), so this is a no-op.
+ */
+export function AnnouncementBar() {
   return null;
-};
+}

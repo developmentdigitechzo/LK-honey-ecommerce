@@ -1,0 +1,109 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, Undo2 } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
+import type { CartItem } from "@/types";
+import { getAvailability } from "@/lib/catalog";
+import { useCart } from "@/context/CartContext";
+import { formatINR } from "@/components/brand/PriceTag";
+import { ProductImage } from "./ProductImage";
+import { QuantityStepper } from "./QuantityStepper";
+
+const sizeOf = (i: CartItem) => i.selectedWeight || i.product.weight || "";
+
+/** Line items with pack size, stepper, remove (with an Undo bar for 5 s). Shared by the drawer and the cart page. */
+export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => void; compact?: boolean }) {
+  const { cart, updateQuantity, removeFromCart, restoreItem, getItemUnitPrice, getLineMax } = useCart();
+  const [removed, setRemoved] = useState<{ item: CartItem; index: number } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const remove = (item: CartItem) => {
+    const index = cart.indexOf(item);
+    removeFromCart(item.product.id, sizeOf(item));
+    setRemoved({ item, index });
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setRemoved(null), 5000);
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {removed && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-element border border-border bg-muted px-3 py-2">
+          <Text size="sm" maxLines={1}>{`Removed ${removed.item.product.name}`}</Text>
+          <Button
+            size="sm"
+            variant="ghost"
+            label="Undo"
+            icon={<Undo2 size={14} />}
+            onClick={() => {
+              restoreItem(removed.item, removed.index);
+              setRemoved(null);
+            }}
+          />
+        </div>
+      )}
+      <ul className="flex flex-col divide-y divide-border" data-testid="cart-lines">
+        {cart.map((item) => {
+          const size = sizeOf(item);
+          const a = getAvailability(item.product, size || null);
+          const unit = getItemUnitPrice(item);
+          const max = getLineMax(item);
+          const label = `${item.product.name} ${size}`;
+          return (
+            <li key={`${item.product.id}-${size}`} className="flex gap-3 py-3 first:pt-0" data-testid="cart-line">
+              <Link
+                href={`/product/${item.product.slug}`}
+                onClick={onNavigate}
+                className={`relative shrink-0 overflow-hidden rounded-element border border-border ${compact ? "size-16" : "size-20 sm:size-24"}`}
+                aria-label={item.product.name}
+              >
+                <ProductImage src={item.product.image} slug={item.product.slug} name={item.product.name} sizes="96px" />
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={`/product/${item.product.slug}`} onClick={onNavigate} className="min-w-0">
+                    <Text weight="semibold" maxLines={2}>
+                      {item.product.name}
+                    </Text>
+                  </Link>
+                  <Text weight="bold" hasTabularNumbers>
+                    {a.purchasable ? formatINR(unit * item.quantity) : "—"}
+                  </Text>
+                </div>
+                <Text size="sm" color="secondary">
+                  {a.purchasable ? `${size} · ${formatINR(unit)} each` : size}
+                </Text>
+                {!a.purchasable && (
+                  <span className="flex items-center gap-1.5 text-error-text">
+                    <AlertTriangle size={14} aria-hidden />
+                    <Text size="sm" color="inherit">{`${a.label}. Please remove it to check out.`}</Text>
+                  </span>
+                )}
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <QuantityStepper
+                    size="sm"
+                    value={item.quantity}
+                    max={Math.max(item.quantity, max)}
+                    onChange={(q) => updateQuantity(item.product.id, q, size)}
+                    onRemove={() => remove(item)}
+                    itemLabel={label}
+                    isDisabled={!a.purchasable}
+                  />
+                  <Button size="sm" variant="ghost" label="Remove" onClick={() => remove(item)} />
+                </div>
+                {a.purchasable && item.quantity > max && (
+                  <Text size="sm" color="primary">{`Only ${max} available. Please reduce the quantity.`}</Text>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
