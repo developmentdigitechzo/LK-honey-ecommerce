@@ -33,7 +33,9 @@ desktop.ini
 # IDE / Editor
 .vscode/
 .idea/
-.claude/
+.claude/*
+!.claude/agents/
+!.claude/settings.json
 *.swp
 *.swo
 *.sublime-project

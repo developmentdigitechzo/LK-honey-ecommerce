@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "cd \"$CLAUDE_PROJECT_DIR\" && (npm run --silent test --if-present >/dev/null 2>&1 || (echo 'Tests failing: run npm test and fix before finishing' >&2; exit 2))" } ] }
+    ]
+  }
+}
