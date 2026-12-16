@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
-import { dataDir } from "./data-dir";
+import { dataDir, isServerlessHost } from "./data-dir";
 import { hashPassword, verifyPassword } from "./password";
 import { passwordProblem } from "./validation";
 
@@ -44,6 +44,7 @@ function readFileCreds(): AdminCredentials | null {
 }
 
 function writeFileCreds(creds: AdminCredentials): boolean {
+  if (isServerlessHost() && !process.env.LK_DATA_DIR) return false; // read-only, per-instance disk: a database is required
   try {
     const f = credentialsFile();
     fs.mkdirSync(path.dirname(f), { recursive: true });
