@@ -1,160 +1,127 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import Image from "next/image";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, X, ArrowRight, ShoppingCart } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, PackageSearch, RefreshCw } from "lucide-react";
+import { Dialog } from "@astryxdesign/core/Dialog";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Text } from "@astryxdesign/core/Text";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import type { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
-import { Product } from "@/types";
+import { fromPrice, isEnquiryOnly } from "@/lib/catalog";
+import { formatINR } from "@/components/brand/PriceTag";
+import { Skeleton } from "@/components/brand/Skeleton";
+import { ProductImage } from "./ProductImage";
+import { fetchCatalog } from "./shop-api";
 
+type Load = { status: "idle" | "loading" | "error" } | { status: "ready"; products: Product[] };
+
+/** Global product search over the live catalogue (GET /api/products). Opened by `openSearch()`. */
 export const SearchModal: React.FC = () => {
-  const { isSearchOpen, closeSearch, addToCart } = useCart();
+  const { isSearchOpen, closeSearch } = useCart();
+  const router = useRouter();
   const [query, setQuery] = useState("");
-  const [liveProducts, setLiveProducts] = useState<Product[]>([]);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [load, setLoad] = useState<Load>({ status: "idle" });
+
+  const fetchAll = () => {
+    setLoad({ status: "loading" });
+    fetchCatalog().then((r) => setLoad(r.ok ? { status: "ready", products: r.products || [] } : { status: "error" }));
+  };
 
   useEffect(() => {
-    if (isSearchOpen) {
-      setTimeout(() => inputRef.current?.focus(), 100);
-      fetch("/api/products")
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && Array.isArray(data.products)) {
-            setLiveProducts(data.products.filter((p: Product) => p.status !== "Unpublished"));
-          }
-        })
-        .catch((err) => console.error("Search fetch failed:", err));
-    } else {
-      setQuery("");
-    }
+    if (isSearchOpen && load.status !== "ready" && load.status !== "loading") fetchAll();
+    if (!isSearchOpen) setQuery("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSearchOpen]);
+
+  const results = useMemo(() => {
+    if (load.status !== "ready") return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return load.products.slice(0, 6);
+    return load.products.filter((p) =>
+      [p.name, p.category, p.description, ...(p.variants || []).map((v) => `${v.size} ${v.sku || ""}`)].join(" ").toLowerCase().includes(q)
+    );
+  }, [load, query]);
 
   if (!isSearchOpen) return null;
 
-  const filteredProducts = query.trim()
-    ? liveProducts.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query.toLowerCase()) ||
-          p.category.toLowerCase().includes(query.toLowerCase()) ||
-          (p.description && p.description.toLowerCase().includes(query.toLowerCase())) ||
-          (p.variants || []).some((v) => (v.sku || "").toLowerCase().includes(query.toLowerCase().trim()))
-      )
-    : liveProducts.slice(0, 4);
+  const goShop = () => {
+    closeSearch();
+    router.push(`/shop${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`);
+  };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-forest-950/50 backdrop-blur-sm transition-opacity"
-        onClick={closeSearch}
-      />
-
-      <div className="min-h-screen px-3 sm:px-4 text-center flex items-start justify-center pt-8 sm:pt-24 pb-12">
-        <div className="inline-block w-full max-w-2xl bg-white rounded-3xl text-left overflow-hidden shadow-2xl transform transition-all animate-fade-up border border-emerald-100">
-          {/* Search Input Bar */}
-          <div className="relative p-4 sm:p-6 border-b border-stone-100 bg-cream-50/60 flex items-center">
-            <Search className="w-5 h-5 text-forest-700 mr-2 sm:mr-3 shrink-0" />
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search modal, chiffon, jersey, satin, colours..."
-              className="w-full bg-transparent text-sm sm:text-lg text-stone-900 placeholder-stone-400 focus:outline-none"
-            />
-            {query ? (
-              <button
-                onClick={() => setQuery("")}
-                className="p-1.5 rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-200/60"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            ) : null}
-            <button
-              onClick={closeSearch}
-              className="ml-2 sm:ml-3 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-200/60"
-              aria-label="Close search"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Quick Categories & Results */}
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-                {query.trim() ? `Search Results (${filteredProducts.length})` : "Popular Picks"}
-              </span>
-              <span className="text-xs text-emerald-700 font-medium">Premium hijabs</span>
-            </div>
-
-            {filteredProducts.length === 0 ? (
-              <div className="py-12 text-center text-stone-500">
-                <p className="font-serif text-lg text-stone-800">No hijabs found for &ldquo;{query}&rdquo;</p>
-                <p className="text-xs text-stone-500 mt-1">Try searching for &quot;modal&quot;, &quot;chiffon&quot;, &quot;jersey&quot;, or a colour like &quot;mauve&quot;</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-stone-100 max-h-96 overflow-y-auto pr-1">
-                {filteredProducts.map((product) => (
-                  <div
-                    key={product.id}
-                    className="py-3 flex items-center justify-between gap-4 group hover:bg-sage-50/50 px-2 rounded-xl transition-colors"
-                  >
+    <Dialog isOpen onOpenChange={(o) => !o && closeSearch()} width={640} padding={4}>
+      <div className="flex flex-col gap-4">
+        <TextInput
+          type="search"
+          label="Search products"
+          isLabelHidden
+          placeholder="Search honey, nuts…"
+          startIcon="search"
+          value={query}
+          onChange={setQuery}
+          onEnter={goShop}
+          hasClear
+          hasAutoFocus
+          enterKeyHint="search"
+          width="100%"
+        />
+        <div aria-live="polite" className="min-h-40">
+          {load.status === "loading" || load.status === "idle" ? (
+            <ul className="flex flex-col gap-3" aria-busy>
+              {[0, 1, 2].map((i) => (
+                <li key={i} className="flex items-center gap-3">
+                  <Skeleton width={56} height={56} index={i} />
+                  <Skeleton lines={2} index={i} />
+                </li>
+              ))}
+            </ul>
+          ) : load.status === "error" ? (
+            <EmptyState isCompact title="Could not load products" description="Check your connection and try again." actions={<Button label="Retry" icon={<RefreshCw size={14} />} onClick={fetchAll} />} />
+          ) : results.length === 0 ? (
+            <EmptyState isCompact icon={<PackageSearch size={32} />} title={`No results for “${query}”`} description="Try “honey” or a pack size like “1 kg”." />
+          ) : (
+            <>
+              {!query.trim() && (
+                <Text size="sm" weight="semibold" color="secondary">
+                  Popular
+                </Text>
+              )}
+              <ul className="mt-2 flex flex-col">
+                {results.map((p) => (
+                  <li key={p.id}>
                     <Link
-                      href={`/product/${product.slug}`}
+                      href={`/product/${p.slug}`}
                       onClick={closeSearch}
-                      className="flex items-center gap-3.5 flex-1 min-w-0"
+                      className="flex items-center gap-3 rounded-element p-2 hover:bg-muted focus-visible:bg-muted"
                     >
-                      <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-cream-100 shrink-0 border border-stone-100">
-                        <Image
-                          src={product.image}
-                          alt={product.name}
-                          fill
-                          className="object-cover group-hover:scale-105 transition-transform duration-300"
-                          sizes="56px"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <h4 className="font-serif font-semibold text-stone-900 group-hover:text-forest-800 transition-colors truncate">
-                          {product.name}
-                        </h4>
-                        <div className="flex items-center gap-2 text-xs text-stone-500 mt-0.5">
-                          <span>{product.category}</span>
-                          <span>•</span>
-                          <span>{product.weight}</span>
-                        </div>
-                      </div>
+                      <span className="relative size-14 shrink-0 overflow-hidden rounded-element border border-border">
+                        <ProductImage src={p.image} slug={p.slug} name={p.name} sizes="56px" />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <Text weight="semibold" maxLines={1}>
+                          {p.name}
+                        </Text>
+                        <Text size="sm" color="secondary">
+                          {isEnquiryOnly(p) ? "Price coming soon" : `From ${formatINR(fromPrice(p))}`}
+                        </Text>
+                      </span>
+                      <ArrowRight size={16} aria-hidden className="text-secondary" />
                     </Link>
-
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-forest-900 text-sm">₹{product.price}</span>
-                      <button
-                        onClick={() => addToCart(product)}
-                        className="p-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white transition-colors"
-                        title="Add to Cart"
-                      >
-                        <ShoppingCart className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            )}
-          </div>
-
-          {/* Footer note */}
-          <div className="px-6 py-4 bg-cream-50 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
-            <span>Press ESC or click outside to dismiss</span>
-            <Link
-              href="/shop"
-              onClick={closeSearch}
-              className="text-forest-800 font-semibold hover:underline flex items-center gap-1"
-            >
-              Browse entire collection <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
+              </ul>
+            </>
+          )}
         </div>
+        {query.trim() && results.length > 0 && <Button label={`See all results in shop`} variant="ghost" onClick={goShop} />}
       </div>
-    </div>
+    </Dialog>
   );
 };
+
+export default SearchModal;

@@ -23,7 +23,7 @@ export function deliveryCopy(s: DeliveryInfo | null): { label: string; sub: stri
 export function TrustStrip({ settings }: { settings: DeliveryInfo | null }) {
   const d = deliveryCopy(settings);
   const items = [
-    { icon: <ShieldCheck />, label: "Secure payments", sub: "Razorpay · UPI · Cards" },
+    { icon: <ShieldCheck />, label: "Secure payments", sub: "Powered by Razorpay" },
     { icon: <MessageCircle />, label: "WhatsApp support", sub: BRAND.contact.phoneDisplay },
     { icon: <Truck />, label: d.label, sub: d.sub },
     { icon: <ShoppingBag />, label: "Easy ordering", sub: "Online or on WhatsApp" },
