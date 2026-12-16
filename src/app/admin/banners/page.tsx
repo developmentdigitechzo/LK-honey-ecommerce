@@ -17,43 +17,18 @@ import { prepareImageForUpload } from "@/lib/compress-image";
 
 /**
  * Site images: the photos the storefront reads by key (banners, story, page headers).
- * Keys come from the server (/api/site-images defaults + anything saved); these labels only make them readable.
+ * Only the keys the current storefront reads are listed (STOREFRONT_KEYS); saved values come from /api/site-images.
  */
 const LABELS: Record<string, { label: string; hint?: string }> = {
-  home_hero_desktop: { label: "Home banner (desktop)", hint: "Wide 16:9, at least 1600 px" },
-  home_hero_mobile: { label: "Home banner (phone)", hint: "Tall 4:5, at least 1080 px" },
-  home_hero_blush: { label: "Home slide 1", hint: "16:9" },
-  home_hero_plum: { label: "Home slide 2", hint: "16:9" },
-  home_hero_navy: { label: "Home slide 3", hint: "16:9" },
-  home_hero_mauve: { label: "Home slide 4", hint: "16:9" },
-  home_story_image: { label: "Home: our story photo", hint: "4:5" },
-  home_brand_promise: { label: "Home: brand promise", hint: "16:9" },
-  home_gifting_image: { label: "Home: gifting", hint: "4:5" },
-  home_lifestyle_family: { label: "Home: lifestyle photo", hint: "16:9" },
-  home_community_bg: { label: "Home: community background", hint: "16:9" },
-  home_bundle_box: { label: "Home: gift box", hint: "1:1" },
-  story_banner: { label: "About page banner", hint: "16:9" },
-  story_chapter_1: { label: "About: photo 1" },
-  story_chapter_2: { label: "About: photo 2" },
-  story_chapter_3: { label: "About: photo 3" },
-  shop_banner: { label: "Shop page banner", hint: "16:9" },
-  category_banner: { label: "Category page banner", hint: "16:9" },
-  category_bottom_banner: { label: "Category page, bottom banner", hint: "16:9" },
-  blog_banner: { label: "Blog banner", hint: "16:9" },
-  contact_banner: { label: "Contact page banner", hint: "16:9" },
-  contact_products_card: { label: "Contact: products card", hint: "1:1" },
-  login_card_image: { label: "Customer login: side photo", hint: "4:5" },
-  login_bg_banner: { label: "Customer login: background", hint: "16:9" },
+  home_hero_desktop: { label: "Home banner (computer)", hint: "Wide photo, 2400 × 1350 px" },
+  home_hero_mobile: { label: "Home banner (phone)", hint: "Tall photo, 1080 × 1500 px" },
+  home_story_image: { label: "Home: our story photo", hint: "1600 × 1100 px" },
+  home_gifting_image: { label: "Home: gifting banner", hint: "Wide photo, 2000 × 900 px" },
 };
-/** Keys the current storefront reads even before they are saved once. */
-const EXTRA_KEYS = ["home_hero_desktop", "home_hero_mobile", "home_gifting_image"];
+/** The only site-image keys the current storefront reads. Older keys from the previous design are not shown. */
+const STOREFRONT_KEYS = ["home_hero_desktop", "home_hero_mobile", "home_story_image", "home_gifting_image"];
 
-const GROUPS: { title: string; prefix: string[] }[] = [
-  { title: "Home page", prefix: ["home_"] },
-  { title: "About", prefix: ["story_"] },
-  { title: "Shop & categories", prefix: ["shop_", "category_"] },
-  { title: "Other pages", prefix: ["blog_", "contact_", "login_"] },
-];
+const GROUPS: { title: string; prefix: string[] }[] = [{ title: "Home page", prefix: ["home_"] }];
 
 const pretty = (key: string) => LABELS[key]?.label || key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
@@ -73,7 +48,7 @@ export default function SiteImagesPage() {
       if (!r?.success) throw new Error(r?.error || "Could not load site images.");
       const imgs: Record<string, string> = r.images || {};
       setImages(imgs);
-      setKeys([...new Set([...EXTRA_KEYS, ...Object.keys(r.defaults || {}), ...Object.keys(imgs)])]);
+      setKeys(STOREFRONT_KEYS);
     } catch (e: any) {
       setError(e.message);
     }
