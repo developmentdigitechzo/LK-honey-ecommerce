@@ -383,7 +383,7 @@
 }
 
 /* home ----------------------------------------------------------------------
-   Homepage hero pour (src/components/home/HeroArt.tsx) + product card tilt.
+   Former hero pour (HeroArt, replaced by HeroScroll) + product card tilt.
    Owner: Home & Content agent. Transform/opacity only; every element's base
    (un-animated) state is the final poured state, so reduced motion and
    no-animation browsers see the finished picture.
