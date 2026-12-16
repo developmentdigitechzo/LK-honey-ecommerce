@@ -68,7 +68,7 @@ export default function RefundPolicyPage() {
           body: (
             <ul>
               <li>Opened or partly used products.</li>
-              <li>Natural variation in colour, thickness or crystallisation of honey, which can happen over time and with temperature.</li>
+              <li>Variation in colour, thickness or crystallisation of honey, which can happen over time and with temperature.</li>
               <li>Requests raised after the return window.</li>
             </ul>
           ),

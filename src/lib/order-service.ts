@@ -394,7 +394,8 @@ function labelForMethod(method?: string): string | undefined {
  * Call this only after an atomic status transition to Cancelled (so it runs once).
  * Fires "back in stock" alerts for products that return from 0.
  */
-export async function restockCancelledOrder(order: Order): Promise<void> {
+export async function restockCancelledOrder(order: Order): Promise<boolean> {
+  let ok = true;
   if (order.stockDeducted !== false) {
     try {
       const { backInStock } = await incrementStockForItems(
@@ -406,10 +407,15 @@ export async function restockCancelledOrder(order: Order): Promise<void> {
         for (const id of backInStock) fireBackInStock(id).catch(() => {});
       }
     } catch (e: any) {
+      ok = false;
       console.warn("restock failed for", order.id, e?.message);
     }
   }
   if (order.couponCode) {
-    await releaseCouponRedemption(order.id).catch((e: any) => console.warn("coupon release failed for", order.id, e?.message));
+    await releaseCouponRedemption(order.id).catch((e: any) => {
+      ok = false;
+      console.warn("coupon release failed for", order.id, e?.message);
+    });
   }
+  return ok;
 }

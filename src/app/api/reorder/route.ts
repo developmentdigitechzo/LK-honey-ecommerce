@@ -2,21 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOrderByIdFromDb } from "@/lib/orders-store";
 import { contactMatchesOrder } from "@/lib/order-tracking";
 import { getVerifiedCustomer } from "@/lib/customer-session";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDistributed } from "@/lib/rate-limit";
 import { readJsonObject } from "@/lib/http";
-import type { Order } from "@/types";
+import { ownedBy } from "@/lib/order-ownership";
 
 export const dynamic = "force-dynamic";
 
 const NOT_FOUND = "We could not find that order. Check the order number and the phone number or email used at checkout.";
-
-/** The signed-in customer owns the order: linked by customer id, or placed with the account's email (never by phone). */
-function ownedBy(order: Order, me: { id: string; email: string }): boolean {
-  if (order.customerId && order.customerId === me.id) return true;
-  const a = (order.customer?.email || "").trim().toLowerCase();
-  const b = (me.email || "").trim().toLowerCase();
-  return !!a && a === b;
-}
 
 /**
  * POST /api/reorder { orderId, contact? }
@@ -27,7 +19,7 @@ function ownedBy(order: Order, me: { id: string; email: string }): boolean {
  */
 export async function POST(req: NextRequest) {
   try {
-    const limited = rateLimit(req, "reorder", 30, 15 * 60_000);
+    const limited = await rateLimitDistributed(req, "reorder", 30, 15 * 60_000);
     if (limited) return limited;
     const parsed = await readJsonObject(req);
     if (!parsed.ok) return parsed.res;

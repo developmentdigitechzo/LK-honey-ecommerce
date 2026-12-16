@@ -37,3 +37,26 @@ export async function paceSend(): Promise<void> {
   nextSlot = slot + gap;
   if (slot > now) await new Promise((r) => setTimeout(r, slot - now));
 }
+
+/**
+ * May the store send the "payment pending" WhatsApp to this number? Only when the number
+ *  - has a confirmed WhatsApp opt-in on file (and has not sent STOP), or
+ *  - is the phone of the signed-in customer making this checkout.
+ * Anyone can type any mobile number into the public checkout, so an unverified number is never messaged
+ * (it would risk the sender's quality rating and message strangers). `signedInPhone` is the verified customer's phone.
+ */
+export async function mayMessagePaymentPending(phone: string, signedInPhone?: string | null): Promise<boolean> {
+  const digits = (p?: string | null) => String(p || "").replace(/\D/g, "").slice(-10);
+  const d = digits(phone);
+  if (d.length !== 10) return false;
+  try {
+    const { getContact, isMarketingConfirmed } = await import("./contacts");
+    const contact = await getContact(d);
+    if (contact?.optedOut) return false;
+    if (isMarketingConfirmed(contact)) return true;
+    return !!signedInPhone && digits(signedInPhone) === d;
+  } catch (e: any) {
+    console.warn("payment_pending consent check unavailable:", e?.message);
+    return false; // fail closed: skipping a reminder is harmless
+  }
+}

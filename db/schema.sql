@@ -269,6 +269,10 @@ CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_phone ON coupon_redemptions(co
 CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_email ON coupon_redemptions(code, email_key);
 
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS session_version INT NOT NULL DEFAULT 0;
+-- The email is proven to belong to the account owner (Google sign-in / emailed reset link). Orders are linked to an
+-- account by customer id, and by email ONLY when this is TRUE (pre-registration squatting, review F-01).
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE customers SET email_verified = TRUE WHERE email_verified = FALSE AND id LIKE 'cust-g-%';
 
 -- ---------------------------------------------------------------------
 -- Performance indexes (idempotent). Each matches an actual query in src/lib (see docs/PERFORMANCE.md).

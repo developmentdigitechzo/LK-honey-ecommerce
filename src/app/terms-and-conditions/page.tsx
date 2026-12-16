@@ -30,8 +30,8 @@ export default function TermsPage() {
           heading: "Products and descriptions",
           body: (
             <p>
-              We try to describe and show products accurately. Illustrations on this site are for representation only. Honey is a natural product: its
-              colour, thickness and crystallisation can vary between batches and over time.
+              We try to describe and show products accurately. Illustrations on this site are for representation only. The colour, thickness and
+              crystallisation of honey can vary between batches and over time.
             </p>
           ),
         },

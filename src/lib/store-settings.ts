@@ -163,11 +163,13 @@ async function loadStoreSettings(): Promise<StoreSettings> {
   return { ...defaults, ...rest };
 }
 
-/** Store settings, cached ~30 s in-process (every price quote and page reads them). `fresh` bypasses the cache. */
-export async function getStoreSettingsFromDb(opts?: { fresh?: boolean }): Promise<StoreSettings> {
+/** Store settings, cached ~30 s in-process (every price quote and page reads them). `fresh` bypasses the cache; `strict` throws on a read error instead of returning defaults. */
+export async function getStoreSettingsFromDb(opts?: { fresh?: boolean; strict?: boolean }): Promise<StoreSettings> {
   try {
     return await cached("settings", "store", { ttlSeconds: 30, fresh: opts?.fresh }, loadStoreSettings);
   } catch (err: any) {
+    // The money path (priceCart) passes strict: a failed read must not silently price with defaults (COD on, default fees).
+    if (opts?.strict) throw err;
     console.error("Store settings read failed, using defaults:", err?.message);
     return defaultStoreSettings();
   }

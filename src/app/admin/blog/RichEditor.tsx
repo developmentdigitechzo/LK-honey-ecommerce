@@ -348,7 +348,7 @@ export function RichEditor({ value, onChange, say }: Props) {
         <div className="relative">
           {empty && (
             <p className="pointer-events-none absolute left-5 top-5 select-none text-sm text-secondary">
-              Write your recipe, storage tips or farm story here…
+              Write your recipe, storage tips or brand story here…
             </p>
           )}
           <div

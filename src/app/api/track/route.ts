@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
-import { getCustomerSession } from "@/lib/session";
-import { getCustomerByIdFromDb } from "@/lib/customers-store";
+import { getVerifiedCustomer } from "@/lib/customer-session";
 import { saveWishlist } from "@/lib/engagement";
 import { emitEvent } from "@/lib/automations";
 import { resolveCart } from "@/lib/notify-cart";
@@ -17,8 +16,8 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const limited = rateLimit(req, "track", 120, 10 * 60_000);
   if (limited) return limited;
-  const session = getCustomerSession(req);
-  const me = session ? await getCustomerByIdFromDb(session.sub).catch(() => null) : null;
+  // getVerifiedCustomer also checks the session version, so a session revoked by a password reset no longer tracks anything
+  const me = await getVerifiedCustomer(req).catch(() => null);
   if (!me?.phone) return NextResponse.json({ success: true, tracked: false });
   try {
     const b = await req.json();

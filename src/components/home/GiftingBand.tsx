@@ -1,3 +1,4 @@
+import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import { Gift } from "lucide-react";
 import { ProductVisual, Reveal, Section, WhatsAppButton } from "@/components/brand";
@@ -22,7 +23,7 @@ export function GiftingBand({ image }: { image: string | null }) {
         <Reveal variant="zoom" className="relative mx-auto w-full max-w-xs md:col-span-5">
           {image ? (
             <div className="relative aspect-square overflow-hidden rounded-container">
-              <Image src={image} alt={`${BRAND.name} honey as a gift`} fill sizes="(max-width: 767px) 80vw, 30vw" className="object-cover" />
+              <Image src={image} unoptimized={isRemoteImage(image)} alt={`${BRAND.name} honey as a gift`} fill sizes="(max-width: 767px) 80vw, 30vw" className="object-cover" />
             </div>
           ) : (
             <div aria-hidden="true" className="relative flex aspect-square items-end justify-center gap-1 rounded-container bg-honey-tint px-4 pb-8">

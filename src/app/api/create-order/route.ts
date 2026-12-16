@@ -3,12 +3,12 @@ import { getRazorpayClient } from "@/lib/razorpay";
 import { parseCartLines, priceCart } from "@/lib/pricing";
 import { savePendingCheckout } from "@/lib/pending-checkouts";
 import { validateCustomerDetails } from "@/lib/validation";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDistributed } from "@/lib/rate-limit";
 import { contextFromRequest } from "@/lib/meta-capi";
 import { emitEvent } from "@/lib/automations";
 import { readJsonObject } from "@/lib/http";
 import { getVerifiedCustomer } from "@/lib/customer-session";
-import { allowPaymentPendingMessage } from "@/lib/wa-throttle";
+import { allowPaymentPendingMessage, mayMessagePaymentPending } from "@/lib/wa-throttle";
 import { parseGiftNote } from "@/lib/gift-note";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 // expectedTotal (what the shopper saw) only lets us say "prices changed" instead of silently charging more.
 export async function POST(req: NextRequest) {
   try {
-    const limited = rateLimit(req, "create-order", 20, 60 * 60_000);
+    const limited = await rateLimitDistributed(req, "create-order", 20, 60 * 60_000);
     if (limited) return limited;
 
     const parsed = await readJsonObject(req);
@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Order total must be at least ₹1." }, { status: 400 });
     }
 
+    const me = await getVerifiedCustomer(req).catch(() => null);
     const razorpay = getRazorpayClient();
     const order = await razorpay.orders.create({ amount, currency: "INR", receipt: `lk_${Date.now()}` });
 
@@ -72,14 +73,15 @@ export async function POST(req: NextRequest) {
       paymentMethod: "Online (Razorpay)",
       createdAt: Date.now(),
       meta: contextFromRequest(req),
-      customerId: (await getVerifiedCustomer(req).catch(() => null))?.id,
+      customerId: me?.id,
       giftNote: gift.note,
     });
 
     // WhatsApp: a retry link if no payment arrives within 5 minutes (cancelled once the order is placed).
-    // Only after the checkout passed validation, and at most once per phone per 30 minutes (this endpoint is
-    // public: it must not be usable to spam someone's WhatsApp).
-    if (await allowPaymentPendingMessage(details.customer.phone)) {
+    // Only after the checkout passed validation, only to a number that has a confirmed WhatsApp opt-in or belongs to the
+    // signed-in customer (this endpoint is public: typing a stranger's number must never make the store message them),
+    // and at most once per phone per 30 minutes.
+    if ((await mayMessagePaymentPending(details.customer.phone, me?.phone)) && (await allowPaymentPendingMessage(details.customer.phone))) {
       emitEvent("payment_pending", {
         phone: details.customer.phone,
         name: details.customer.fullName,

@@ -143,7 +143,7 @@ export function Broadcasts({ call, say, templates }: { call: any; say: any; temp
         )}
         {push && (
           <VStack gap={3}>
-            <TextInput label="Alert title" placeholder="Fresh harvest is here" value={b.push.title} onChange={(v) => setB({ ...b, push: { ...b.push, title: v } })} status={st("pushTitle")} width="100%" />
+            <TextInput label="Alert title" placeholder="New batch is here" value={b.push.title} onChange={(v) => setB({ ...b, push: { ...b.push, title: v } })} status={st("pushTitle")} width="100%" />
             <TextInput label="Alert message" placeholder="New batch of honey now in stock" value={b.push.body} onChange={(v) => setB({ ...b, push: { ...b.push, body: v } })} status={st("pushBody")} width="100%" />
             <TextInput label="Opens this page" value={b.push.url} onChange={(v) => setB({ ...b, push: { ...b.push, url: v } })} width="100%" />
             <Text type="supporting" color="secondary">Goes to every browser that allowed alerts ({d.push.subscribers}). The audience choice above applies to WhatsApp only.</Text>

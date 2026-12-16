@@ -122,14 +122,14 @@ export function ReorderPanel() {
       >
         <Text weight="semibold">{`Buy again from order ${state.orderId}`}</Text>
         <Text size="sm" color="secondary">
-          To keep orders private, confirm the mobile number or email used at checkout. If you have an account, sign in and this works automatically.
+          To keep orders private, confirm the mobile number or email used at checkout. If you placed it while signed in, sign in and this works automatically.
         </Text>
         <TextInput
           label="Mobile number or email"
           value={contact}
           onChange={setContact}
-          inputMode="email"
-          autoComplete="email"
+          inputMode="text"
+          autoComplete="username"
           status={state.error ? { type: "error", message: state.error } : undefined}
           width="100%"
         />

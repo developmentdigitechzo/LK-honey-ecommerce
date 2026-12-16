@@ -1,3 +1,4 @@
+import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Clock } from "lucide-react";
@@ -23,7 +24,7 @@ function CollectionCard({ product, index }: { product: Product; index: number })
         <Link href={href} className="relative block aspect-square overflow-hidden bg-honey-tint" aria-label={product.name}>
           <span className="lk-tilt-media absolute inset-0 flex items-center justify-center p-5 sm:p-8">
             {image ? (
-              <Image src={image} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover" />
+              <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover" />
             ) : (
               <>
                 <ProductVisual slug={product.slug} name={product.name} decorative className="max-h-full w-auto" />

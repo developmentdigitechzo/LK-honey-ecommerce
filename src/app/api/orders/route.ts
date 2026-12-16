@@ -17,10 +17,11 @@ import { canMoveOrder, toCustomerOrderView } from "@/lib/order-views";
 import { verifyRazorpaySignature } from "@/lib/razorpay";
 import { parseCartLines, priceCart, type CartLineInput } from "@/lib/pricing";
 import { createOrderFromPriced, finalizeOnlineOrder, OrderRejectedError, restockCancelledOrder } from "@/lib/order-service";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDistributed } from "@/lib/rate-limit";
 import { validateCustomerDetails } from "@/lib/validation";
 import { requireAdmin } from "@/lib/admin-guard";
 import { getVerifiedCustomer } from "@/lib/customer-session";
+import { verifiedEmailOf } from "@/lib/customers-store";
 import { readJsonObject } from "@/lib/http";
 import { giftNoteLine, parseGiftNote } from "@/lib/gift-note";
 
@@ -40,6 +41,18 @@ function cartFingerprint(phone: string, lines: CartLineInput[], coupon: string, 
   return crypto.createHash("sha256").update(`${phone}#${cart}#${coupon.toUpperCase()}#${extra}`).digest("hex").slice(0, 40);
 }
 
+/** Phone (last 10 digits) and total quantity per product id: what an idempotency key is bound to (see F-13). */
+function checkoutSignature(phone: string, items: { id?: string; quantity?: number }[]): string {
+  const qty: Record<string, number> = {};
+  for (const i of items) if (i.id) qty[i.id] = (qty[i.id] || 0) + (Number(i.quantity) || 0);
+  const cart = Object.keys(qty).sort().map((id) => `${id}:${qty[id]}`).join(",");
+  return `${String(phone || "").replace(/\D/g, "").slice(-10)}#${cart}`;
+}
+
+function sameCheckout(earlier: { customer?: { phone?: string }; items?: { id?: string; quantity?: number }[] }, phone: string, items: { id?: string; quantity?: number }[]): boolean {
+  return checkoutSignature(earlier.customer?.phone || "", earlier.items || []) === checkoutSignature(phone, items);
+}
+
 export const dynamic = "force-dynamic";
 
 // GET /api/orders
@@ -50,13 +63,14 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
 
     if (searchParams.get("mine")) {
-      // Only the account's own orders: linked by customer id, or placed with the account's email.
-      // Never by phone (a profile phone number is not verified). A deleted account / revoked session -> 401.
+      // Only the account's own orders: linked by customer id, or placed with the account's email WHEN that email is
+      // verified (Google sign-in / reset link). A password sign-up is unverified, so it sees only orders placed while
+      // signed in. Never by phone (a profile phone number is not verified). A deleted account / revoked session -> 401.
       const me = await getVerifiedCustomer(req);
       if (!me) {
         return NextResponse.json({ success: false, error: "Please log in to see your orders." }, { status: 401 });
       }
-      const orders = (await getOrdersForCustomer(me.id, me.email)).map(toCustomerOrderView);
+      const orders = (await getOrdersForCustomer(me.id, verifiedEmailOf(me))).map(toCustomerOrderView);
       return NextResponse.json({ success: true, orders });
     }
 
@@ -102,7 +116,7 @@ export async function GET(req: NextRequest) {
 // Prices, delivery fee and discount are ALWAYS recomputed on the server; totals sent by the browser are ignored.
 export async function POST(req: NextRequest) {
   try {
-    const limited = rateLimit(req, "place-order", 15, 60 * 60_000);
+    const limited = await rateLimitDistributed(req, "place-order", 15, 60 * 60_000);
     if (limited) return limited;
 
     const parsed = await readJsonObject(req);
@@ -183,6 +197,11 @@ export async function POST(req: NextRequest) {
       (await getOrderByIdempotencyKey(idempotencyKey)) ||
       (!body.idempotencyKey ? await getOrderByIdempotencyKey(`f:${fp}:${bucket - 1}`) : null);
     if (earlier && (body.idempotencyKey || now - (earlier.createdAt || 0) <= DEDUPE_WINDOW_MS)) {
+      // A client key is bound to the request it was first used for: the same key with another phone or another cart is a
+      // client bug (or a guess), never "success" with somebody else's order in the answer.
+      if (body.idempotencyKey && !sameCheckout(earlier, c.phone, priced.items)) {
+        return NextResponse.json({ success: false, code: "invalid_idempotency_key", error: "Invalid request. Please refresh and try again." }, { status: 409 });
+      }
       return NextResponse.json({ success: true, duplicate: true, order: toCustomerOrderView(earlier) }, { status: 200 });
     }
 
@@ -337,16 +356,29 @@ export async function DELETE(req: NextRequest) {
     if (!order) {
       return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
     }
+    // Stock goes back only when the order still held it: not yet shipped or delivered (the jars left the shelf for good),
+    // not cancelled (already put back). Shipped/Delivered keep their stock counted as sold; only the coupon use is released.
+    // Atomic like the PUT cancel: the order is first MOVED to Cancelled (only one request can do that), and only the request
+    // that moved it restocks, so a concurrent cancel + delete restocks once. The row is deleted last, and only when the
+    // restock worked (otherwise the order stays, Cancelled, so the stock is never lost without a record).
+    const stockStillHeld = order.status === "Placed" || order.status === "Processing" || order.status === "Packed";
+    if (order.status !== "Cancelled") {
+      const moved = await transitionOrderStatus(order.id, [order.status], "Cancelled");
+      if (!moved) return NextResponse.json({ success: false, error: "The order was changed by someone else. Refresh and try again." }, { status: 409 });
+      cancelOrderMessages(order.id).catch(() => {});
+      const restored = await restockCancelledOrder(stockStillHeld ? moved : { ...moved, stockDeducted: false });
+      if (!restored) {
+        return NextResponse.json({ success: false, error: "The order was cancelled but its stock could not be put back, so it was not deleted. Please try Delete again." }, { status: 500 });
+      }
+    } else if (order.stockDeducted !== false) {
+      // cancelled earlier but the stock never came back (a failed restock): finish it before deleting
+      if (!(await restockCancelledOrder(order))) {
+        return NextResponse.json({ success: false, error: "The stock of this cancelled order could not be put back, so it was not deleted. Please try Delete again." }, { status: 500 });
+      }
+    }
     const deleted = await deleteOrderFromDb(order.id);
     if (!deleted) {
       return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
-    }
-    // Stock goes back only when the order still held it: not yet shipped or delivered (the jars left the shelf for good),
-    // not cancelled (already put back). Shipped/Delivered keep their stock counted as sold; only the coupon use is released.
-    const stockStillHeld = order.status === "Placed" || order.status === "Processing" || order.status === "Packed";
-    if (order.status !== "Cancelled") {
-      cancelOrderMessages(order.id).catch(() => {});
-      await restockCancelledOrder(stockStillHeld ? order : { ...order, stockDeducted: false });
     }
     logAudit(
       req,

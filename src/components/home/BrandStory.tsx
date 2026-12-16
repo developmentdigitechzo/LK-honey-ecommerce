@@ -1,3 +1,4 @@
+import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
@@ -17,7 +18,7 @@ export function BrandStory({ image }: { image: string | null }) {
           <Reveal variant="left" className="relative mx-auto w-full max-w-sm md:max-w-md">
             {image ? (
               <div className="relative aspect-[4/5] overflow-hidden rounded-page border border-ink-soft">
-                <Image src={image} alt={`${BRAND.name}, ${BRAND.contact.city}`} fill sizes="(max-width: 767px) 90vw, 40vw" className="object-cover" />
+                <Image src={image} unoptimized={isRemoteImage(image)} alt={`${BRAND.name}, ${BRAND.contact.city}`} fill sizes="(max-width: 767px) 90vw, 40vw" className="object-cover" />
               </div>
             ) : (
               <div className="relative flex aspect-square items-center justify-center">

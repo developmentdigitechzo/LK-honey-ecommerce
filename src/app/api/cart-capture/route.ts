@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDistributed } from "@/lib/rate-limit";
 import { readJsonObject } from "@/lib/http";
 import { upsertContact } from "@/lib/contacts";
 import { emitEvent } from "@/lib/automations";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * abandoned-cart reminders, which are cancelled automatically when the order is placed.
  */
 export async function POST(req: NextRequest) {
-  const limited = rateLimit(req, "cart-capture", 20, 60 * 60_000);
+  const limited = await rateLimitDistributed(req, "cart-capture", 20, 60 * 60_000);
   if (limited) return limited;
   try {
     const parsed = await readJsonObject(req);

@@ -140,19 +140,48 @@ export function sslConfigFor(dbUrl: string | undefined, env: Record<string, stri
 }
 
 /**
+ * Columns that newer code reads or writes and that an older db/schema.sql did not have, per table. This list is the
+ * single source for the runtime upgrade (RUNTIME_MIGRATIONS) AND the cheap "is everything there?" probe
+ * (MIGRATION_PROBE / MIGRATION_EXPECTED_COLUMNS), so the probe count can never drift from the upgrade. A test compares it
+ * with the ALTER TABLE ... ADD COLUMN lines of db/schema.sql.
+ */
+export const MIGRATION_COLUMNS: Record<string, Record<string, string>> = {
+  orders: {
+    customer_id: "VARCHAR(50) DEFAULT NULL",
+    stock_deducted: "BOOLEAN DEFAULT NULL",
+    idempotency_key: "VARCHAR(120) DEFAULT NULL",
+  },
+  coupons: {
+    show_on_site: "BOOLEAN NOT NULL DEFAULT FALSE",
+    starts_at: "TIMESTAMPTZ DEFAULT NULL",
+  },
+  coupon_redemptions: {
+    phone_key: "VARCHAR(20) DEFAULT NULL",
+    email_key: "VARCHAR(200) DEFAULT NULL",
+  },
+  customers: {
+    session_version: "INT NOT NULL DEFAULT 0",
+    email_verified: "BOOLEAN NOT NULL DEFAULT FALSE",
+  },
+  products: {
+    related_ids: "JSONB DEFAULT '[]'::jsonb",
+    taste_note: "VARCHAR(200) DEFAULT NULL",
+  },
+};
+
+export const MIGRATION_EXPECTED_COLUMNS = Object.values(MIGRATION_COLUMNS).reduce((n, cols) => n + Object.keys(cols).length, 0);
+
+const ADD_COLUMN_SQL = Object.entries(MIGRATION_COLUMNS)
+  .flatMap(([table, cols]) => Object.entries(cols).map(([col, def]) => `ALTER TABLE IF EXISTS ${table} ADD COLUMN IF NOT EXISTS ${col} ${def};`))
+  .join("\n");
+
+/**
  * Additive, idempotent schema upgrades applied once per process before the first query, so a deploy of
  * newer code on a database created from an older db/schema.sql keeps working. Tables that do not exist yet
  * are skipped (npm run db:setup creates them with these columns).
  */
-const RUNTIME_MIGRATIONS = `
-ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS customer_id VARCHAR(50) DEFAULT NULL;
-ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN DEFAULT NULL;
-ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(120) DEFAULT NULL;
-ALTER TABLE IF EXISTS coupons ADD COLUMN IF NOT EXISTS show_on_site BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE IF EXISTS coupons ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ DEFAULT NULL;
-ALTER TABLE IF EXISTS coupon_redemptions ADD COLUMN IF NOT EXISTS phone_key VARCHAR(20) DEFAULT NULL;
-ALTER TABLE IF EXISTS coupon_redemptions ADD COLUMN IF NOT EXISTS email_key VARCHAR(200) DEFAULT NULL;
-ALTER TABLE IF EXISTS customers ADD COLUMN IF NOT EXISTS session_version INT NOT NULL DEFAULT 0;
+export const RUNTIME_MIGRATIONS = `
+${ADD_COLUMN_SQL}
 DO $$ BEGIN
   IF to_regclass('public.orders') IS NOT NULL THEN
     CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_idempotency_key ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;
@@ -164,20 +193,23 @@ DO $$ BEGIN
     UPDATE coupon_redemptions SET phone_key = SUBSTRING(customer_key FROM 3) WHERE phone_key IS NULL AND customer_key LIKE 'p:%';
     UPDATE coupon_redemptions SET email_key = SUBSTRING(customer_key FROM 3) WHERE email_key IS NULL AND customer_key LIKE 'e:%';
   END IF;
+  IF to_regclass('public.customers') IS NOT NULL THEN
+    UPDATE customers SET email_verified = TRUE WHERE email_verified = FALSE AND id LIKE 'cust-g-%';
+  END IF;
 END $$;`;
 
 /**
  * Cheap check first: when every column / index the upgrade adds already exists, skip it. The upgrade's ALTER TABLE
  * statements take an ACCESS EXCLUSIVE lock even when they change nothing, which is a problem when many serverless
  * instances cold-start together on a sale day. DB_SKIP_RUNTIME_MIGRATIONS=1 skips it outright (after `npm run db:setup`).
+ * The probe counts the columns of MIGRATION_COLUMNS (it must equal MIGRATION_EXPECTED_COLUMNS on a fully migrated DB).
  */
-const MIGRATION_PROBE = `
+export const MIGRATION_PROBE = `
 SELECT
   (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema() AND (
-     (table_name = 'orders' AND column_name IN ('customer_id', 'stock_deducted', 'idempotency_key')) OR
-     (table_name = 'coupons' AND column_name IN ('show_on_site', 'starts_at')) OR
-     (table_name = 'coupon_redemptions' AND column_name IN ('phone_key', 'email_key')) OR
-     (table_name = 'customers' AND column_name = 'session_version'))) AS cols,
+${Object.entries(MIGRATION_COLUMNS)
+  .map(([table, cols]) => `     (table_name = '${table}' AND column_name IN (${Object.keys(cols).map((c) => `'${c}'`).join(", ")}))`)
+  .join(" OR\n")})) AS cols,
   to_regclass('uq_orders_idempotency_key') IS NOT NULL AS idx`;
 
 function installMigrationGate(p: Pool) {
@@ -189,7 +221,7 @@ function installMigrationGate(p: Pool) {
     if (process.env.DB_SKIP_RUNTIME_MIGRATIONS === "1") return;
     const probe = await origQuery(MIGRATION_PROBE);
     const row = probe.rows[0];
-    if (Number(row?.cols) === 9 && row?.idx === true) return;
+    if (Number(row?.cols) === MIGRATION_EXPECTED_COLUMNS && row?.idx === true) return;
     await origQuery(`SET LOCAL lock_timeout = '5s'; ${RUNTIME_MIGRATIONS}`);
   };
   const gate = () => {

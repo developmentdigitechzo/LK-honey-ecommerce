@@ -50,7 +50,7 @@ export interface SectionProps {
  * Page band with LK tone, vertical rhythm and the standard container/gutters.
  * Use one per homepage band; nest SectionHeading as its first child.
  *
- * @example <Section tone="cream" space="lg"><SectionHeading eyebrow="Our range" title="Pure honey" /></Section>
+ * @example <Section tone="cream" space="lg"><SectionHeading eyebrow="Our range" title="Our honey" /></Section>
  */
 export function Section({
   children,

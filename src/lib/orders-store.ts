@@ -150,9 +150,13 @@ export async function getOrderByRazorpayId(razorpayOrderId: string): Promise<Ord
   return getCustomOrders().find((o) => o.razorpayOrderId === razorpayOrderId) || null;
 }
 
-/** Orders of one customer account: matched by customer id, or by the account's email (exact, case-insensitive). */
-export async function getOrdersForCustomer(customerId: string, email: string): Promise<Order[]> {
-  const e = String(email || "").trim().toLowerCase();
+/**
+ * Orders of one customer account: matched by customer id, and ALSO by email when `verifiedEmail` is given (exact,
+ * case-insensitive). Pass only an email the account has proven (see verifiedEmailOf in customers-store): an
+ * unverified password sign-up must never see someone else's guest orders just because it typed their email.
+ */
+export async function getOrdersForCustomer(customerId: string, verifiedEmail: string = ""): Promise<Order[]> {
+  const e = String(verifiedEmail || "").trim().toLowerCase();
   const pool = getDbPool();
   if (pool) {
     const res = await pool.query(
@@ -418,8 +422,12 @@ export async function deleteOrderFromDb(id: string): Promise<boolean> {
   });
 }
 
-/** Units sold per product id in the last `days` days (cancelled orders excluded). */
-export async function getProductSalesCountMap(days = 7): Promise<Record<string, number>> {
+/**
+ * Units sold per product id in the last `days` days (cancelled orders excluded).
+ * `settledOnly` counts only orders that really happened: payment Paid, or fulfilment Delivered (a COD order that was
+ * delivered). Unpaid COD orders and failed / pending online payments never count (used for the "most ordered" label).
+ */
+export async function getProductSalesCountMap(days = 7, opts: { settledOnly?: boolean } = {}): Promise<Record<string, number>> {
   const map: Record<string, number> = {};
   const sinceMs = Date.now() - days * 86_400_000;
   const pool = getDbPool();
@@ -429,6 +437,7 @@ export async function getProductSalesCountMap(days = 7): Promise<Record<string, 
         `SELECT oi.product_id AS pid, SUM(oi.quantity) AS sold
          FROM order_items oi JOIN orders o ON o.id = oi.order_id
          WHERE o.created_at >= to_timestamp($1 / 1000.0) AND o.order_status <> 'Cancelled'
+           ${opts.settledOnly ? "AND (o.payment_status = 'Paid' OR o.order_status = 'Delivered')" : ""}
          GROUP BY oi.product_id`,
         [sinceMs]
       );
@@ -441,6 +450,7 @@ export async function getProductSalesCountMap(days = 7): Promise<Record<string, 
   }
   for (const o of getCustomOrders()) {
     if (o.status === "Cancelled" || (o.createdAt || 0) < sinceMs) continue;
+    if (opts.settledOnly && o.paymentStatus !== "Paid" && o.status !== "Delivered") continue;
     for (const it of o.items || []) if (it.id) map[it.id] = (map[it.id] || 0) + (Number(it.quantity) || 1);
   }
   return map;

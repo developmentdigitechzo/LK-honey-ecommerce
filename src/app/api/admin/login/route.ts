@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminLogin } from "@/lib/admin-auth-store";
 import { ADMIN_COOKIE, createToken, cookieOptions } from "@/lib/session";
-import { rateLimitShared, resetRateLimitShared } from "@/lib/rate-limit";
+import { rateLimitShared, resetRateLimitShared, hasTrustedIpSource, clientIp, warnIfNoTrustedIpSource } from "@/lib/rate-limit";
 import { verifyMemberLogin } from "@/lib/team";
 import { logAudit } from "@/lib/audit";
 import { getAdminTokenVersion } from "@/lib/admin-guard";
@@ -10,18 +10,17 @@ import { readJsonObject } from "@/lib/http";
 export const dynamic = "force-dynamic";
 
 /**
- * The request as the rate limiter should see it. X-Forwarded-For is client-controlled unless a proxy WE run
- * overwrites it, so it is only believed when TRUST_PROXY=1; otherwise it is hidden and every client shares the
- * "local" address (a fake header can no longer buy a fresh attempt bucket). Platform headers (Vercel, Cloudflare)
- * keep their own env guards inside clientIp().
+ * The request as the rate limiter should see it. Client addresses come from clientIp() (platform header, TRUST_CF,
+ * TRUST_X_REAL_IP, or the TRUSTED_PROXY_HOPS-th entry from the right of X-Forwarded-For). When the deployment names no
+ * trusted source (hasTrustedIpSource()), every request would look like one shared "local" client, so the per-IP bucket
+ * is skipped and only the per-email lockout applies (no header is read at all: a fake one buys nothing).
  */
 function limiterRequest(req: { headers: { get(name: string): string | null } }) {
-  const trusted = process.env.TRUST_PROXY === "1";
-  return { headers: { get: (n: string) => (!trusted && n.toLowerCase() === "x-forwarded-for" ? null : req.headers.get(n)) } };
+  return hasTrustedIpSource() ? req : { headers: { get: () => null } };
 }
 
 function signInDetail(req: NextRequest, email: string, role: string): string {
-  const ip = (process.env.TRUST_PROXY === "1" ? (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() : "") || "unknown IP";
+  const ip = (hasTrustedIpSource() ? clientIp(req) : "") || "unknown IP";
   const ua = req.headers.get("user-agent") || "";
   const browser = /edg\//i.test(ua) ? "Edge" : /chrome|crios/i.test(ua) ? "Chrome" : /firefox|fxios/i.test(ua) ? "Firefox" : /safari/i.test(ua) ? "Safari" : "a browser";
   const os = /windows/i.test(ua) ? "Windows" : /android/i.test(ua) ? "Android" : /iphone|ipad|ios/i.test(ua) ? "iOS" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "an unknown device";
@@ -30,10 +29,13 @@ function signInDetail(req: NextRequest, email: string, role: string): string {
 
 export async function POST(req: NextRequest) {
   try {
+    warnIfNoTrustedIpSource(); // once per process (also logged at startup by instrumentation.ts)
     const lreq = limiterRequest(req);
-    // 20 attempts per IP per 15 minutes (any account) ...
-    const limited = await rateLimitShared(lreq, "admin-login", 20, 15 * 60_000);
-    if (limited) return limited;
+    // 20 attempts per IP per 15 minutes (any account), only when a trusted client address exists ...
+    if (hasTrustedIpSource()) {
+      const limited = await rateLimitShared(lreq, "admin-login", 20, 15 * 60_000);
+      if (limited) return limited;
+    }
 
     const parsed = await readJsonObject(req);
     if (!parsed.ok) return parsed.res;
@@ -45,8 +47,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    // ...and 5 attempts per (account + IP): guessing one password list from one address is stopped, but a stranger
-    // can only lock the real user out of THEIR OWN address, never out of the real user's.
+    // ...and 5 attempts per account (+ IP when a trusted client address exists). With a trusted IP a stranger can only
+    // lock the real user out of THEIR OWN address. Without one the bucket is per email alone: that is the documented
+    // fallback (set TRUST_PROXY / TRUSTED_PROXY_HOPS to get per-address buckets).
     const target = email.trim().toLowerCase();
     const perAccount = await rateLimitShared(lreq, "admin-login-account", 5, 15 * 60_000, target);
     if (perAccount) return perAccount;

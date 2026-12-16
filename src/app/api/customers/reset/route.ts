@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { consumePasswordReset, isPasswordResetValid } from "@/lib/password-resets";
-import { bumpCustomerSessionVersion, setCustomerPassword } from "@/lib/customers-store";
+import { bumpCustomerSessionVersion, markEmailVerified, setCustomerPassword } from "@/lib/customers-store";
 import { readJsonObject } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -44,6 +44,9 @@ export async function POST(req: NextRequest) {
     }
     // Sign out every existing session of this account (e.g. a stolen cookie stops working)
     await bumpCustomerSessionVersion(entry.customerId);
+    // The link was emailed to this address and only its owner could open it: the email is now proven (F-01), so the
+    // account may also see orders placed as a guest with that email.
+    await markEmailVerified(entry.customerId).catch(() => null);
 
     return NextResponse.json({ success: true, message: "Password updated. You can now log in." });
   } catch (error: any) {

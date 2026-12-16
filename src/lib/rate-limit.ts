@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
  *    serverless every instance has its own counters, so treat it as best-effort.
  *  - rateLimitShared(): same rule stored in the shared store, used for logins so the limit holds across instances.
  *    Default store: lk_kv (read-modify-write, not atomic, fine for throttling).
- *    With RATE_LIMIT_STORE=postgres (and DATABASE_URL set) it uses the atomic fixed-window table lk_rate_limits
+ *    With RATE_LIMIT_STORE=postgres (and DATABASE_URL set, or chosen automatically on serverless, see STORE below) it uses the atomic fixed-window table lk_rate_limits
  *    instead: one `INSERT ... ON CONFLICT DO UPDATE SET hits = hits + 1 RETURNING hits` per call, correct across
  *    any number of instances, and no Redis/Upstash needed.
  *  - rateLimitDistributed(): memory check + (when RATE_LIMIT_STORE=postgres) the same DB window. Use it for the few
@@ -23,6 +23,13 @@ import { NextRequest, NextResponse } from "next/server";
  *   - x-real-ip: only when TRUST_X_REAL_IP=1 (your own nginx / proxy overwrites it).
  *   - X-Forwarded-For: the client-supplied left-most value is spoofable, so we take the entry
  *     TRUSTED_PROXY_HOPS from the right (default 1 = the address our own proxy saw).
+ *   - TRUST_PROXY=1: "a reverse proxy we run is in front of the app and appends the client address to
+ *     X-Forwarded-For" (same as setting TRUSTED_PROXY_HOPS=1). See hasTrustedIpSource().
+ *
+ * STORE: by default the counters are per process. With RATE_LIMIT_STORE=postgres they live in Postgres. When
+ * RATE_LIMIT_STORE is not set at all, Postgres is used automatically when a database is configured AND the platform
+ * is serverless / multi-instance (VERCEL, NETLIFY, AWS Lambda, PM2 cluster, or MULTI_INSTANCE=1), because a
+ * per-process counter is useless there. RATE_LIMIT_STORE=memory forces the per-process counters.
  */
 const buckets = new Map<string, number[]>();
 
@@ -42,6 +49,33 @@ export function clientIp(req: HeaderReq): string {
     return parts[Math.max(0, parts.length - hops)] || "unknown";
   }
   return "local";
+}
+
+/**
+ * True when the deployment tells us where a trustworthy client address comes from. Without one, every header that
+ * carries an address is client-controlled (or absent), so per-IP limits must not be shared by "everyone".
+ * Trusted sources: Vercel's platform header, TRUST_CF=1, TRUST_X_REAL_IP=1, TRUST_PROXY=1, or TRUSTED_PROXY_HOPS set.
+ */
+export function hasTrustedIpSource(env: Record<string, string | undefined> = process.env): boolean {
+  return !!(
+    env.VERCEL ||
+    env.TRUST_CF === "1" ||
+    env.TRUST_X_REAL_IP === "1" ||
+    env.TRUST_PROXY === "1" ||
+    (env.TRUSTED_PROXY_HOPS !== undefined && env.TRUSTED_PROXY_HOPS !== "" && Number(env.TRUSTED_PROXY_HOPS) > 0)
+  );
+}
+
+/** Logs ONE warning per process when production runs without a trusted client-IP source (see hasTrustedIpSource). */
+let warnedNoTrustedIp = false;
+export function warnIfNoTrustedIpSource(env: Record<string, string | undefined> = process.env, log: (msg: string) => void = console.warn): boolean {
+  if (env.NODE_ENV !== "production" || hasTrustedIpSource(env) || warnedNoTrustedIp) return false;
+  warnedNoTrustedIp = true;
+  log(
+    "[security] No trusted client-IP source is configured (set TRUST_PROXY=1 or TRUSTED_PROXY_HOPS=<n> behind your own reverse proxy, " +
+      "TRUST_CF=1 behind Cloudflare). The admin login falls back to a per-email lockout only. See docs/DEPLOYMENT_GUIDE.md."
+  );
+  return true;
 }
 
 function tooMany(retryAfter: number) {
@@ -110,7 +144,16 @@ export const RATE_LIMIT_TABLE_SQL = `CREATE TABLE IF NOT EXISTS lk_rate_limits (
 );
 CREATE INDEX IF NOT EXISTS idx_lk_rate_limits_expires ON lk_rate_limits(expires_at);`;
 
-const dbStoreOn = () => process.env.RATE_LIMIT_STORE === "postgres";
+/** Which store holds the counters (see the STORE note at the top). */
+export function rateLimitStoreMode(env: Record<string, string | undefined> = process.env): "postgres" | "memory" {
+  const v = (env.RATE_LIMIT_STORE || "").trim().toLowerCase();
+  if (v === "postgres") return "postgres";
+  if (v === "memory") return "memory";
+  const dbConfigured = !!(env.DATABASE_URL || env.POSTGRES_URL || env.SUPABASE_DB_URL || env.DB_PASSWORD);
+  const multiInstance = !!(env.VERCEL || env.NETLIFY || env.AWS_LAMBDA_FUNCTION_NAME || env.NODE_APP_INSTANCE || env.MULTI_INSTANCE === "1");
+  return dbConfigured && multiInstance ? "postgres" : "memory";
+}
+const dbStoreOn = () => rateLimitStoreMode() === "postgres";
 const tableReady: WeakMap<object, Promise<void>> = new WeakMap();
 
 /**

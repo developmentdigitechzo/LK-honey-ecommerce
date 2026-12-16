@@ -33,6 +33,8 @@ test("HIGH-1 ?mine=1 matches the account email only (not phone), returns the red
     const signup = await call(customers.POST, req("/api/customers", { body: { name: "Asha", email: "asha.h1@example.com", phone: "9811100001", password: "secret123" } }));
     assert.equal(signup.status, 201, JSON.stringify(signup.json));
     const cookies = custCookie(signup.res);
+    // F-01: a password sign-up is unverified; the email only links orders once it is proven (Google / reset link)
+    await require("@/lib/customers-store").markEmailVerified(signup.json.customer.id);
     // someone else's order with the SAME phone but a different email must not be visible
     await insertOrderOnce(baseOrder({ customer: { phone: "9811100001", email: "stranger.h1@example.com" } }));
     // her own order (by email) is visible, without internal fields

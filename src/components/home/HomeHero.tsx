@@ -1,3 +1,4 @@
+import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -53,6 +54,7 @@ export function HomeHero({ desktopImage, mobileImage }: HomeHeroProps) {
               {mobile && (
                 <Image
                   src={mobile}
+                  unoptimized={isRemoteImage(mobile)}
                   alt={`${BRAND.name} honey`}
                   fill
                   priority
@@ -63,6 +65,7 @@ export function HomeHero({ desktopImage, mobileImage }: HomeHeroProps) {
               {desktopImage && (
                 <Image
                   src={desktopImage}
+                  unoptimized={isRemoteImage(desktopImage)}
                   alt={`${BRAND.name} honey`}
                   fill
                   priority

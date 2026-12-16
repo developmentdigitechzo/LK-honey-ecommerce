@@ -176,7 +176,7 @@ function AccountHome({ me, orders, onRetry, goTo }: { me: Me; orders: OrdersStat
           </div>
         ) : !last ? (
           <div className="flex flex-col items-start gap-3">
-            <Text color="secondary">No orders yet. Your first order will show up here.</Text>
+            <Text color="secondary">No orders yet. Orders you place while signed in show up here. For an order placed as a guest, use Track order with the order number.</Text>
             <Button label="Shop honey" variant="honey" href="/shop" as={Link} />
           </div>
         ) : (
@@ -234,7 +234,7 @@ function Orders({ state, onRetry }: { state: OrdersState; onRetry: () => void })
   if (!state.orders.length) {
     return (
       <div className="rounded-container border border-border bg-surface py-10">
-        <EmptyState icon={<Package size={40} />} title="No orders yet" description="Your orders will show up here." actions={<Button label="Shop now" variant="honey" href="/shop" as={Link} />} />
+        <EmptyState icon={<Package size={40} />} title="No orders yet" description="Orders you place while signed in show up here. For an order placed as a guest, use Track order with the order number and your phone or email." actions={<Button label="Shop now" variant="honey" href="/shop" as={Link} />} />
       </div>
     );
   }

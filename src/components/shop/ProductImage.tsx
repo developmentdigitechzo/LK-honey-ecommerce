@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
+import { isRemoteImage } from "@/lib/image-src";
 import { ProductVisual } from "@/components/brand/ProductVisual";
 
 export interface ProductImageProps {
@@ -55,5 +56,5 @@ export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw
       </span>
     );
   }
-  return <Image ref={imgRef} src={src!} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />;
+  return <Image ref={imgRef} src={src!} unoptimized={isRemoteImage(src)} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />;
 }

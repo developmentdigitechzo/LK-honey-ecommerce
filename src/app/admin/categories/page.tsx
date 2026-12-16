@@ -178,7 +178,7 @@ export default function AdminCategoriesPage() {
           <EmptyState
             icon={<Icon icon={FolderTree} size="lg" color="secondary" />}
             title={categories.length === 0 ? "No categories yet" : "No categories match"}
-            description={categories.length === 0 ? "Add a category such as Raw Honey so shoppers can browse." : "Try a different name."}
+            description={categories.length === 0 ? "Add a category such as Honey Gift Packs so shoppers can browse." : "Try a different name."}
             actions={categories.length === 0 ? <Button label="New category" variant="primary" onClick={() => setForm(blank())} /> : undefined}
           />
         </AxCard>

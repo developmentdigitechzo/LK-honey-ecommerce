@@ -208,6 +208,12 @@ export interface Customer {
   address?: string;
   avatar?: string;
   provider?: string;
+  /**
+   * The account's email address is proven to belong to its owner (Google sign-in, or a password reset link that was
+   * emailed to it). Password sign-ups are NOT verified (we do not send verification mail), so their orders are linked
+   * by customer id only, never by email. Missing = not verified.
+   */
+  emailVerified?: boolean;
   cartItems?: CustomerCartItem[];
   cartUpdatedAt?: string;
   /** Bumped on password reset: older customer sessions stop working. Missing = 0. */

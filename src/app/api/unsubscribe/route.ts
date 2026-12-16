@@ -33,11 +33,18 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const limited = rateLimit(req, "unsubscribe", 30, 60 * 60_000);
-  if (limited) return limited;
   const { e, t } = params(req);
   const email = verifyUnsubscribe(e, t);
-  if (!email) return page("This link is not valid", "<p>The unsubscribe link is incomplete or has been changed.</p>", 400);
+  if (!email) {
+    // Only failed attempts are limited per client address (guessing tokens). A valid signed token already proves the
+    // request, and mail providers send one-click POSTs from a few shared addresses: never refuse those by IP.
+    const limited = rateLimit(req, "unsubscribe-invalid", 30, 60 * 60_000);
+    if (limited) return limited;
+    return page("This link is not valid", "<p>The unsubscribe link is incomplete or has been changed.</p>", 400);
+  }
+  // Valid token: idempotent, limited per token (not per IP) so a replayed link cannot hammer the store.
+  const limited = rateLimit({ headers: { get: () => null } }, "unsubscribe-token", 60, 60 * 60_000, t.slice(0, 64));
+  if (limited) return limited;
   await suppressEmail(email);
   return page("You are unsubscribed", `<p>You will not get promotional emails from ${BRAND.name} any more.</p>`);
 }

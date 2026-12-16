@@ -225,7 +225,9 @@ export function totalsFor(
 export async function priceCart(lines: CartLineInput[], couponCode?: string, ctx: PriceContext = {}): Promise<PriceResult> {
   const resolved = await resolveLines(lines);
   if (!resolved.ok) return resolved;
-  const settings = await getStoreSettingsFromDb();
+  // Money path: settings (COD on/off, COD fee and limit, shipping rates, serviceable states) are read fresh, like products,
+  // so another instance never prices with a value the owner already changed. A read error fails the quote.
+  const settings = await getStoreSettingsFromDb({ fresh: true, strict: true });
   const code = (couponCode || "").trim();
   const subtotal = resolved.items.reduce((s, l) => s + l.lineTotal, 0);
   const coupon = code

@@ -7,22 +7,15 @@
  * which falls back to the defaults in src/lib/store-settings.ts.
  */
 /**
- * Public site URL. Production must set NEXT_PUBLIC_APP_URL: without it canonical links, the sitemap, robots and WhatsApp
- * share links would all silently point at localhost. In production the server refuses to start (the build only warns,
- * because the variable may be injected at runtime); localhost is a development-only default.
+ * Public site URL. Production must set NEXT_PUBLIC_APP_URL (it is inlined at build time): without it canonical links,
+ * the sitemap, robots and WhatsApp share links would all silently point at localhost. This module never throws:
+ * the production BUILD fails in next.config.mjs and the server refuses to start in src/instrumentation.ts (both use
+ * src/config/site-url-check.js), so the check runs once, not on every page or route load.
+ * Localhost is the development-only fallback (and the explicit ALLOW_LOCALHOST_SITE_URL=1 opt-out).
  */
 function resolveSiteUrl(): string {
   const fromEnv = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
-  if (fromEnv) return fromEnv;
-  if (process.env.NODE_ENV === "production" && typeof window === "undefined") {
-    const msg = "NEXT_PUBLIC_APP_URL is not set. Set it to the public https URL of the store (for example https://yourdomain.in) before running in production.";
-    if (process.env.NEXT_PHASE === "phase-production-build") {
-      console.error(`[config] WARNING: ${msg}`);
-    } else if (process.env.ALLOW_LOCALHOST_SITE_URL !== "1") {
-      throw new Error(msg);
-    }
-  }
-  return "http://localhost:3000";
+  return fromEnv || "http://localhost:3000";
 }
 
 export const BRAND = {

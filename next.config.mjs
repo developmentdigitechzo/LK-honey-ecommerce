@@ -1,3 +1,17 @@
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
+import siteUrlCheck from './src/config/site-url-check.js';
+
+// Image hosts next/image may fetch from (besides this site's own files and /uploads). Comma separated host names,
+// optionally with a leading "*." wildcard for one sub-domain level, e.g. IMAGE_HOSTS=abc.supabase.co,cdn.example.com
+// Default: none. Never use "**": it turns /_next/image into an open image proxy for anyone.
+export function imageRemotePatterns(raw = process.env.IMAGE_HOSTS || '') {
+  return String(raw)
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => /^(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(h) && h !== '*' && !h.includes('..'))
+    .map((hostname) => ({ protocol: 'https', hostname }));
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // web-push is CommonJS with native crypto – load it from node_modules at runtime, not bundled
@@ -12,12 +26,7 @@ const nextConfig = {
     deviceSizes: [360, 414, 640, 768, 1024, 1280, 1536],
     imageSizes: [64, 96, 128, 192, 256, 384],
     minimumCacheTTL: 60 * 60 * 24 * 30, // product photos rarely change: cache optimised copies for 30 days
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-    ],
+    remotePatterns: imageRemotePatterns(),
   },
   async headers() {
     const security = [
@@ -26,6 +35,9 @@ const nextConfig = {
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
       { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+      // REPORT-ONLY for now (nothing is blocked): browsers list violations in the console, so the policy can be tightened
+      // and then enforced (rename the header to Content-Security-Policy) without breaking Razorpay checkout or the Meta pixel.
+      { key: 'Content-Security-Policy-Report-Only', value: cspReportOnly },
     ];
     return [
       { source: '/:path*', headers: security },
@@ -35,4 +47,25 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+const cspReportOnly = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://connect.facebook.net",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://www.facebook.com https://connect.facebook.net",
+  "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+export default (phase) => {
+  // A production build without NEXT_PUBLIC_APP_URL would bake http://localhost:3000 into every canonical link,
+  // Open Graph tag, JSON-LD block and the sitemap: fail the build (ALLOW_LOCALHOST_SITE_URL=1 to opt out).
+  if (phase === PHASE_PRODUCTION_BUILD) {
+    const problem = siteUrlCheck.siteUrlProblem({ ...process.env, NODE_ENV: 'production' });
+    if (problem) throw new Error(problem);
+  }
+  return nextConfig;
+};

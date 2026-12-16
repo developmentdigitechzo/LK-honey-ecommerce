@@ -27,7 +27,49 @@ export function mapDbRowToCustomer(c: any): Customer {
     cartItems: Array.isArray(c.cart_items) ? c.cart_items : [],
     cartUpdatedAt: c.cart_updated_at ? new Date(c.cart_updated_at).toISOString() : undefined,
     sessionVersion: Number(c.session_version) || 0,
+    emailVerified: c.email_verified === true,
   };
+}
+
+/** True when the account's email is proven (Google sign-in, or confirmed through an emailed password-reset link). */
+export function isEmailVerified(c: Pick<Customer, "emailVerified" | "provider"> | null | undefined): boolean {
+  return !!c && (c.emailVerified === true || c.provider === "google");
+}
+
+/**
+ * The only email an account may use to claim orders by address: its own, when verified. Otherwise "" (orders are then
+ * linked by customer id alone). A password sign-up with someone else's email must never see that person's guest orders.
+ */
+export function verifiedEmailOf(c: Pick<Customer, "email" | "emailVerified" | "provider"> | null | undefined): string {
+  return c && isEmailVerified(c) ? String(c.email || "").trim().toLowerCase() : "";
+}
+
+/**
+ * Marks the email as verified (the owner proved it by Google sign-in or by clicking the emailed reset link).
+ * `clearPassword` also removes an existing password hash and ends every session: used when a Google sign-in takes over
+ * an UNVERIFIED password account, so whoever registered that email first (without proving they own it) loses access.
+ */
+export async function markEmailVerified(id: string, opts: { clearPassword?: boolean } = {}): Promise<Customer | null> {
+  const pool = getDbPool();
+  if (pool) {
+    const res = opts.clearPassword
+      ? await pool.query(
+          "UPDATE customers SET email_verified = TRUE, password = '', session_version = COALESCE(session_version, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *",
+          [id]
+        )
+      : await pool.query("UPDATE customers SET email_verified = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *", [id]);
+    return res.rows[0] ? mapDbRowToCustomer(res.rows[0]) : null;
+  }
+  const all = getCustomCustomers();
+  const c = all.find((x) => x.id === id);
+  if (!c) return null;
+  c.emailVerified = true;
+  if (opts.clearPassword) {
+    c.password = "";
+    c.sessionVersion = (Number(c.sessionVersion) || 0) + 1;
+  }
+  saveCustomCustomers(all);
+  return c;
 }
 
 /** New customer id (random UUID: two sign-ups in the same millisecond can never share one). */
@@ -584,7 +626,14 @@ export function findOrCreateGoogleCustomer(profile: {
     if (profile.picture) {
       existing.avatar = profile.picture;
     }
+    const takeover = !isEmailVerified(existing) && !!existing.password;
     existing.provider = "google";
+    existing.emailVerified = true;
+    if (takeover) {
+      // An unverified password account on this email: the verified Google owner takes it over, the earlier password dies.
+      existing.password = "";
+      existing.sessionVersion = (Number(existing.sessionVersion) || 0) + 1;
+    }
     saveCustomCustomers(customers);
     return existing;
   }
@@ -606,6 +655,7 @@ export function findOrCreateGoogleCustomer(profile: {
     address: "",
     avatar: profile.picture || "",
     provider: "google",
+    emailVerified: true,
   };
 
   customers.unshift(newCustomer);
@@ -626,9 +676,15 @@ export async function findOrCreateGoogleCustomerInDb(profile: {
     try {
       const checkRes = await pool.query("SELECT * FROM customers WHERE LOWER(email) = $1 LIMIT 1", [emailClean]);
       if (checkRes.rows.length > 0) {
-        const existing = mapDbRowToCustomer(checkRes.rows[0]);
+        let existing = mapDbRowToCustomer(checkRes.rows[0]);
+        if (!existing.emailVerified) {
+          // Google proved the owner of this email. If the row was a password sign-up nobody verified (F-01: possible
+          // squatter), drop that password and end its sessions; either way the email is verified from now on.
+          existing = (await markEmailVerified(existing.id, { clearPassword: !!existing.password })) || existing;
+        }
         if (profile.picture) existing.avatar = profile.picture;
         existing.provider = "google";
+        existing.emailVerified = true;
         return existing;
       }
 
@@ -637,8 +693,8 @@ export async function findOrCreateGoogleCustomerInDb(profile: {
       const now = new Date();
       const joinedDate = fmtShortDate(now);
       const insertQuery = `
-        INSERT INTO customers (id, name, email, phone, password, address, orders_count, total_spent, status, joined_date)
-        VALUES ($1, $2, $3, '', '', '', 0, 0, 'New', $4)
+        INSERT INTO customers (id, name, email, phone, password, address, orders_count, total_spent, status, joined_date, email_verified)
+        VALUES ($1, $2, $3, '', '', '', 0, 0, 'New', $4, TRUE)
         RETURNING *;
       `;
       const res = await pool.query(insertQuery, [id, name, emailClean, joinedDate]);

@@ -69,7 +69,8 @@ export async function cached<T>(tag: CacheTag, key: string, opts: CachedOptions,
         return value;
       })
       .finally(() => {
-        inflight.delete(k);
+        // Only remove OUR entry: invalidate() may already have replaced it with a newer load for the same key.
+        if (inflight.get(k) === p) inflight.delete(k);
       });
     inflight.set(k, p);
   }

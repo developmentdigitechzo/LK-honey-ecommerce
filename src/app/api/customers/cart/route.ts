@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedCustomer } from "@/lib/customer-session";
 import { updateCustomerCartInDb } from "@/lib/customers-store";
+import { rateLimit } from "@/lib/rate-limit";
 import type { CustomerCartItem } from "@/types";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = rateLimit(req, "customer-cart", 60, 10 * 60_000);
+    if (limited) return limited;
     const me = await getVerifiedCustomer(req);
     if (!me) {
       return NextResponse.json({ success: true, synced: false });
@@ -19,10 +22,10 @@ export async function POST(req: NextRequest) {
         productId: String(i.productId || ""),
         name: String(i.name || "Product").slice(0, 180),
         slug: i.slug ? String(i.slug).slice(0, 180) : undefined,
-        image: i.image ? String(i.image).slice(0, 500) : undefined,
+        image: typeof i.image === "string" && /^(\/(?!\/)|https?:\/\/)/.test(i.image) ? i.image.slice(0, 500) : undefined,
         selectedWeight: i.selectedWeight ? String(i.selectedWeight).slice(0, 100) : undefined,
         quantity: Math.max(1, Math.min(999, Math.floor(Number(i.quantity) || 1))),
-        unitPrice: Math.max(0, Number(i.unitPrice) || 0),
+        unitPrice: 0, // never trust a browser-supplied price: the real price always comes from the catalogue at checkout
       }));
 
     await updateCustomerCartInDb(me.id, items);

@@ -51,7 +51,7 @@ const inter = localFont({
 });
 
 const siteUrl = BRAND.siteUrl.replace(/\/$/, "");
-const description = `${BRAND.name}: pure honey and honey mixed nuts from ${BRAND.contact.city}, ${BRAND.contact.state}. Order online or on WhatsApp.`;
+const description = `${BRAND.name}: Eucalyptus, Wild Forest and Kashmir Saffron honey and Honey Mixed Nuts from ${BRAND.contact.locality}, ${BRAND.contact.city}. Order online or on WhatsApp.`;
 const ogImage = { url: BRAND.logo.full, width: 1600, height: 1498, alt: `${BRAND.name} logo` };
 
 export const metadata: Metadata = {

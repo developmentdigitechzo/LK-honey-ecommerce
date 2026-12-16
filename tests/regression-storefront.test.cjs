@@ -137,9 +137,10 @@ test("reorder: a signed-in customer can reorder their own order without a contac
   const restore = quiet();
   try {
     await updateStoreSettingsInDb({ codEnabled: true });
-    const { addCustomerToDb } = require("@/lib/customers-store");
+    const { addCustomerToDb, markEmailVerified } = require("@/lib/customers-store");
     const { customerToken } = require("@/lib/customer-session");
     const mine = (await addCustomerToDb({ name: "Mina", email: "mina@example.com", password: "secret123" })).customer;
+    await markEmailVerified(mine.id); // F-01: an unverified email never claims orders by address
     const other = (await addCustomerToDb({ name: "Other", email: "other-ro@example.com", password: "secret123" })).customer;
     const id = await placeOrderFor("mina@example.com", "9000010013"); // placed with the account's email
     const asMe = { [session.CUSTOMER_COOKIE]: customerToken(mine) };
@@ -172,8 +173,8 @@ test("bestsellers: only product ids, empty until there is real sales history", a
     const before = await call(GET, req("/api/bestsellers", { method: "GET" }));
     assert.equal(before.status, 200);
     assert.ok(Array.isArray(before.json.productIds));
-    // the earlier tests in this file created COD orders for WILD (2 units each)
-    assert.deepEqual(before.json.productIds, [WILD]);
+    // the earlier tests in this file created unpaid COD orders for WILD: those never count (F-11: Paid or Delivered only)
+    assert.deepEqual(before.json.productIds, []);
     assert.deepEqual(Object.keys(before.json).sort(), ["productIds", "success"], "no counts or customer data");
   } finally {
     restore();

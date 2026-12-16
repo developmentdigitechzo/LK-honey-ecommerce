@@ -32,7 +32,7 @@ export const POPUP_DEFAULTS: Omit<Popup, "id" | "updatedAt"> = {
   name: "WhatsApp welcome offer",
   type: "whatsapp_optin",
   title: "Get updates on WhatsApp",
-  text: "Hear about fresh batches and offers first. Max 2 messages a week. Reply STOP anytime.",
+  text: "Hear about new batches and offers first. Max 2 messages a week. Reply STOP anytime.",
   buttonText: "Join on WhatsApp",
   couponCode: "", // set a real coupon (Admin → Coupons) before promising a discount
   trigger: "delay",
@@ -161,7 +161,7 @@ export interface BlogPost {
   updatedAt: string;
 }
 const BLOG = "blog_posts";
-export const BLOG_CATEGORIES = ["Recipes & Uses", "Storage & Care", "From the Farm", "Brand Stories", "News & Offers"];
+export const BLOG_CATEGORIES = ["Recipes & Uses", "Storage & Care", "Our Story", "Brand Stories", "News & Offers"];
 
 /** No sample posts: the owner writes real articles in Admin → Blog (nothing invented). */
 const DEFAULT_BLOG_POSTS: BlogPost[] = [];

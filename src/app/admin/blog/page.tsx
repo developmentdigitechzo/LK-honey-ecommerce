@@ -62,7 +62,7 @@ const blankPost = (): BlogPost => ({
   author: BRAND.name,
 });
 
-const SUGGESTED_CATEGORIES = ["Recipes & Uses", "Storage & Care", "From the Farm", "Brand Stories", "News & Offers"];
+const SUGGESTED_CATEGORIES = ["Recipes & Uses", "Storage & Care", "Our Story", "Brand Stories", "News & Offers"];
 
 const slugify = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 const isFuture = (iso?: string) => !!iso && new Date(iso).getTime() > Date.now();
@@ -139,7 +139,7 @@ export default function BlogAdminCMS() {
     <AdminShell title="Blog">
       <PageHead
         title="Blog"
-        sub="Recipes, storage tips and farm stories for the website"
+        sub="Recipes, storage tips and brand stories for the website"
         action={
           <>
             <Button label="Refresh" variant="ghost" icon={<Icon icon={RefreshCw} />} onClick={load} />
@@ -166,7 +166,7 @@ export default function BlogAdminCMS() {
           <EmptyState
             icon={<Icon icon={FileText} size="lg" color="secondary" />}
             title={posts.length === 0 ? "No articles yet" : "No articles match"}
-            description={posts.length === 0 ? "Write your first article about a recipe, how to store honey, or a story from the farm." : "Try a different word."}
+            description={posts.length === 0 ? "Write your first article about a recipe, how to store honey, or a story about the brand." : "Try a different word."}
             actions={posts.length === 0 ? <Button label="Write an article" variant="primary" onClick={() => setEditing(blankPost())} /> : undefined}
           />
         </AxCard>

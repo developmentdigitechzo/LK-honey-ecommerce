@@ -143,7 +143,7 @@ export default function PopupsAdmin() {
             <Text type="supporting" color="secondary">Preview of the first message that is on. {anns.filter((a) => a.active).length} message(s) on.</Text>
 
             {anns.length === 0 ? (
-              <EmptyState icon={<Icon icon={Megaphone} size="lg" color="secondary" />} title="No messages yet" description="Add a short message, for example about a fresh batch of honey." />
+              <EmptyState icon={<Icon icon={Megaphone} size="lg" color="secondary" />} title="No messages yet" description="Add a short message, for example about a new batch of honey." />
             ) : (
               <List hasDividers>
                 {anns.map((a, i) => (
@@ -173,7 +173,7 @@ export default function PopupsAdmin() {
             )}
 
             <Grid columns={{ minWidth: 220, repeat: "fill" }} gap={3}>
-              <TextInput label="New message" placeholder="e.g. Fresh batch of honey now in stock" value={newAnn.text} onChange={(v) => setNewAnn({ ...newAnn, text: v })} width="100%" />
+              <TextInput label="New message" placeholder="e.g. New batch of honey now in stock" value={newAnn.text} onChange={(v) => setNewAnn({ ...newAnn, text: v })} width="100%" />
               <TextInput label="Link" isOptional placeholder="/shop" value={newAnn.link} onChange={(v) => setNewAnn({ ...newAnn, link: v })} width="100%" />
             </Grid>
             <Button
