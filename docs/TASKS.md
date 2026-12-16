@@ -14,3 +14,16 @@ Ownership and detail: docs/AGENT_TASK_ASSIGNMENTS.md. Each task goes Builder →
 | T8 | Admin: dashboard, products/variants/stock, orders, customers, coupons, banners, reviews, settings, reports | Admin | In Progress |
 | T9 | Independent code review + bug hunt + Playwright QA, TESTING_REPORT.md | QA (fresh) | Not Started |
 | T10 | DEPLOYMENT_GUIDE.md + release checklist | Release | Not Started |
+
+## Wave 3 (POC to ~95%, integrations excluded: WhatsApp API, Razorpay live, AI APIs)
+
+| ID | Task | Owner | Status |
+|---|---|---|---|
+| T11 | Storefront review + bug hunt fixes (S-01..S-33, BH) | Builder (storefront) | In Progress |
+| T12 | Conversion features: reorder, size helper, cross-sell, recently viewed, coupons nudge, gift note, refill opt-in | Builder (storefront) | In Progress |
+| T13 | Automations module: flows, templates, queue, results, simulation mode, refill reminders | Builder (automations) | In Progress |
+| T14 | Port remaining admin pages to Astryx, admin review High/Medium fixes | Builder (admin port) | In Progress |
+| T15 | Admin bug hunt fixes | Fixer | Not Started |
+| T16 | Hero scroll animation (bee, honeycomb, honey into jar) | Builder (motion) | Blocked: waiting for ChatGPT image layers |
+| T17 | Scale and performance: caching, DB indexes, pool, load test on production build | Builder (perf) | Not Started |
+| T18 | Final QA, TESTING_REPORT, DEPLOYMENT_GUIDE, release checklist | QA + Release | Not Started |
