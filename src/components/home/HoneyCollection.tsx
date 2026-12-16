@@ -21,7 +21,7 @@ function CollectionCard({ product, index }: { product: Product; index: number })
   return (
     <Reveal delay={index * 80} className="h-full">
       <article className="lk-tilt-card group relative flex h-full flex-col overflow-hidden rounded-container border border-border bg-surface shadow-low transition-[box-shadow,transform] duration-medium ease-standard hover:-translate-y-1 hover:shadow-med">
-        <Link href={href} className="relative block aspect-square overflow-hidden bg-honey-tint" aria-label={product.name}>
+        <Link href={href} className="relative block aspect-square overflow-hidden bg-honey-tint">
           <span className="lk-tilt-media absolute inset-0 flex items-center justify-center p-5 sm:p-8">
             {image ? (
               <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover" />

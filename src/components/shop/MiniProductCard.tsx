@@ -24,7 +24,7 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
 
   return (
     <article className="flex w-40 shrink-0 snap-start flex-col overflow-hidden rounded-container border border-border bg-surface sm:w-auto" data-testid="mini-card">
-      <Link href={href} className="relative block aspect-square w-full overflow-hidden" aria-label={product.name}>
+      <Link href={href} className="relative block aspect-square w-full overflow-hidden">
         <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="160px" showIllustrationLabel={false} />
       </Link>
       <div className="flex flex-1 flex-col gap-1.5 p-3">

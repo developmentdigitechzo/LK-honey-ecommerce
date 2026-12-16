@@ -54,7 +54,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       data-testid="product-card"
     >
       <span className="lk-sheen relative block aspect-square w-full overflow-hidden">
-        <Link href={href} className="absolute inset-0 block" aria-label={product.name} tabIndex={-1}>
+        <Link href={href} className="absolute inset-0 block" tabIndex={-1}>
           <ProductImage src={product.image} slug={product.slug} name={product.name} priority={priority} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" />
         </Link>
         <span className="absolute left-2 top-2 flex flex-wrap gap-1">

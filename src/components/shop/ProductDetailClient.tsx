@@ -297,7 +297,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
           className={`fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-surface/95 px-4 py-2 shadow-high backdrop-blur-md transition-[transform,opacity] duration-medium ease-standard motion-reduce:transition-none lg:hidden ${
             showSticky ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
           }`}
-          aria-hidden={!showSticky}
+          inert={!showSticky}
           data-testid="sticky-atc"
         >
           <div className="mx-auto flex max-w-xl items-center gap-3">

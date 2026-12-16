@@ -74,6 +74,14 @@
     outline-offset: var(--focus-outline-offset, 2px);
   }
 
+  /* Astryx text fields drop the native outline and show only a 1px border on focus: restore a visible ring (WCAG 2.4.7). */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--lk-honey-deep)) !important;
+    outline-offset: -2px !important;
+  }
+
   ::selection {
     background-color: var(--lk-honey);
     color: var(--lk-ink);

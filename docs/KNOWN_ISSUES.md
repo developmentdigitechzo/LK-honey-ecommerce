@@ -112,3 +112,15 @@ Nothing was built (`next build` is not run here) and no screen was opened at 375
 - The labels also print "100% PURE & NATURAL". That is the client's own packaging text; site copy must not repeat
   purity claims until certificates are supplied (see `CLIENT_PENDING_INFORMATION.md`).
 - Honey Mixed Nuts still uses the drawn jar fallback (no artwork yet).
+
+## From final QA (docs/TESTING_REPORT.md)
+- Fixed after QA: service worker brand text (F-01), label-in-name on logo and product-card links (F-02), PDP sticky bar
+  `aria-hidden` on a focusable control (F-03, now `inert`), visible focus ring on text fields (F-04), CSP frame-src for
+  the contact map (F-06). axe (WCAG 2.x A/AA) re-run on 8 page/viewport pairs: 0 violations.
+- Open, deployment: without `TRUST_PROXY=1` behind a proxy all visitors share one login-lockout bucket (F-05).
+  Set `TRUST_PROXY=1` only behind a proxy that overwrites `X-Forwarded-For` (see DEPLOYMENT_GUIDE.md).
+- Open, low: admin success toasts overlap the order-drawer action buttons at 375px (F-07).
+- Open, observation: first-load weight about 0.8 MB on `/` and `/shop` (F-08); the scroll hero adds about 0.9 MB of
+  lazy/hidden layers. Consider a budget and AVIF after real artwork lands.
+- Not verified: lint (no ESLint config), keyboard-only COD checkout, storefront-conversion spec at 1280, Postgres path,
+  real devices and screen readers.

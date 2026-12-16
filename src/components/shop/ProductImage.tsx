@@ -62,7 +62,7 @@ export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw
     <>
       <Image ref={imgRef} src={src!} unoptimized={isRemoteImage(src)} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />
       {generated && (
-        <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
           Illustrative image
         </span>
       )}

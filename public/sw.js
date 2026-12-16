@@ -1,11 +1,11 @@
-/* Zuhi Hijabs service worker – web push notifications only (no offline caching, so updates are never stale). */
+/* LK Honey service worker – web push notifications only (no offline caching, so updates are never stale). */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (event) => {
   let d = {};
-  try { d = event.data ? event.data.json() : {}; } catch (_) { d = { title: "Zuhi Hijabs", body: event.data ? event.data.text() : "" }; }
+  try { d = event.data ? event.data.json() : {}; } catch (_) { d = { title: "LK Honey", body: event.data ? event.data.text() : "" }; }
   event.waitUntil(
-    self.registration.showNotification(d.title || "Zuhi Hijabs", {
+    self.registration.showNotification(d.title || "LK Honey", {
       body: d.body || "",
       icon: "/favicon-192x192.png",
       badge: "/favicon-32x32.png",

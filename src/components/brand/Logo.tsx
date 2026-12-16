@@ -72,7 +72,8 @@ export function Logo({
               {BRAND.tagline}
             </span>
           )}
-          <span className="sr-only">{BRAND.name}</span>
+          {/* The link below carries the full name as its aria-label; repeating it here would break label-in-name. */}
+          {!href && <span className="sr-only">{BRAND.name}</span>}
         </span>
       )}
     </span>
@@ -80,7 +81,7 @@ export function Logo({
 
   if (!href) return content;
   return (
-    <Link href={href} aria-label={`${BRAND.name} home`} className="inline-flex rounded-element">
+    <Link href={href} aria-label={withWordmark ? undefined : `${BRAND.name} home`} className="inline-flex rounded-element">
       {content}
     </Link>
   );
