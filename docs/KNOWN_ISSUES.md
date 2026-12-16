@@ -126,3 +126,11 @@ Nothing was built (`next build` is not run here) and no screen was opened at 375
   real devices and screen readers.
 
 - **Nuts story artwork:** the jar layers are AI composites; the label prints "Net Wt. 350gm" and "Pure Natural Honey" (client packaging text, shown as supplied). The lid and falling pieces are illustrative only. The jar images crossfade only above the label so the real label never doubles. NOT VERIFIED: fresh code review and bug hunt of NutsScroll, reduced-motion screenshot, 1920 width.
+
+## Deployment + demo data (Vercel POC, 2026-12-16)
+- D-01 Low: on a serverless host without `DATABASE_URL` writes fail with a clear server log ("No database is configured"), but most routes show their generic error text to the user, not that message (routes are not owned by the data layer). Fix: map `StorageNotConfiguredError` (status 503) in routes.
+- D-02 Low: the upload route returns 500 (not 503) with "Image storage is not set up" when there is no database on Vercel.
+- D-03 Low: the in-app automation ticker (`src/instrumentation-node.ts`) does not switch itself off on Vercel; set `AUTOMATION_TICKER=off`. The Vercel Cron in `vercel.json` is daily (Hobby limit), so simulated queue items are processed once a day unless the owner presses "Run now"; Pro: `*/5 * * * *`.
+- D-04 Low: demo coupons (DEMO10, DEMOWELCOME) are active and could be typed at checkout by anyone who guesses them until `npm run db:purge-demo`. They are never shown on the site.
+- D-05 Info: `npm run db:seed-demo` replaces the whole demo set (status changes made to demo orders during a walkthrough are reset).
+- NOT VERIFIED: a real Supabase transaction pooler (PgBouncer/Supavisor) connection; verified only against a local Postgres 16 (direct). Pool settings for port 6543 are covered by existing unit tests.

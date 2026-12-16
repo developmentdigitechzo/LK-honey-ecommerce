@@ -1,3 +1,68 @@
+# Deployment guide: Vercel + Supabase (client POC)
+
+What this deploys: the full storefront and admin panel. **Intentionally not connected:** WhatsApp sending (every message is "Simulated" and shown in Admin → Automations → Queue with a wa.me button) and live Razorpay (Cash on Delivery only, or Razorpay **test** keys). Both are switched on later with keys; no code change.
+
+## 1. Create the database (Supabase, 5 min)
+1. supabase.com → New project. Region **South Asia (Mumbai)** (matches `regions: ["bom1"]` in `vercel.json`). Save the database password.
+2. Project Settings → Database → Connection string → **Transaction pooler** (port **6543**). Put your password in it. This is `DATABASE_URL`.
+3. On your computer, in the repo: `npm ci`, then
+   ```
+   DATABASE_URL="postgresql://postgres.<ref>:<password>@aws-0-ap-south-1.pooler.supabase.com:6543/postgres" npm run db:setup
+   DATABASE_URL="...same..." npm run db:seed-demo
+   ```
+   `db:setup` creates all tables and indexes and the LK catalogue (idempotent: run it again after every release). `db:seed-demo` adds demo orders, customers, coupons, subscribers, messages and simulated WhatsApp queue entries so the admin dashboard is not empty (re-running it replaces the demo set). Run both **before** the first Vercel deploy (the build pre-renders the shop from the database).
+
+## 2. Create the Vercel project
+1. vercel.com → Add New → Project → import the Git repo. Framework: Next.js (auto). Build command / output: leave the defaults (`npm run build`). Node 20 or 22.
+2. Environment Variables (Production and Preview):
+
+| Variable | Value | Required |
+| --- | --- | --- |
+| `DATABASE_URL` | Supabase transaction-pooler string (port 6543) | yes |
+| `NEXT_PUBLIC_APP_URL` | `https://<project>.vercel.app` (or the real domain), no trailing slash; set BEFORE the build | yes |
+| `SESSION_SECRET` | `openssl rand -base64 48` (32+ chars) | yes |
+| `ADMIN_EMAIL` | owner login email | yes |
+| `ADMIN_PASSWORD` | 10+ chars, no default exists | yes |
+| `TRUST_PROXY` | `1` (Vercel overwrites X-Forwarded-For with the real client IP) | recommended |
+| `AUTOMATION_TICKER` | `off` (serverless; the daily Vercel Cron in `vercel.json` runs the queue) | recommended |
+| `CRON_SECRET` | `openssl rand -hex 32` (Vercel Cron sends it; without it the cron call gets 403) | recommended |
+| `WHATSAPP_DRY_RUN` | `true` | recommended |
+| `DB_SKIP_RUNTIME_MIGRATIONS` | `1` (db:setup already ran) | optional |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay **test** keys, or leave blank for COD only | optional |
+
+   Every other variable is listed and explained in `.env.example` (all optional; blank switches the feature off).
+3. Deploy. `server.js` / `app.js` (cPanel) are not used on Vercel.
+
+## 3. First sign-in
+Open `/admin`, sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. On that first sign-in the login is saved hashed in `admin_credentials`; from then on change it in Admin → Settings (the env values no longer matter). There is no default account.
+
+## 4. Smoke checklist (10 points)
+1. `/` and `/shop` load on a phone (375 px); the hero animation plays; images appear.
+2. A product page shows 500 g / 1 kg prices; Honey Mixed Nuts shows "enquire on WhatsApp", not Add to cart.
+3. Add to cart → checkout → place a **Cash on Delivery** order → confirmation page with an order number.
+4. `/track-order` finds that order with its phone number.
+5. `/admin` sign-in works; dashboard shows demo orders (ids `DEMO-…`) and your real test order.
+6. Change your test order to Packed → Shipped; Admin → Automations → Queue shows "Simulated" messages (nothing sent).
+7. Admin → Products: edit a description, save, reload the storefront product page within ~1 minute: the change shows.
+8. Admin → Banners / product image upload works (stored in Postgres `lk_uploads`, served from `/uploads/...`).
+9. Contact form submits; the message appears in the admin inbox.
+10. `curl -I https://<site>/images/hero/bg-mobile.webp` shows `cache-control: public, max-age=604800, s-maxage=31536000…`; `/` shows `x-vercel-cache: HIT` on a second request.
+
+## 5. Share a password-protected preview
+Vercel → Project → Settings → Deployment Protection: **Vercel Authentication** (viewer needs a Vercel login, free) or **Password Protection** (Pro plan add-on). Alternatively share the plain URL: the store cannot take real payments (COD/test keys) and sends no WhatsApp. Search engines: keep the project on the `*.vercel.app` domain until launch.
+
+## 6. Before the real launch
+1. `DATABASE_URL=... npm run db:purge-demo` removes every demo row (orders `DEMO-…`, `demo-cust-…`, `demo-coupon-…`, `demo-sub-…`, `demo-msg-…`, kv docs with `demo: true`) and nothing else.
+2. Razorpay live keys + webhook; WhatsApp keys, then `WHATSAPP_DRY_RUN=false`; on Vercel Pro change the cron in `vercel.json` to `*/5 * * * *`.
+3. Real domain in `NEXT_PUBLIC_APP_URL`, redeploy.
+
+## Notes
+- Without `DATABASE_URL` on Vercel the store still renders the catalogue (seed JSON), but every save (orders, contact form, admin edits, uploads, admin first login) fails with a logged "No database is configured" error. Always set the database.
+- Demo data is never shown on the storefront: demo coupons have `show_on_site = false`, demo orders are excluded from the "most ordered" label, there are no demo reviews or ratings.
+
+---
+
+# Reference (other hosts, scaling, automations)
 
 ## Scaling
 
@@ -15,7 +80,7 @@ Rate limits are per client address, so the app has to know the real address. Any
 
 | Where the app runs | Setting |
 | --- | --- |
-| Vercel | nothing (`x-vercel-forwarded-for` is used automatically) |
+| Vercel | `TRUST_PROXY=1` (recommended; `x-vercel-forwarded-for` is also used automatically because Vercel sets `VERCEL=1`) |
 | Behind Cloudflare, origin only reachable through it | `TRUST_CF=1` |
 | Behind your own Nginx / Apache / load balancer that appends the client address to `X-Forwarded-For` | `TRUST_PROXY=1` (same as `TRUSTED_PROXY_HOPS=1`), or `TRUSTED_PROXY_HOPS=<n>` for n proxies in a chain |
 | Behind your own proxy that overwrites `X-Real-IP` | `TRUST_X_REAL_IP=1` |
