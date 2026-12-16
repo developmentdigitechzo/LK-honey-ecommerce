@@ -1,20 +1,16 @@
 import { kvDelete, kvGet, kvList, kvPut } from "./kv-store";
 import { getContact, saveContact, setOptOut } from "./contacts";
-import { getBotSettings, handleInbound, orderStatusReply } from "./ai-bot";
-import { getProductsFromDb } from "./products-store";
-import { getCombosFromDb } from "./combos-store";
-import { getCombosVisible } from "./combos-visibility";
-import { normalizeIndianNumber, publicSiteUrl, sendWhatsAppImage, sendWhatsAppText } from "./whatsapp";
+import { getOrdersFromDb } from "./orders-store";
+import { normalizeIndianNumber, publicSiteUrl, sendWhatsAppText } from "./whatsapp";
+import { BRAND } from "@/config/brand";
 
 /**
- * Incoming WhatsApp messages from the Digitechzo gateway.
+ * Incoming WhatsApp messages from the WhatsApp gateway.
  *
  * The website answers only what needs store data:
  *   STOP / START                     → consent
- *   "track", "order", "order status" → status of her latest order
- *   "chiffon", "satin", "combo" …    → product photos, prices and links to order
- *   anything else                    → the website AI bot (Admin → WhatsApp), from the live catalogue;
- *                                      when that bot is off, no reply, so the Digitechzo AI bot can answer.
+ *   "track", "order", "order status" → status of the latest order placed with this number
+ * Anything else is left unhandled so a person (or the gateway's own inbox) replies.
  */
 export interface InboundMessage {
   from: string;
@@ -26,61 +22,32 @@ export interface InboundMessage {
 const SEEN = "wa_inbound_seen";
 const MAX_REPLIES_PER_HOUR = 10; // stops loops with another auto-responder
 
-const STOP_WORDS = ["stop", "unsubscribe", "stop all", "stop messages"];
-const START_WORDS = ["start", "subscribe", "unstop"];
+export const STOP_WORDS = ["stop", "unsubscribe", "stop all", "stop messages"];
+export const START_WORDS = ["start", "subscribe", "unstop"];
 const TRACK = /^(please |pls )?(track|tracking|order|track order|track my order|order status|my order|where is my order|status)( please| pls)?$/;
 
-/** word in her message → text to look for in the product's category or name */
-const FABRICS: Record<string, string> = {
-  chiffon: "chiffon", georgette: "georgette", cotton: "cotton", jersey: "jersey", modal: "modal", satin: "satin", silk: "silk",
-  organza: "organza", shimmer: "shimmer", stonework: "stone", stone: "stone", luxury: "luxury", instant: "instant",
-  cap: "cap", caps: "cap", underscarf: "underscarf", pin: "pin", pins: "pin", essentials: "essential", handbag: "handbag", handbags: "handbag",
-};
-const COMBO_WORDS = new Set(["combo", "combos", "bundle", "bundles", "hamper", "hampers"]);
-/** words that may surround a keyword ("show me chiffon hijabs please") without turning it into a question */
-const FILLER = new Set(["hi", "hello", "show", "send", "me", "i", "want", "need", "the", "a", "price", "of", "hijab", "hijabs", "collection", "offer", "offers", "set", "sets", "gift", "head", "please", "pls", "venum"]);
+export const STOP_REPLY = () =>
+  `You are unsubscribed from ${BRAND.name} messages. Reply START anytime to hear from us again.`;
+export const START_REPLY = () =>
+  `Welcome back to ${BRAND.name}! You will receive order updates and offers on WhatsApp again.`;
 
 const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-const photoUrl = (image?: string): string | null => {
-  if (!image) return null;
-  const url = /^https:\/\//i.test(image) ? image : image.startsWith("/") ? `${publicSiteUrl()}${encodeURI(image)}` : "";
-  return /\.(jpe?g|png|webp)(\?.*)?$/i.test(url) ? url : null;
-};
+const last10 = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
 
-/** Which products she is asking for, or null when the message is not a short "show me X" request. */
-function shopRequest(text: string): { combos: boolean; fabric?: string } | null {
-  const words = text.split(" ").filter(Boolean);
-  if (!words.length || words.length > 6) return null;
-  if (!words.every((w) => FILLER.has(w) || FABRICS[w] || COMBO_WORDS.has(w))) return null;
-  if (words.some((w) => COMBO_WORDS.has(w))) return { combos: true };
-  const fabric = words.map((w) => FABRICS[w]).find(Boolean);
-  return fabric ? { combos: false, fabric } : null;
-}
-
-async function sendShop(phone: string, want: { combos: boolean; fabric?: string }): Promise<boolean> {
-  const site = publicSiteUrl();
-  let picks: { image?: string; caption: string }[] = [];
-  if (want.combos) {
-    const combos = (await getCombosVisible()) ? await getCombosFromDb(true) : [];
-    picks = combos.slice(0, 3).map((c) => ({ image: c.image, caption: `${c.title} – ₹${c.price}\n${c.includedItems || ""}\nOrder here: ${site}/product/${c.slug}` }));
-  } else {
-    const key = want.fabric!;
-    const products = (await getProductsFromDb("published")).filter((p) => p.inStock !== false && `${p.categorySlug} ${p.name}`.toLowerCase().includes(key));
-    picks = products.slice(0, 3).map((p) => ({ image: p.image, caption: `${p.name} – ₹${p.price}\n${p.category || ""}\nOrder here: ${site}/product/${p.slug}` }));
-  }
-  if (!picks.length) {
-    await sendWhatsAppText(phone, `We don't have ${want.combos ? "a combo offer" : "that one in stock"} right now 🌸 See everything here: ${site}/shop`);
-    return true;
-  }
-  let photosWork = true;
-  for (const pick of picks) {
-    const url = photosWork ? photoUrl(pick.image) : null;
-    const photo = url ? await sendWhatsAppImage(phone, url, pick.caption) : null;
-    if (photo && !photo.ok) photosWork = false; // if one photo cannot be fetched, send the rest as text straight away
-    if (!photo?.ok) await sendWhatsAppText(phone, pick.caption); // she still gets the price and link
-  }
-  await sendWhatsAppText(phone, `Tap a link, add it to your bag and pay securely at checkout 💜\nSee all: ${site}/shop`);
-  return true;
+/**
+ * Status line for the latest order placed with this WhatsApp number. The number itself is the
+ * proof of identity (messages arrive from it via the signed gateway), and the reply contains
+ * no address or payment details.
+ */
+export async function orderStatusReply(phone: string): Promise<string | null> {
+  const key = last10(phone);
+  if (key.length !== 10) return null;
+  const orders = (await getOrdersFromDb()).filter((o) => last10(o.customer?.phone) === key);
+  if (!orders.length) return null;
+  const latest = orders.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+  let line = `Your order ${latest.id} is: ${latest.status}.`;
+  if (latest.trackingId) line += ` Tracking number: ${latest.trackingId}${latest.trackingCourier ? ` (${latest.trackingCourier})` : ""}.`;
+  return line;
 }
 
 /** False for a retried delivery of the same message, or when this number already got too many replies this hour. */
@@ -95,7 +62,7 @@ async function accept(phone: string, messageId?: string): Promise<boolean> {
   return true;
 }
 
-export async function handleGatewayMessage(m: InboundMessage): Promise<{ handled: boolean; intent?: "stop" | "start" | "track" | "shop" | "ai" }> {
+export async function handleGatewayMessage(m: InboundMessage): Promise<{ handled: boolean; intent?: "stop" | "start" | "track" }> {
   const phone = normalizeIndianNumber(m.from);
   const text = clean(String(m.message || ""));
   if (!phone || !text || phone === process.env.DIGITECHZO_DEVICE) return { handled: false };
@@ -104,31 +71,23 @@ export async function handleGatewayMessage(m: InboundMessage): Promise<{ handled
   if (contact) await saveContact({ ...contact, lastInboundAt: new Date().toISOString() });
 
   const intent = STOP_WORDS.includes(text) ? "stop" : START_WORDS.includes(text) ? "start" : TRACK.test(text) ? "track" : null;
-  const want = intent ? null : shopRequest(text);
-  if (!intent && !want) {
-    // Every other question: the website's AI bot answers from the live catalogue, when it is switched on
-    // in Admin → WhatsApp. While it is off, nothing is sent and the Digitechzo AI bot answers instead.
-    if (!(await getBotSettings()).enabled) return { handled: false };
-    if (!(await accept(phone, m.messageId))) return { handled: false };
-    // Answer in the background so the gateway gets its 200 at once and does not retry while the AI thinks.
-    void handleInbound(phone, String(m.message || "").slice(0, 1000), m.name).catch((e) => console.warn("WhatsApp AI bot:", e?.message));
-    return { handled: true, intent: "ai" };
-  }
+  if (!intent) return { handled: false };
   if (!(await accept(phone, m.messageId))) return { handled: false };
 
   if (intent === "stop") {
     await setOptOut(phone, true, "whatsapp");
-    await sendWhatsAppText(phone, "You are unsubscribed from Zuhi Hijabs messages. Reply START anytime to join again.");
+    await sendWhatsAppText(phone, STOP_REPLY());
   } else if (intent === "start") {
     await setOptOut(phone, false, "whatsapp");
-    await sendWhatsAppText(phone, "Welcome back to the Zuhi circle! You will hear about new drops and offers again.");
-  } else if (intent === "track") {
-    const status = await orderStatusReply(phone);
-    await sendWhatsAppText(phone, status
-      ? `${status}\nOrder details: ${publicSiteUrl()}/account`
-      : `We couldn't find an order for this WhatsApp number. If you ordered with another number, send us your order ID here. Shop: ${publicSiteUrl()}/shop`);
+    await sendWhatsAppText(phone, START_REPLY());
   } else {
-    await sendShop(phone, want!);
+    const status = await orderStatusReply(phone);
+    await sendWhatsAppText(
+      phone,
+      status
+        ? `${status}\nTrack it here: ${publicSiteUrl()}/track-order`
+        : `We couldn't find an order for this WhatsApp number. If you ordered with another number, send us your order ID here. Shop: ${publicSiteUrl()}/shop`
+    );
   }
-  return { handled: true, intent: intent || "shop" };
+  return { handled: true, intent };
 }

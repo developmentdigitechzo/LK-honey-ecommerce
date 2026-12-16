@@ -4,13 +4,11 @@ import { addMessageToDb } from "@/lib/messages-store";
 import { getContact, saveContact, setOptOut } from "@/lib/contacts";
 import { applyDeliveryStatus } from "@/lib/automations";
 import { logAudit } from "@/lib/audit";
-import { handleInbound } from "@/lib/ai-bot";
+import { STOP_WORDS, START_WORDS, STOP_REPLY, START_REPLY } from "@/lib/wa-inbound";
 
 export const dynamic = "force-dynamic";
 
-// "cancel" alone usually means "cancel my order", so it is NOT an opt-out word
-const STOP_WORDS = ["stop", "unsubscribe", "stop all", "stop messages"];
-const START_WORDS = ["start", "subscribe", "unstop"];
+// "cancel" alone usually means "cancel my order", so it is NOT an opt-out word (see wa-inbound STOP_WORDS)
 
 // GET: Meta webhook verification handshake
 export async function GET(req: NextRequest) {
@@ -53,26 +51,23 @@ export async function POST(req: NextRequest) {
           if (STOP_WORDS.includes(word)) {
             await setOptOut(from, true, "whatsapp");
             await logAudit({ actor: `+${from}`, role: "customer" }, "Opted out of WhatsApp (STOP)");
-            await sendWhatsAppText(from, "You are unsubscribed from Zuhi Hijabs offers. Reply START anytime to join again.").catch(() => {});
+            await sendWhatsAppText(from, STOP_REPLY()).catch(() => {});
             continue;
           }
           if (START_WORDS.includes(word)) {
             await setOptOut(from, false, "whatsapp");
             await logAudit({ actor: `+${from}`, role: "customer" }, "Opted back in to WhatsApp (START)");
-            await sendWhatsAppText(from, "Welcome back to the Zuhi circle! You will hear about new drops and offers again.").catch(() => {});
+            await sendWhatsAppText(from, START_REPLY()).catch(() => {});
             continue;
           }
-          // AI assistant answers what it safely can; everything else lands in Admin → Inquiries
-          const bot = m?.type === "text" ? await handleInbound(from, text, contact?.profile?.name).catch(() => ({ handled: false, handoff: true })) : { handled: false, handoff: true };
-          if (!bot.handled || bot.handoff) {
-            await addMessageToDb({
-              name: contact?.profile?.name || "WhatsApp customer",
-              email: "via-whatsapp@zuhihijabs.in",
-              phone: from ? `+${from}` : "",
-              topic: bot.handoff && bot.handled ? "WhatsApp – needs a person" : "WhatsApp",
-              message: text.slice(0, 2000),
-            }).catch(() => {});
-          }
+          // Every other message lands in Admin → Inquiries so the team can reply.
+          await addMessageToDb({
+            name: contact?.profile?.name || "WhatsApp customer",
+            email: "",
+            phone: from ? `+${from}` : "",
+            topic: "WhatsApp",
+            message: text.slice(0, 2000),
+          }).catch(() => {});
         }
       }
     }
