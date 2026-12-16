@@ -1,0 +1,265 @@
+/*
+ * Honey Mixed Nuts scroll story: nuts and dry fruits drop into the jar, then the lid slides in,
+ * settles and twists shut. --p (0..1) is written by NutsScroll.tsx; layers only animate
+ * transform / opacity / clip-path. Reduced motion and no-JS: the closed jar (p = 1).
+ */
+.lk-ns {
+  --p: 0;
+  --t-half: clamp(0, calc((var(--p) - 0.34) / 0.16), 1);
+  --t-full: clamp(0, calc((var(--p) - 0.5) / 0.2), 1);
+  --t-heapout: clamp(0, calc((var(--p) - 0.72) / 0.06), 1);
+  --t-stream: clamp(0, calc((var(--p) - 0.16) / 0.3), 1);
+  --t-streamout: clamp(0, calc((var(--p) - 0.6) / 0.1), 1);
+  --t-lid: clamp(0, calc((var(--p) - 0.74) / 0.18), 1);
+  --t-in: clamp(0, calc(var(--t-lid) / 0.55), 1);
+  --e-in: calc(1 - (1 - var(--t-in)) * (1 - var(--t-in)));
+  --t-down: clamp(0, calc((var(--t-lid) - 0.5) / 0.5), 1);
+  --e-down: calc(var(--t-down) * var(--t-down) * (3 - 2 * var(--t-down)));
+  --t-twist: clamp(0, calc((var(--p) - 0.9) / 0.07), 1);
+  --t-shine: clamp(0, calc((var(--p) - 0.94) / 0.06), 1);
+
+  position: relative;
+  height: 300svh;
+  background: #f6e3c4;
+}
+.lk-ns-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.lk-ns-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(calc(1.06 - var(--p) * 0.06));
+}
+.lk-ns-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(255 248 239 / 0.86) 0%, rgb(255 248 239 / 0.6) 36%, rgb(255 248 239 / 0) 62%);
+}
+
+/* art box: fixed 5:6; every layer is placed in % of it */
+.lk-ns-art {
+  position: absolute;
+  z-index: 3;
+  right: clamp(12px, 8vw, 180px);
+  bottom: 3svh;
+  height: min(88svh, 900px, calc((100vw - max(20px, (100vw - 80rem) / 2 + 2rem) - min(32rem, 42vw) - clamp(12px, 8vw, 180px) - 12px) * 6 / 5));
+  aspect-ratio: 5 / 6;
+  pointer-events: none;
+}
+.lk-ns-art img {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.lk-ns-art > div {
+  position: absolute;
+}
+.lk-ns-jar {
+  left: 10%;
+  bottom: 0;
+  width: 80%;
+  aspect-ratio: 720 / 897;
+}
+.lk-ns-jar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lk-ns-jar-half,
+.lk-ns-jar-full {
+  /* only the mouth area crossfades; the label always comes from the base image, so it never doubles */
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 47%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 47%);
+}
+.lk-ns-jar-half {
+  opacity: var(--t-half);
+}
+.lk-ns-jar-full {
+  opacity: calc(var(--t-full) * (1 - var(--t-heapout)));
+}
+
+/* honey thread from above into the mouth, and a soft splash at the surface */
+.lk-ns-stream {
+  left: calc(50% - 3.5%);
+  top: 6%;
+  width: 7%;
+  height: 30%;
+  clip-path: inset(0 0 calc((1 - var(--t-stream)) * 100%) 0);
+  opacity: calc(1 - var(--t-streamout));
+}
+.lk-ns-stream img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.lk-ns-splash {
+  left: 29%;
+  top: 33%;
+  width: 42%;
+  opacity: clamp(0, calc(1 - abs(var(--p) - 0.45) / 0.2), 0.85);
+}
+.lk-ns-splash img {
+  width: 100%;
+  height: auto;
+}
+
+/* nuts fall in one by one, clipped at the jar's front rim so they drop inside */
+.lk-ns-pieces {
+  inset: 0;
+  clip-path: inset(0 0 58% 0);
+}
+.lk-ns-piece {
+  --k: clamp(0, calc((var(--p) - var(--t0)) / 0.13), 1);
+  position: absolute;
+  left: calc(var(--x) - var(--w) / 2);
+  top: calc(-14% + var(--k) * var(--k) * 56%);
+  width: var(--w);
+  opacity: clamp(0, calc(var(--k) * 30), 1);
+  transform: rotate(calc(var(--r0) * 1deg + var(--k) * var(--dr) * 1deg));
+  will-change: transform;
+}
+.lk-ns-piece img {
+  width: 100%;
+  height: auto;
+}
+
+/* lid: slides in from the left, drops onto the rim, twists shut; a shine sweeps across */
+.lk-ns-lid {
+  left: 13%;
+  top: 14.5%;
+  width: 74%;
+  opacity: clamp(0, calc(var(--t-lid) * 12), 1);
+  transform: translate(calc((1 - var(--e-in)) * -95%), calc((1 - var(--e-down)) * -60%));
+  will-change: transform;
+}
+.lk-ns-lid-spin {
+  position: relative;
+  overflow: hidden;
+  transform: rotate(calc(-12deg + var(--e-in) * 12deg + (1 - var(--t-twist)) * -0deg));
+}
+.lk-ns-lid-spin img {
+  width: 100%;
+  height: auto;
+}
+.lk-ns-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 38%, rgb(255 236 180 / 0.75) 50%, transparent 62%);
+  transform: translateX(calc(-110% + var(--t-shine) * 220%));
+  opacity: calc(var(--t-shine) * (1 - var(--t-shine)) * 4);
+  mix-blend-mode: screen;
+}
+
+.lk-ns-copy {
+  position: absolute;
+  z-index: 5;
+  left: max(20px, calc((100vw - 80rem) / 2 + 2rem));
+  top: 50%;
+  width: min(32rem, 42vw);
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+.lk-ns-note {
+  position: absolute;
+  z-index: 5;
+  left: 14px;
+  bottom: 8px;
+  margin: 0;
+  font-size: 10px;
+  color: rgb(21 22 25 / 0.5);
+}
+
+@media (max-width: 1023px) {
+  .lk-ns {
+    height: 280svh;
+    --copy-h: 330px;
+  }
+  .lk-ns-veil {
+    background: linear-gradient(180deg, rgb(255 248 239 / 0.9) 0%, rgb(255 248 239 / 0.7) 38%, rgb(255 248 239 / 0) 60%);
+  }
+  .lk-ns-art {
+    right: auto;
+    left: 50%;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    height: auto;
+    width: min(100vw, calc((100svh - 72px - var(--copy-h)) * 5 / 6));
+    transform: translateX(-50%);
+  }
+  .lk-ns-copy {
+    left: 16px;
+    right: 16px;
+    top: 76px;
+    width: auto;
+    transform: none;
+    gap: 0.75rem;
+  }
+}
+@media (max-width: 767px) {
+  .lk-ns {
+    --copy-h: 215px;
+  }
+  .lk-ns-copy > p {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .lk-ns {
+    --copy-h: 250px;
+  }
+  .lk-ns-copy h2 {
+    font-size: 30px;
+  }
+}
+@media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
+  .lk-ns-stage {
+    min-height: 0;
+  }
+  .lk-ns-copy {
+    right: auto;
+    top: 62px;
+    width: 46vw;
+    gap: 0.6rem;
+  }
+  .lk-ns-copy > p {
+    display: none;
+  }
+  .lk-ns-copy h2 {
+    font-size: clamp(26px, 5.4vw, 40px);
+  }
+  .lk-ns-art {
+    left: auto;
+    right: 12px;
+    bottom: 68px;
+    height: calc(100svh - 68px - 56px);
+    width: auto;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-ns {
+    --p: 1 !important;
+    height: auto;
+  }
+  .lk-ns-stage {
+    position: relative;
+  }
+  .lk-ns-bg {
+    transform: none;
+  }
+}

@@ -124,3 +124,5 @@ Nothing was built (`next build` is not run here) and no screen was opened at 375
   lazy/hidden layers. Consider a budget and AVIF after real artwork lands.
 - Not verified: lint (no ESLint config), keyboard-only COD checkout, storefront-conversion spec at 1280, Postgres path,
   real devices and screen readers.
+
+- **Nuts story artwork:** the jar layers are AI composites; the label prints "Net Wt. 350gm" and "Pure Natural Honey" (client packaging text, shown as supplied). The lid and falling pieces are illustrative only. The jar images crossfade only above the label so the real label never doubles. NOT VERIFIED: fresh code review and bug hunt of NutsScroll, reduced-motion screenshot, 1920 width.
