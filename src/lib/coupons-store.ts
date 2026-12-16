@@ -1,7 +1,14 @@
-import fs from "fs";
-import path from "path";
-import { getDbPool } from "./db";
+import { getDbPool, withTransaction } from "./db";
+import { kvGet, kvInsertIfAbsent, kvList, kvPut, kvDelete } from "./kv-store";
 
+/**
+ * Coupons. No coupon exists until the admin creates one (the client has not defined any offers).
+ *  - PostgreSQL: `coupons` + `coupon_redemptions` tables (db/schema.sql).
+ *  - No database: lk_kv JSON collections "coupons" / "coupon_redemptions" (dev only).
+ *
+ * Limits: usageLimit (total paid orders), perCustomerLimit (paid orders per phone/email).
+ * Checked when pricing a cart, and enforced atomically when a PAID order is recorded (redeemCoupon).
+ */
 export interface Coupon {
   id: string;
   code: string;
@@ -14,71 +21,84 @@ export interface Coupon {
   /** Category slugs this coupon is limited to. Empty/undefined = applies to the whole cart. */
   applicableCategories?: string[];
   status: "Active" | "Inactive";
+  /** Max paid orders in total. null/undefined = unlimited. */
+  usageLimit?: number | null;
+  /** Max paid orders per customer (phone/email). null/undefined = unlimited. */
+  perCustomerLimit?: number | null;
+  usedCount?: number;
   createdAt: number;
 }
 
-/** Cart line used for category-restricted coupons. */
 export interface CouponLine {
   categorySlug?: string;
   lineTotal: number;
 }
 
+export type CouponCheck = { valid: boolean; discount: number; coupon?: Coupon; error?: string };
+
+const C = "coupons";
+const R = "coupon_redemptions";
+
+/** Stable per-customer key: last 10 phone digits, else the lower-cased email. */
+export function customerKey(phone?: string, email?: string): string {
+  const digits = String(phone || "").replace(/\D/g, "").slice(-10);
+  if (digits.length === 10) return `p:${digits}`;
+  const e = String(email || "").trim().toLowerCase();
+  return e ? `e:${e}` : "";
+}
+
+const posIntOrNull = (v: unknown): number | null => {
+  const n = Number(v);
+  return v !== null && v !== undefined && v !== "" && Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+};
+
 /**
- * Pure coupon rule check, shared by the DB and file code paths.
- * `lines` is optional: without it a category-restricted coupon is checked against the whole subtotal.
+ * Pure coupon rule check. `usage` (optional) = how often it was already used in total / by this customer.
  */
 export function evaluateCoupon(
   coupon: Coupon,
   subtotal: number,
-  lines?: CouponLine[]
-): { valid: boolean; discount: number; coupon?: Coupon; error?: string } {
+  lines?: CouponLine[],
+  usage?: { total: number; byCustomer: number }
+): CouponCheck {
   if (coupon.status !== "Active") {
     return { valid: false, discount: 0, error: `Coupon '${coupon.code}' is no longer active.` };
   }
-
   if (coupon.expiresAt) {
     const exp = new Date(coupon.expiresAt).getTime();
     if (!Number.isNaN(exp) && exp < Date.now()) {
       return { valid: false, discount: 0, error: `Coupon '${coupon.code}' has expired.` };
     }
   }
-
+  const total = usage?.total ?? coupon.usedCount ?? 0;
+  if (coupon.usageLimit && total >= coupon.usageLimit) {
+    return { valid: false, discount: 0, error: `Coupon '${coupon.code}' has reached its usage limit.` };
+  }
+  if (coupon.perCustomerLimit && usage && usage.byCustomer >= coupon.perCustomerLimit) {
+    return { valid: false, discount: 0, error: `You have already used coupon '${coupon.code}'.` };
+  }
   if (coupon.minOrderValue && subtotal < coupon.minOrderValue) {
     return {
       valid: false,
       discount: 0,
-      error: `Coupon '${coupon.code}' requires a minimum order of ₹${coupon.minOrderValue} (Add ₹${Math.ceil(coupon.minOrderValue - subtotal)} more to apply).`,
+      error: `Coupon '${coupon.code}' needs a minimum order of ₹${coupon.minOrderValue} (add ₹${Math.ceil(coupon.minOrderValue - subtotal)} more).`,
     };
   }
 
-  // Discount base: whole cart, or only the lines in the coupon's categories
   let base = subtotal;
   const scope = (coupon.applicableCategories || []).filter(Boolean);
-  if (scope.length > 0 && lines) {
-    base = lines
-      .filter((l) => l.categorySlug && scope.includes(l.categorySlug))
-      .reduce((sum, l) => sum + l.lineTotal, 0);
+  if (scope.length > 0) {
+    base = (lines || []).filter((l) => l.categorySlug && scope.includes(l.categorySlug)).reduce((s, l) => s + l.lineTotal, 0);
     if (base <= 0) {
-      return {
-        valid: false,
-        discount: 0,
-        error: `Coupon '${coupon.code}' is only valid on selected categories (${scope.map((c) => c.replace(/-/g, " ")).join(", ")}).`,
-      };
+      return { valid: false, discount: 0, error: `Coupon '${coupon.code}' is only valid on selected categories.` };
     }
   }
 
-  let discount = 0;
-  if (coupon.discountType === "fixed") {
-    discount = Math.min(base, coupon.discountValue);
-  } else {
-    discount = Math.round((base * coupon.discountValue) / 100);
-    if (coupon.maxDiscount && discount > coupon.maxDiscount) discount = coupon.maxDiscount;
-  }
-
+  let discount = coupon.discountType === "fixed" ? coupon.discountValue : Math.round((base * coupon.discountValue) / 100);
+  if (coupon.discountType === "percentage" && coupon.maxDiscount && discount > coupon.maxDiscount) discount = coupon.maxDiscount;
+  discount = Math.max(0, Math.min(base, Math.round(discount * 100) / 100));
   return { valid: true, discount, coupon };
 }
-
-const COUPONS_FILE = path.join(process.cwd(), "src", "data", "custom-coupons.json");
 
 export function mapDbRowToCoupon(row: any): Coupon {
   return {
@@ -89,105 +109,21 @@ export function mapDbRowToCoupon(row: any): Coupon {
     discountValue: Number(row.discount_value) || 0,
     minOrderValue: Number(row.min_order_value) || 0,
     maxDiscount: row.max_discount ? Number(row.max_discount) : undefined,
-    expiresAt: row.expires_at || undefined,
-    applicableCategories: row.applicable_categories
+    expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : undefined,
+    applicableCategories: Array.isArray(row.applicable_categories)
+      ? row.applicable_categories
+      : row.applicable_categories
       ? String(row.applicable_categories).split(",").map((c: string) => c.trim()).filter(Boolean)
       : undefined,
     status: row.status === "Inactive" ? "Inactive" : "Active",
+    usageLimit: posIntOrNull(row.usage_limit),
+    perCustomerLimit: posIntOrNull(row.per_customer_limit),
+    usedCount: Number(row.used_count) || 0,
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   };
 }
 
-export const DEFAULT_FALLBACK_COUPONS: Coupon[] = [
-  {
-    id: "coup-1",
-    code: "ZUHI50",
-    description: "Flat ₹50 OFF on orders above ₹299",
-    discountType: "fixed",
-    discountValue: 50,
-    minOrderValue: 299,
-    status: "Active",
-    createdAt: 1791965000000,
-  },
-  {
-    id: "coup-2",
-    code: "MODEST10",
-    description: "10% OFF on modal & satin hijabs",
-    discountType: "percentage",
-    discountValue: 10,
-    minOrderValue: 499,
-    maxDiscount: 150,
-    applicableCategories: ["cotton-collection", "satin-collection"],
-    status: "Active",
-    createdAt: 1791965000000,
-  },
-  {
-    id: "coup-3",
-    code: "FESTIVE100",
-    description: "Flat ₹100 OFF on orders above ₹999",
-    discountType: "fixed",
-    discountValue: 100,
-    minOrderValue: 999,
-    status: "Active",
-    createdAt: 1791965000000,
-  },
-];
-
-/** Adds the optional coupon columns once (safe to call repeatedly). */
-let couponColumnsReady = false;
-async function ensureCouponColumns(pool: any): Promise<void> {
-  if (couponColumnsReady) return;
-  await pool.query("ALTER TABLE coupons ADD COLUMN IF NOT EXISTS max_discount NUMERIC(10,2)");
-  await pool.query("ALTER TABLE coupons ADD COLUMN IF NOT EXISTS expires_at VARCHAR(40)");
-  await pool.query("ALTER TABLE coupons ADD COLUMN IF NOT EXISTS applicable_categories TEXT");
-  // The seeded MODEST10 covers modal & satin hijabs with a Rs.150 cap
-  await pool.query(
-    "UPDATE coupons SET applicable_categories = 'cotton-collection,satin-collection', max_discount = COALESCE(max_discount, 150) " +
-      "WHERE UPPER(code) = 'MODEST10' AND applicable_categories IS NULL"
-  );
-  couponColumnsReady = true;
-}
-
-export async function getAllCouponsFromDb(): Promise<Coupon[]> {
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS coupons (
-          id VARCHAR(64) PRIMARY KEY,
-          code VARCHAR(64) UNIQUE NOT NULL,
-          description TEXT,
-          discount_type VARCHAR(20) NOT NULL DEFAULT 'fixed',
-          discount_value NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
-          min_order_value NUMERIC(10, 2) DEFAULT 0.00,
-          status VARCHAR(20) NOT NULL DEFAULT 'Active',
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
-
-      await ensureCouponColumns(pool);
-      const res = await pool.query("SELECT * FROM coupons ORDER BY created_at DESC");
-      if (res.rows.length === 0) {
-        await pool.query(`
-          INSERT INTO coupons (id, code, description, discount_type, discount_value, min_order_value, status) VALUES
-          ('coup-1', 'ZUHI50', 'Flat ₹50 OFF on orders above ₹299', 'fixed', 50.00, 299.00, 'Active'),
-          ('coup-2', 'MODEST10', '10% OFF on modal & satin hijabs', 'percentage', 10.00, 499.00, 'Active'),
-          ('coup-3', 'FESTIVE100', 'Flat ₹100 OFF on orders above ₹999', 'fixed', 100.00, 999.00, 'Active')
-          ON CONFLICT (code) DO NOTHING;
-        `);
-        const seededRes = await pool.query("SELECT * FROM coupons ORDER BY created_at DESC");
-        return seededRes.rows.map(mapDbRowToCoupon);
-      }
-      return res.rows.map(mapDbRowToCoupon);
-    }
-  } catch (err: any) {
-    console.error("coupons-store getAllCouponsFromDb error:", err.message);
-  }
-  return getAllCoupons();
-}
-
-export async function addCouponToDb(data: {
+export interface CouponInput {
   code: string;
   description?: string;
   discountType: "fixed" | "percentage";
@@ -197,297 +133,209 @@ export async function addCouponToDb(data: {
   expiresAt?: string;
   applicableCategories?: string[];
   status?: "Active" | "Inactive";
-}): Promise<{ success: boolean; coupon?: Coupon; error?: string }> {
-  const normalizedCode = data.code.trim().toUpperCase();
-
-  if (!normalizedCode) {
-    return { success: false, error: "Coupon code is required." };
-  }
-
-  if (Number(data.discountValue) <= 0) {
-    return { success: false, error: "Discount value must be greater than zero." };
-  }
-
-  if (data.discountType === "percentage" && Number(data.discountValue) > 100) {
-    return { success: false, error: "Percentage discount cannot exceed 100%." };
-  }
-
-  const id = `coup-${Date.now()}`;
-  const status = data.status || "Active";
-  const discountType = data.discountType || "fixed";
-  const discountValue = Number(data.discountValue);
-  const minOrderValue = data.minOrderValue ? Number(data.minOrderValue) : 0;
-  const description = data.description || "";
-
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      // Check existing code
-      const checkRes = await pool.query("SELECT id FROM coupons WHERE UPPER(code) = $1", [normalizedCode]);
-      if (checkRes.rows.length > 0) {
-        return { success: false, error: `Coupon code '${normalizedCode}' already exists.` };
-      }
-
-      await ensureCouponColumns(pool);
-      const res = await pool.query(
-        `INSERT INTO coupons (id, code, description, discount_type, discount_value, min_order_value, status, max_discount, expires_at, applicable_categories)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-        [
-          id,
-          normalizedCode,
-          description,
-          discountType,
-          discountValue,
-          minOrderValue,
-          status,
-          data.maxDiscount ? Number(data.maxDiscount) : null,
-          data.expiresAt || null,
-          data.applicableCategories && data.applicableCategories.length ? data.applicableCategories.join(",") : null,
-        ]
-      );
-
-      return { success: true, coupon: mapDbRowToCoupon(res.rows[0]) };
-    }
-  } catch (err: any) {
-    console.error("coupons-store addCouponToDb error:", err.message);
-  }
-
-  return addCoupon(data);
+  usageLimit?: number | null;
+  perCustomerLimit?: number | null;
 }
 
-export async function updateCouponInDb(id: string, updates: Partial<Coupon>): Promise<Coupon | null> {
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      const setClauses: string[] = [];
-      const values: any[] = [];
-      let idx = 1;
-
-      if (updates.code !== undefined) {
-        setClauses.push(`code = $${idx++}`);
-        values.push(updates.code.trim().toUpperCase());
-      }
-      if (updates.description !== undefined) {
-        setClauses.push(`description = $${idx++}`);
-        values.push(updates.description);
-      }
-      if (updates.discountType !== undefined) {
-        setClauses.push(`discount_type = $${idx++}`);
-        values.push(updates.discountType);
-      }
-      if (updates.discountValue !== undefined) {
-        setClauses.push(`discount_value = $${idx++}`);
-        values.push(Number(updates.discountValue));
-      }
-      if (updates.minOrderValue !== undefined) {
-        setClauses.push(`min_order_value = $${idx++}`);
-        values.push(Number(updates.minOrderValue));
-      }
-      if (updates.status !== undefined) {
-        setClauses.push(`status = $${idx++}`);
-        values.push(updates.status);
-      }
-      if (updates.maxDiscount !== undefined) {
-        await ensureCouponColumns(pool);
-        setClauses.push(`max_discount = $${idx++}`);
-        values.push(updates.maxDiscount ? Number(updates.maxDiscount) : null);
-      }
-      if (updates.expiresAt !== undefined) {
-        await ensureCouponColumns(pool);
-        setClauses.push(`expires_at = $${idx++}`);
-        values.push(updates.expiresAt || null);
-      }
-      if (updates.applicableCategories !== undefined) {
-        await ensureCouponColumns(pool);
-        setClauses.push(`applicable_categories = $${idx++}`);
-        values.push(updates.applicableCategories.length ? updates.applicableCategories.join(",") : null);
-      }
-
-      if (setClauses.length > 0) {
-        setClauses.push(`updated_at = CURRENT_TIMESTAMP`);
-        values.push(id);
-        const query = `UPDATE coupons SET ${setClauses.join(", ")} WHERE id = $${idx} RETURNING *`;
-        const res = await pool.query(query, values);
-        if (res.rows.length > 0) {
-          return mapDbRowToCoupon(res.rows[0]);
-        }
-      }
-    }
-  } catch (err: any) {
-    console.error("coupons-store updateCouponInDb error:", err.message);
+export function validateCouponInput(data: Partial<CouponInput>, partial = false): string | null {
+  if (!partial || data.code !== undefined) {
+    const code = String(data.code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return "Coupon code must be 3–30 letters, numbers, - or _.";
   }
-
-  return updateCoupon(id, updates);
+  if (!partial || data.discountValue !== undefined) {
+    const v = Number(data.discountValue);
+    if (!(v > 0)) return "Discount value must be greater than zero.";
+    if ((data.discountType || "fixed") === "percentage" && v > 100) return "Percentage discount cannot exceed 100%.";
+  }
+  return null;
 }
 
-export async function deleteCouponFromDb(id: string): Promise<boolean> {
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      const res = await pool.query("DELETE FROM coupons WHERE id = $1", [id]);
-      return (res.rowCount || 0) > 0;
-    }
-  } catch (err: any) {
-    console.error("coupons-store deleteCouponFromDb error:", err.message);
-  }
+/* ------------------------------------------------------------------ reads */
 
-  return deleteCoupon(id);
+export async function getAllCouponsFromDb(): Promise<Coupon[]> {
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("SELECT * FROM coupons ORDER BY created_at DESC");
+    return res.rows.map(mapDbRowToCoupon);
+  }
+  return (await kvList<any>(C)).map((c) => ({ ...c })).sort((a, b) => b.createdAt - a.createdAt) as Coupon[];
 }
 
+export async function getCouponByCode(code: string): Promise<Coupon | null> {
+  const normalized = String(code || "").trim().toUpperCase();
+  if (!normalized) return null;
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("SELECT * FROM coupons WHERE UPPER(code) = $1", [normalized]);
+    return res.rows[0] ? mapDbRowToCoupon(res.rows[0]) : null;
+  }
+  return ((await kvList<any>(C)).find((c) => c.code === normalized) as Coupon) || null;
+}
+
+async function usageOf(code: string, key: string): Promise<{ total: number; byCustomer: number }> {
+  const pool = getDbPool();
+  if (pool) {
+    const r = await pool.query(
+      "SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE customer_key = $2 AND $2 <> '')::int AS mine FROM coupon_redemptions WHERE code = $1",
+      [code, key]
+    );
+    return { total: r.rows[0]?.total || 0, byCustomer: r.rows[0]?.mine || 0 };
+  }
+  const all = (await kvList<any>(R)).filter((x) => x.code === code);
+  return { total: all.length, byCustomer: key ? all.filter((x) => x.customerKey === key).length : 0 };
+}
+
+/** Validates a code for a cart (server prices). `customer` enables the per-customer limit. */
 export async function validateCouponInDb(
   code: string,
   subtotal: number,
-  lines?: CouponLine[]
-): Promise<{
-  valid: boolean;
-  discount: number;
-  coupon?: Coupon;
-  error?: string;
-}> {
-  const normalized = (code || "").trim().toUpperCase();
-  if (!normalized) {
-    return { valid: false, discount: 0, error: "Please enter a coupon code." };
-  }
-
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      await ensureCouponColumns(pool);
-      const res = await pool.query("SELECT * FROM coupons WHERE UPPER(code) = $1", [normalized]);
-      if (res.rows.length === 0) {
-        return { valid: false, discount: 0, error: `Invalid coupon code '${normalized}'.` };
-      }
-      return evaluateCoupon(mapDbRowToCoupon(res.rows[0]), subtotal, lines);
-    }
-  } catch (err: any) {
-    console.error("coupons-store validateCouponInDb error:", err.message);
-  }
-
-  return validateCoupon(code, subtotal, lines);
+  lines?: CouponLine[],
+  customer?: { phone?: string; email?: string }
+): Promise<CouponCheck> {
+  const normalized = String(code || "").trim().toUpperCase();
+  if (!normalized) return { valid: false, discount: 0, error: "Please enter a coupon code." };
+  const coupon = await getCouponByCode(normalized);
+  if (!coupon) return { valid: false, discount: 0, error: `Invalid coupon code '${normalized}'.` };
+  const usage = await usageOf(coupon.code, customerKey(customer?.phone, customer?.email));
+  return evaluateCoupon(coupon, subtotal, lines, usage);
 }
 
-// ================= Legacy File Helpers (Fallback Only) =================
-function ensureCouponsFile(): void {
-  const dir = path.dirname(COUPONS_FILE);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  if (!fs.existsSync(COUPONS_FILE)) {
-    fs.writeFileSync(COUPONS_FILE, "[]", "utf-8");
-  }
-}
+/* ----------------------------------------------------------------- writes */
 
-export function getAllCoupons(): Coupon[] {
-  ensureCouponsFile();
-  try {
-    const raw = fs.readFileSync(COUPONS_FILE, "utf-8");
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
-    }
-  } catch {}
-  return DEFAULT_FALLBACK_COUPONS;
-}
-
-function saveCoupons(coupons: Coupon[]): void {
-  ensureCouponsFile();
-  fs.writeFileSync(COUPONS_FILE, JSON.stringify(coupons, null, 2), "utf-8");
-}
-
-export function addCoupon(data: {
-  code: string;
-  description?: string;
-  discountType: "fixed" | "percentage";
-  discountValue: number;
-  minOrderValue?: number;
-  maxDiscount?: number;
-  expiresAt?: string;
-  status?: "Active" | "Inactive";
-}): { success: boolean; coupon?: Coupon; error?: string } {
-  const coupons = getAllCoupons();
-  const normalizedCode = data.code.trim().toUpperCase();
-
-  if (!normalizedCode) {
-    return { success: false, error: "Coupon code is required." };
-  }
-
-  const exists = coupons.some((c) => c.code.toUpperCase() === normalizedCode);
-  if (exists) {
-    return { success: false, error: `Coupon code '${normalizedCode}' already exists.` };
-  }
-
-  if (data.discountValue <= 0) {
-    return { success: false, error: "Discount value must be greater than zero." };
-  }
-
-  if (data.discountType === "percentage" && data.discountValue > 100) {
-    return { success: false, error: "Percentage discount cannot exceed 100%." };
-  }
-
-  const newCoupon: Coupon = {
-    id: `coup-${Date.now()}`,
-    code: normalizedCode,
-    description: data.description || "",
-    discountType: data.discountType || "fixed",
+export async function addCouponToDb(data: CouponInput): Promise<{ success: boolean; coupon?: Coupon; error?: string }> {
+  const err = validateCouponInput(data);
+  if (err) return { success: false, error: err };
+  const coupon: Coupon = {
+    id: `coup-${Date.now().toString(36)}`,
+    code: data.code.trim().toUpperCase(),
+    description: String(data.description || "").slice(0, 200),
+    discountType: data.discountType === "percentage" ? "percentage" : "fixed",
     discountValue: Number(data.discountValue),
-    minOrderValue: data.minOrderValue ? Number(data.minOrderValue) : 0,
-    maxDiscount: data.maxDiscount ? Number(data.maxDiscount) : undefined,
-    expiresAt: data.expiresAt || "",
-    status: data.status || "Active",
+    minOrderValue: Number(data.minOrderValue) || 0,
+    maxDiscount: Number(data.maxDiscount) > 0 ? Number(data.maxDiscount) : undefined,
+    expiresAt: data.expiresAt || undefined,
+    applicableCategories: (data.applicableCategories || []).filter(Boolean),
+    status: data.status === "Inactive" ? "Inactive" : "Active",
+    usageLimit: posIntOrNull(data.usageLimit),
+    perCustomerLimit: posIntOrNull(data.perCustomerLimit),
+    usedCount: 0,
     createdAt: Date.now(),
   };
-
-  coupons.unshift(newCoupon);
-  saveCoupons(coupons);
-  return { success: true, coupon: newCoupon };
+  if (await getCouponByCode(coupon.code)) return { success: false, error: `Coupon code '${coupon.code}' already exists.` };
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query(
+      `INSERT INTO coupons (id, code, description, discount_type, discount_value, min_order_value, max_discount, expires_at,
+         applicable_categories, status, usage_limit, per_customer_limit, used_count)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0) RETURNING *`,
+      [
+        coupon.id, coupon.code, coupon.description, coupon.discountType, coupon.discountValue, coupon.minOrderValue,
+        coupon.maxDiscount ?? null, coupon.expiresAt ?? null,
+        coupon.applicableCategories?.length ? coupon.applicableCategories.join(",") : null,
+        coupon.status, coupon.usageLimit, coupon.perCustomerLimit,
+      ]
+    );
+    return { success: true, coupon: mapDbRowToCoupon(res.rows[0]) };
+  }
+  await kvPut(C, coupon as any);
+  return { success: true, coupon };
 }
 
-export function updateCoupon(id: string, updates: Partial<Coupon>): Coupon | null {
-  const coupons = getAllCoupons();
-  const index = coupons.findIndex((c) => c.id === id);
-  if (index === -1) return null;
-
-  if (updates.code) {
-    updates.code = updates.code.trim().toUpperCase();
-  }
-
-  const updated: Coupon = {
-    ...coupons[index],
-    ...updates,
+export async function updateCouponInDb(id: string, updates: Partial<Coupon>): Promise<Coupon | null> {
+  const err = validateCouponInput(updates as any, true);
+  if (err) throw new Error(err);
+  const pool = getDbPool();
+  const current = pool
+    ? (await pool.query("SELECT * FROM coupons WHERE id = $1", [id])).rows.map(mapDbRowToCoupon)[0]
+    : ((await kvGet<any>(C, id)) as Coupon | null);
+  if (!current) return null;
+  const next: Coupon = {
+    ...current,
+    code: updates.code !== undefined ? updates.code.trim().toUpperCase() : current.code,
+    description: updates.description !== undefined ? String(updates.description).slice(0, 200) : current.description,
+    discountType: updates.discountType ? (updates.discountType === "percentage" ? "percentage" : "fixed") : current.discountType,
+    discountValue: updates.discountValue !== undefined ? Number(updates.discountValue) : current.discountValue,
+    minOrderValue: updates.minOrderValue !== undefined ? Number(updates.minOrderValue) || 0 : current.minOrderValue,
+    maxDiscount: updates.maxDiscount !== undefined ? (Number(updates.maxDiscount) > 0 ? Number(updates.maxDiscount) : undefined) : current.maxDiscount,
+    expiresAt: updates.expiresAt !== undefined ? updates.expiresAt || undefined : current.expiresAt,
+    applicableCategories: updates.applicableCategories !== undefined ? updates.applicableCategories.filter(Boolean) : current.applicableCategories,
+    status: updates.status ? (updates.status === "Inactive" ? "Inactive" : "Active") : current.status,
+    usageLimit: updates.usageLimit !== undefined ? posIntOrNull(updates.usageLimit) : current.usageLimit,
+    perCustomerLimit: updates.perCustomerLimit !== undefined ? posIntOrNull(updates.perCustomerLimit) : current.perCustomerLimit,
   };
-
-  coupons[index] = updated;
-  saveCoupons(coupons);
-  return updated;
+  if (pool) {
+    const res = await pool.query(
+      `UPDATE coupons SET code=$2, description=$3, discount_type=$4, discount_value=$5, min_order_value=$6, max_discount=$7,
+         expires_at=$8, applicable_categories=$9, status=$10, usage_limit=$11, per_customer_limit=$12, updated_at=NOW()
+       WHERE id=$1 RETURNING *`,
+      [
+        id, next.code, next.description, next.discountType, next.discountValue, next.minOrderValue, next.maxDiscount ?? null,
+        next.expiresAt ?? null, next.applicableCategories?.length ? next.applicableCategories.join(",") : null,
+        next.status, next.usageLimit ?? null, next.perCustomerLimit ?? null,
+      ]
+    );
+    return res.rows[0] ? mapDbRowToCoupon(res.rows[0]) : null;
+  }
+  await kvPut(C, next as any);
+  return next;
 }
 
-export function deleteCoupon(id: string): boolean {
-  const coupons = getAllCoupons();
-  const filtered = coupons.filter((c) => c.id !== id);
-  if (filtered.length === coupons.length) return false;
-
-  saveCoupons(filtered);
-  return true;
+export async function deleteCouponFromDb(id: string): Promise<boolean> {
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("DELETE FROM coupons WHERE id = $1", [id]);
+    return (res.rowCount || 0) > 0;
+  }
+  return kvDelete(C, id);
 }
 
-export function validateCoupon(
+/**
+ * Records that a PAID order used a coupon. Atomic and idempotent per order:
+ * Postgres locks the coupon row, re-checks the total and per-customer limits and inserts the redemption
+ * (order_id is the primary key, so a retried webhook cannot count twice).
+ * Returns ok:false with a reason when a limit was exceeded in the meantime (caller flags the order).
+ */
+export async function redeemCoupon(
   code: string,
-  subtotal: number,
-  lines?: CouponLine[]
-): {
-  valid: boolean;
-  discount: number;
-  coupon?: Coupon;
-  error?: string;
-} {
-  const normalized = (code || "").trim().toUpperCase();
-  if (!normalized) {
-    return { valid: false, discount: 0, error: "Please enter a coupon code." };
+  orderId: string,
+  customer: { phone?: string; email?: string }
+): Promise<{ ok: true; already?: boolean } | { ok: false; error: string }> {
+  const normalized = String(code || "").trim().toUpperCase();
+  if (!normalized) return { ok: true };
+  const key = customerKey(customer.phone, customer.email);
+  if (getDbPool()) {
+    return withTransaction(async (client) => {
+      const cr = await client.query("SELECT * FROM coupons WHERE UPPER(code) = $1 FOR UPDATE", [normalized]);
+      if (!cr.rows[0]) return { ok: false as const, error: `Coupon ${normalized} no longer exists.` };
+      const coupon = mapDbRowToCoupon(cr.rows[0]);
+      const dup = await client.query("SELECT 1 FROM coupon_redemptions WHERE order_id = $1", [orderId]);
+      if (dup.rows.length) return { ok: true as const, already: true };
+      const u = await client.query(
+        "SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE customer_key = $2 AND $2 <> '')::int AS mine FROM coupon_redemptions WHERE code = $1",
+        [coupon.code, key]
+      );
+      const total = u.rows[0]?.total || 0;
+      const mine = u.rows[0]?.mine || 0;
+      if (coupon.usageLimit && total >= coupon.usageLimit) return { ok: false as const, error: `Coupon ${coupon.code} usage limit reached.` };
+      if (coupon.perCustomerLimit && key && mine >= coupon.perCustomerLimit) {
+        return { ok: false as const, error: `Coupon ${coupon.code} already used by this customer.` };
+      }
+      await client.query("INSERT INTO coupon_redemptions (order_id, code, customer_key) VALUES ($1, $2, $3)", [orderId, coupon.code, key]);
+      await client.query("UPDATE coupons SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1", [coupon.id]);
+      return { ok: true as const };
+    });
   }
-
-  const coupon = getAllCoupons().find((c) => c.code.toUpperCase() === normalized);
-  if (!coupon) {
-    return { valid: false, discount: 0, error: `Invalid coupon code '${normalized}'.` };
+  // JSON (dev): single process, so check-then-insert is safe enough; the insert itself is first-wins per order.
+  const coupon = await getCouponByCode(normalized);
+  if (!coupon) return { ok: false, error: `Coupon ${normalized} no longer exists.` };
+  if (await kvGet(R, orderId)) return { ok: true, already: true };
+  const usage = await usageOf(coupon.code, key);
+  if (coupon.usageLimit && usage.total >= coupon.usageLimit) return { ok: false, error: `Coupon ${coupon.code} usage limit reached.` };
+  if (coupon.perCustomerLimit && key && usage.byCustomer >= coupon.perCustomerLimit) {
+    return { ok: false, error: `Coupon ${coupon.code} already used by this customer.` };
   }
-  return evaluateCoupon(coupon, subtotal, lines);
+  const created = await kvInsertIfAbsent(R, { id: orderId, code: coupon.code, customerKey: key, at: new Date().toISOString() });
+  if (!created) return { ok: true, already: true };
+  await kvPut(C, { ...(coupon as any), usedCount: (coupon.usedCount || 0) + 1 });
+  return { ok: true };
 }

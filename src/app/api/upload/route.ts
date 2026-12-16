@@ -2,24 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { saveUploadToDb } from "@/lib/uploads-store";
+import { MAX_VIDEO_BYTES, validateUpload } from "@/lib/upload-validate";
 
 export const dynamic = "force-dynamic";
-
-const MIME_BY_EXT: Record<string, string> = {
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".avif": "image/avif",
-  ".svg": "image/svg+xml",
-  ".mp4": "video/mp4",
-  ".webm": "video/webm",
-  ".mov": "video/quicktime",
-};
-
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,31 +15,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "No file uploaded" }, { status: 400 });
     }
 
-    // Safe extension extraction
-    const origName = file.name || "image.jpg";
-    const extMatch = origName.match(/\.[0-9a-z]+$/i);
-    const ext = extMatch ? extMatch[0].toLowerCase() : ".jpg";
-    const mime = MIME_BY_EXT[ext];
-    if (!mime) {
-      return NextResponse.json(
-        { success: false, error: "Only PNG, JPG, WebP, GIF, AVIF images or MP4, WebM, MOV videos are allowed." },
-        { status: 400 }
-      );
+    // Cheap pre-check before reading the body into memory.
+    if (typeof file.size === "number" && file.size > MAX_VIDEO_BYTES) {
+      return NextResponse.json({ success: false, error: "File is too large." }, { status: 413 });
     }
-    const maxAllowed = mime.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-    if (file.size > maxAllowed) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: mime.startsWith("video/")
-            ? "Video is larger than 25 MB. Please compress it and try again."
-            : "Image is larger than 4 MB. Please compress it and try again.",
-        },
-        { status: 413 }
-      );
-    }
-
+    const origName = file.name || "upload";
     const buffer = Buffer.from(await file.arrayBuffer());
+    // Type is decided by magic bytes, not by the name or browser MIME type.
+    const check = validateUpload(buffer);
+    if (!check.ok) {
+      return NextResponse.json({ success: false, error: check.error }, { status: check.status });
+    }
+    const { mime, ext } = check.type;
 
     const cleanBaseName = origName
       .replace(/\.[0-9a-z]+$/i, "")
@@ -84,7 +56,7 @@ export async function POST(req: NextRequest) {
     } catch (dbErr: any) {
       console.error("Database upload failed:", dbErr);
       return NextResponse.json(
-        { success: false, error: `Could not save the image to the database: ${dbErr.message || "unknown error"}` },
+        { success: false, error: "Could not save the file to the database." },
         { status: 500 }
       );
     }
@@ -100,7 +72,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("Upload error:", err);
     return NextResponse.json(
-      { success: false, error: err.message || "Failed to upload file" },
+      { success: false, error: "Failed to upload file" },
       { status: 500 }
     );
   }

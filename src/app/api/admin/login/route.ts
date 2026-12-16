@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminLogin } from "@/lib/admin-auth-store";
 import { ADMIN_COOKIE, createToken, cookieOptions } from "@/lib/session";
-import { rateLimit, resetRateLimit } from "@/lib/rate-limit";
+import { rateLimitShared, resetRateLimitShared } from "@/lib/rate-limit";
 import { verifyMemberLogin } from "@/lib/team";
 import { logAudit } from "@/lib/audit";
 
@@ -18,7 +18,7 @@ function signInDetail(req: NextRequest, email: string, role: string): string {
 export async function POST(req: NextRequest) {
   try {
     // 5 attempts per IP per 15 minutes
-    const limited = rateLimit(req, "admin-login", 5, 15 * 60_000);
+    const limited = await rateLimitShared(req, "admin-login", 5, 15 * 60_000);
     if (limited) return limited;
 
     const body = await req.json();
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const owner = await verifyAdminLogin(email, password);
 
     if (owner.ok) {
-      resetRateLimit(req, "admin-login");
+      await resetRateLimitShared(req, "admin-login");
       const res = NextResponse.json({ success: true, user: { email: owner.email, name: "Owner" } });
       res.cookies.set(
         ADMIN_COOKIE,
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     // Team members (Admin → Team) sign in with their own email and password
     const member = await verifyMemberLogin(email, password);
     if (member) {
-      resetRateLimit(req, "admin-login");
+      await resetRateLimitShared(req, "admin-login");
       const res = NextResponse.json({ success: true, user: { email: member.email, name: member.name, role: member.role } });
       res.cookies.set(
         ADMIN_COOKIE,

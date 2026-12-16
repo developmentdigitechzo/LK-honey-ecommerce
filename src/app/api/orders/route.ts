@@ -1,5 +1,4 @@
 import { cancelOrderMessages, emitEvent } from "@/lib/automations";
-import { onOrderCancelled, onOrderDelivered, reservePersonalCoupon } from "@/lib/loyalty";
 import { logAudit } from "@/lib/audit";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -7,7 +6,9 @@ import {
   getOrderByIdFromDb,
   updateOrderStatusInDb,
   deleteOrderFromDb,
+  transitionOrderStatus,
 } from "@/lib/orders-store";
+import { ORDER_STATUSES, PAYMENT_STATUSES, type OrderStatus } from "@/types";
 import { getCustomerByIdFromDb } from "@/lib/customers-store";
 import { getAdminSession, getCustomerSession } from "@/lib/session";
 import { verifyRazorpaySignature } from "@/lib/razorpay";
@@ -60,12 +61,15 @@ export async function GET(req: NextRequest) {
 
     const stats = {
       total: orders.length,
+      placed: orders.filter((o) => o.status === "Placed").length,
+      packed: orders.filter((o) => o.status === "Packed").length,
+      needsReview: orders.filter((o) => o.needsReview).length,
       processing: orders.filter((o) => o.status === "Processing").length,
       shipped: orders.filter((o) => o.status === "Shipped").length,
       delivered: orders.filter((o) => o.status === "Delivered").length,
       cancelled: orders.filter((o) => o.status === "Cancelled").length,
       totalRevenue: orders
-        .filter((o) => o.status !== "Cancelled")
+        .filter((o) => o.status !== "Cancelled" && o.paymentStatus !== "Failed")
         .reduce((sum, o) => sum + (o.totalAmount || 0), 0),
     };
 
@@ -90,7 +94,7 @@ export async function POST(req: NextRequest) {
 
     // ---------- Online payment ----------
     if (body.razorpay) {
-      const rp = body.razorpay;
+      const rp = body.razorpay || {};
       if (!verifyRazorpaySignature(rp.razorpay_order_id, rp.razorpay_payment_id, rp.razorpay_signature)) {
         return NextResponse.json(
           { success: false, error: "Payment verification failed. Order not placed." },
@@ -107,7 +111,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, order }, { status: 201 });
     }
 
-    // ---------- Cash on Delivery ----------
+    // ---------- Cash on Delivery (only when enabled in Admin → Settings; off by default) ----------
     const paymentMethod = String(body.paymentMethod || "Cash on Delivery");
     if (paymentMethod !== "Cash on Delivery") {
       return NextResponse.json(
@@ -126,18 +130,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "At least one valid item is required in the order." }, { status: 400 });
     }
 
+    // priceCart rejects COD when settings.codEnabled is false (and applies the COD limit / fee)
     const priced = await priceCart(lines, typeof body.couponCode === "string" ? body.couponCode : undefined, {
       phone: details.customer.phone,
+      email: details.customer.email,
       state: details.customer.state,
+      paymentMethod: "cod",
     });
     if (!priced.ok) {
-      return NextResponse.json({ success: false, error: priced.error }, { status: 400 });
+      return NextResponse.json({ success: false, error: priced.error, code: priced.code }, { status: priced.code === "cod_disabled" ? 403 : 400 });
     }
 
-    const held = await reservePersonalCoupon(priced.couponCode, details.customer.phone, `cod-${Date.now()}-${Math.random()}`);
-    if (held) return NextResponse.json({ success: false, error: held }, { status: 400 });
-
-    const order = await createOrderFromPriced({
+    const { order } = await createOrderFromPriced({
       customer: details.customer,
       priced,
       paymentMethod: "Cash on Delivery",
@@ -151,21 +155,43 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// PUT /api/orders -> update order status (admin only, enforced by middleware)
+// PUT /api/orders -> update order status / payment / tracking (admin only, enforced by middleware)
+// Status flow: Placed → Processing → Packed → Shipped → Delivered; Cancelled from any state before Delivered.
+const NEXT: Record<OrderStatus, OrderStatus[]> = {
+  Placed: ["Processing", "Packed", "Shipped", "Delivered", "Cancelled"],
+  Processing: ["Packed", "Shipped", "Delivered", "Cancelled", "Placed"],
+  Packed: ["Shipped", "Delivered", "Cancelled", "Processing"],
+  Shipped: ["Delivered", "Cancelled", "Packed"],
+  Delivered: [],
+  Cancelled: [],
+};
+
 export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
-
-    if (!body.id) {
-      return NextResponse.json({ success: false, error: "Order ID is required" }, { status: 400 });
+    if (!body?.id) return NextResponse.json({ success: false, error: "Order ID is required" }, { status: 400 });
+    if (body.status && !(ORDER_STATUSES as readonly string[]).includes(body.status)) {
+      return NextResponse.json({ success: false, error: "Unknown order status." }, { status: 400 });
+    }
+    if (body.paymentStatus && !(PAYMENT_STATUSES as readonly string[]).includes(body.paymentStatus)) {
+      return NextResponse.json({ success: false, error: "Unknown payment status." }, { status: 400 });
     }
 
-    const STATUSES = ["Processing", "Shipped", "Delivered", "Cancelled"];
-    const PAY = ["Pending", "Paid", "Failed"];
-    if (body.status && !STATUSES.includes(body.status)) return NextResponse.json({ success: false, error: "Unknown order status." }, { status: 400 });
-    if (body.paymentStatus && !PAY.includes(body.paymentStatus)) return NextResponse.json({ success: false, error: "Unknown payment status." }, { status: 400 });
+    const before = await getOrderByIdFromDb(String(body.id));
+    if (!before) return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
 
-    const before = await getOrderByIdFromDb(body.id).catch(() => null);
+    let statusChanged = false;
+    if (body.status && body.status !== before.status) {
+      const to = body.status as OrderStatus;
+      if (!NEXT[before.status]?.includes(to)) {
+        return NextResponse.json({ success: false, error: `An order that is ${before.status} cannot be moved to ${to}.` }, { status: 409 });
+      }
+      // Atomic: only one request can move the order out of its current status (so a cancel restocks once)
+      const moved = await transitionOrderStatus(before.id, [before.status], to);
+      if (!moved) return NextResponse.json({ success: false, error: "The order was changed by someone else. Refresh and try again." }, { status: 409 });
+      statusChanged = true;
+    }
+
     const trackingPayload =
       body.trackingId !== undefined || body.trackingCourier !== undefined
         ? {
@@ -173,12 +199,11 @@ export async function PUT(req: NextRequest) {
             trackingCourier: body.trackingCourier !== undefined ? String(body.trackingCourier) : undefined,
           }
         : undefined;
-    const updated = await updateOrderStatusInDb(body.id, body.status, body.paymentStatus, trackingPayload);
-    if (!updated) {
-      return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
-    }
-    // Shipping / delivery WhatsApp automations fire only when the status actually changes
-    if (before && body.status && before.status !== updated.status && updated.customer?.phone) {
+    const extra = body.needsReview !== undefined ? { needsReview: Boolean(body.needsReview), reviewReason: body.needsReview ? before.reviewReason : "" } : undefined;
+    const updated = await updateOrderStatusInDb(before.id, undefined, body.paymentStatus, trackingPayload, extra);
+    if (!updated) return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
+
+    if (statusChanged && updated.customer?.phone) {
       const trigger = updated.status === "Shipped" ? "order_shipped" : updated.status === "Delivered" ? "order_delivered" : null;
       if (trigger) {
         emitEvent(trigger, {
@@ -191,13 +216,10 @@ export async function PUT(req: NextRequest) {
           itemCount: updated.items?.reduce((n, i) => n + (i.quantity || 1), 0),
         }).catch(() => {});
       }
-      // Zuhi Petals are earned on delivery (and referral rewards settle then)
-      if (updated.status === "Delivered") onOrderDelivered(updated).catch(() => {});
-      if (updated.status === "Cancelled") {
-        cancelOrderMessages(updated.id).catch(() => {});
-        restockCancelledOrder(updated).catch(() => {});
-        onOrderCancelled(updated).catch(() => {});
-      }
+    }
+    if (statusChanged && updated.status === "Cancelled") {
+      cancelOrderMessages(updated.id).catch(() => {});
+      await restockCancelledOrder(updated);
     }
     logAudit(req, "Updated order", `${updated.id} → ${updated.status}${body.paymentStatus ? ` / ${body.paymentStatus}` : ""}`).catch(() => {});
 

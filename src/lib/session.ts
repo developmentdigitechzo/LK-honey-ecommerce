@@ -10,6 +10,15 @@ import { dataDir } from "./data-dir";
 
 export const ADMIN_COOKIE = "lk_admin_session";
 export const CUSTOMER_COOKIE = "lk_customer_session";
+export const OAUTH_STATE_COOKIE = "lk_oauth_state";
+
+/** Constant-time compare of the OAuth `state` cookie with the value Google echoed back. */
+export function oauthStateMatches(cookieValue: string | undefined | null, returned: string | undefined | null): boolean {
+  if (!cookieValue || !returned || cookieValue.length < 16) return false;
+  const a = crypto.createHash("sha256").update(cookieValue).digest();
+  const b = crypto.createHash("sha256").update(returned).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 const ADMIN_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 const CUSTOMER_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days

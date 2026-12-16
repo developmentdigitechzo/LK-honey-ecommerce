@@ -1,1116 +1,495 @@
 import fs from "fs";
 import path from "path";
-import { Product } from "@/types";
-import { getDbPool } from "./db";
+import type { PoolClient } from "pg";
+import type { Product, ProductPriceTier, ProductVariant } from "@/types";
+import { getDbPool, withTransaction } from "./db";
+import { dataDir, seedDir } from "./data-dir";
 
-const DATA_FILE = path.join(process.cwd(), "src", "data", "custom-products.json");
+/**
+ * Product catalogue store.
+ *  - PostgreSQL (`products` table, see db/schema.sql) when DATABASE_URL is set.
+ *  - Otherwise the JSON file src/data/custom-products.json (dev/demo only; the committed file is the LK seed).
+ *
+ * Stock: `stock` (product, used when there are no variants) and `variants[].stock` are either a number
+ * (enforced) or null/undefined (not tracked). Stock changes only through decrementStockForItems /
+ * incrementStockForItems, which are atomic (row lock in Postgres, in-process lock for the JSON file).
+ */
 
-let hasImagesColumnCache: boolean | null = null;
-let hasMaxOrderQtyColumnCache: boolean | null = null;
-let hasPriceTiersColumnCache: boolean | null = null;
+const FILE = "custom-products.json";
 
-async function checkHasPriceTiersColumn(pool: any): Promise<boolean> {
-  if (hasPriceTiersColumnCache !== null) return hasPriceTiersColumnCache;
-  if (!pool) return false;
+/* ------------------------------------------------------------------ helpers */
+
+const toNum = (v: unknown): number | undefined => {
+  if (v === null || v === undefined || v === "") return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+};
+const money = (v: unknown): number => {
+  const n = toNum(v);
+  return n !== undefined && n > 0 ? Math.round(n * 100) / 100 : 0;
+};
+/** null/undefined/"" → null (not tracked); otherwise a whole number ≥ 0. */
+const stockVal = (v: unknown): number | null => {
+  const n = toNum(v);
+  return n === undefined ? null : Math.max(0, Math.floor(n));
+};
+const posIntOrNull = (v: unknown): number | null => {
+  const n = toNum(v);
+  return n !== undefined && n > 0 ? Math.floor(n) : null;
+};
+const parseJson = <T>(v: unknown, fallback: T): T => {
+  if (v === null || v === undefined) return fallback;
+  if (typeof v !== "string") return v as T;
   try {
-    await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS price_tiers JSONB DEFAULT '[]'::jsonb;`).catch(() => {});
-    const res = await pool.query(`
-      SELECT 1 FROM information_schema.columns
-      WHERE table_name = 'products' AND column_name = 'price_tiers'
-      LIMIT 1;
-    `);
-    hasPriceTiersColumnCache = res.rows.length > 0;
-    return hasPriceTiersColumnCache;
+    return JSON.parse(v) as T;
   } catch {
-    return false;
+    return fallback;
   }
+};
+const strList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, 30) : [];
+
+export function slugify(s: string): string {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 100);
 }
 
-async function checkHasMaxOrderQtyColumn(pool: any): Promise<boolean> {
-  if (hasMaxOrderQtyColumnCache !== null) return hasMaxOrderQtyColumnCache;
-  if (!pool) return false;
-  try {
-    await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS max_order_quantity INT DEFAULT NULL;`).catch(() => {});
-    const res = await pool.query(`
-      SELECT 1 FROM information_schema.columns
-      WHERE table_name = 'products' AND column_name = 'max_order_quantity'
-      LIMIT 1;
-    `);
-    hasMaxOrderQtyColumnCache = res.rows.length > 0;
-    return hasMaxOrderQtyColumnCache;
-  } catch {
-    return false;
+export function normalizeVariants(raw: unknown): ProductVariant[] {
+  const list = parseJson<any[]>(raw, []);
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: ProductVariant[] = [];
+  for (const v of list) {
+    const size = String(v?.size ?? "").trim().slice(0, 60);
+    if (!size || seen.has(size.toLowerCase())) continue;
+    seen.add(size.toLowerCase());
+    const variant: ProductVariant = { size };
+    const price = money(v?.price);
+    if (price > 0) variant.price = price;
+    const mrp = money(v?.mrp);
+    if (mrp > 0) variant.mrp = mrp;
+    const stock = stockVal(v?.stock);
+    if (stock !== null) variant.stock = stock;
+    const max = posIntOrNull(v?.maxOrderQuantity);
+    if (max !== null) variant.maxOrderQuantity = max;
+    if (v?.sku) variant.sku = String(v.sku).trim().slice(0, 60);
+    const grams = posIntOrNull(v?.weightGrams);
+    if (grams !== null) variant.weightGrams = grams;
+    if (toNum(v?.imageIndex) !== undefined) variant.imageIndex = Math.max(0, Math.floor(Number(v.imageIndex)));
+    if (v?.color) variant.color = String(v.color).slice(0, 30);
+    out.push(variant);
   }
+  return out;
 }
 
-async function checkHasImagesColumn(pool: any): Promise<boolean> {
-  if (hasImagesColumnCache !== null) return hasImagesColumnCache;
-  if (!pool) return false;
-  try {
-    // Attempt auto-migration if user has ALTER TABLE privileges
-    await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS images JSONB DEFAULT '[]'::jsonb;`).catch(() => {});
-    await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS sales_count_mode VARCHAR(20) DEFAULT 'website';`).catch(() => {});
-    await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS manual_sales_count INT DEFAULT 0;`).catch(() => {});
-    await pool.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS max_order_quantity INT DEFAULT NULL;`).catch(() => {});
-
-    // Check whether the column exists in information_schema
-    const res = await pool.query(`
-      SELECT 1 FROM information_schema.columns 
-      WHERE table_name = 'products' AND column_name = 'images'
-      LIMIT 1;
-    `);
-    hasImagesColumnCache = res.rows.length > 0;
-    return hasImagesColumnCache;
-  } catch (err: any) {
-    console.warn("Could not check if images column exists:", err.message);
-    return false;
-  }
+function normalizeTiers(raw: unknown): ProductPriceTier[] {
+  const list = parseJson<any[]>(raw, []);
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((t) => ({ minQty: Math.floor(Number(t?.minQty) || 0), price: money(t?.price) }))
+    .filter((t) => t.minQty >= 2 && t.price > 0)
+    .sort((a, b) => a.minQty - b.minQty);
 }
 
-function safeJsonParam(val: any): string | null {
-  if (val === undefined || val === null) return null;
-  if (typeof val === "string") {
-    if (!val.trim()) return null;
-    try {
-      JSON.parse(val);
-      return val;
-    } catch {
-      return JSON.stringify(val);
-    }
-  }
-  return JSON.stringify(val);
-}
-
-export function syncProductToPostgres(p: Product): void {
-  try {
-    const pool = getDbPool();
-    if (!pool) return;
-
-    checkHasImagesColumn(pool).then((hasImages) => {
-      const imagesArr = Array.isArray(p.images) && p.images.length > 0
-        ? p.images
-        : (p.image ? [p.image] : ["/images/zuhi/cat-modal-hijabs.svg"]);
-
-      let query = "";
-      let values: any[] = [];
-
-      if (hasImages) {
-        query = `
-          INSERT INTO products (
-            id, slug, name, weight, price, original_price, mrp, image,
-            category_name, category_slug, rating, review_count, description,
-            in_stock, stock, organic_cert, badge, hsn_code, is_featured,
-            benefits, nutrition, variants, status, images, meta_title, meta_description,
-            sales_count_mode, manual_sales_count
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-            $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
-            $27, $28
-          )
-          ON CONFLICT (id) DO UPDATE SET
-            slug = EXCLUDED.slug,
-            name = EXCLUDED.name,
-            weight = EXCLUDED.weight,
-            price = EXCLUDED.price,
-            original_price = EXCLUDED.original_price,
-            mrp = EXCLUDED.mrp,
-            image = EXCLUDED.image,
-            category_name = EXCLUDED.category_name,
-            category_slug = EXCLUDED.category_slug,
-            rating = EXCLUDED.rating,
-            review_count = EXCLUDED.review_count,
-            description = EXCLUDED.description,
-            in_stock = EXCLUDED.in_stock,
-            stock = EXCLUDED.stock,
-            organic_cert = EXCLUDED.organic_cert,
-            badge = EXCLUDED.badge,
-            hsn_code = EXCLUDED.hsn_code,
-            is_featured = EXCLUDED.is_featured,
-            benefits = EXCLUDED.benefits,
-            nutrition = EXCLUDED.nutrition,
-            variants = EXCLUDED.variants,
-            status = EXCLUDED.status,
-            images = EXCLUDED.images,
-            meta_title = EXCLUDED.meta_title,
-            meta_description = EXCLUDED.meta_description,
-            sales_count_mode = EXCLUDED.sales_count_mode,
-            manual_sales_count = EXCLUDED.manual_sales_count,
-            updated_at = CURRENT_TIMESTAMP;
-        `;
-        values = [
-          p.id,
-          p.slug,
-          p.name,
-          p.weight || null,
-          p.price || 0,
-          p.originalPrice || p.price || 0,
-          p.mrp || p.originalPrice || p.price || 0,
-          p.image || imagesArr[0] || null,
-          p.category || null,
-          p.categorySlug || null,
-          p.rating || 5.0,
-          p.reviewCount || 0,
-          p.description || null,
-          p.inStock !== false,
-          p.stock !== undefined ? p.stock : 50,
-          p.organicCert || null,
-          p.badge || null,
-          p.hsnCode || null,
-          Boolean(p.isFeatured),
-          p.benefits ? JSON.stringify(p.benefits) : null,
-          p.nutrition ? JSON.stringify(p.nutrition) : null,
-          p.variants ? JSON.stringify(p.variants) : null,
-          p.status || "Published",
-          JSON.stringify(imagesArr),
-          p.metaTitle || p.name || null,
-          p.metaDescription || p.description || null,
-          p.salesCountMode || "website",
-          p.manualSalesCount !== undefined ? Math.max(0, Number(p.manualSalesCount)) : 0,
-        ];
-      } else {
-        query = `
-          INSERT INTO products (
-            id, slug, name, weight, price, original_price, mrp, image,
-            category_name, category_slug, rating, review_count, description,
-            in_stock, stock, organic_cert, badge, hsn_code, is_featured,
-            benefits, nutrition, variants, status, meta_title, meta_description,
-            sales_count_mode, manual_sales_count
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-            $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25,
-            $26, $27
-          )
-          ON CONFLICT (id) DO UPDATE SET
-            slug = EXCLUDED.slug,
-            name = EXCLUDED.name,
-            weight = EXCLUDED.weight,
-            price = EXCLUDED.price,
-            original_price = EXCLUDED.original_price,
-            mrp = EXCLUDED.mrp,
-            image = EXCLUDED.image,
-            category_name = EXCLUDED.category_name,
-            category_slug = EXCLUDED.category_slug,
-            rating = EXCLUDED.rating,
-            review_count = EXCLUDED.review_count,
-            description = EXCLUDED.description,
-            in_stock = EXCLUDED.in_stock,
-            stock = EXCLUDED.stock,
-            organic_cert = EXCLUDED.organic_cert,
-            badge = EXCLUDED.badge,
-            hsn_code = EXCLUDED.hsn_code,
-            is_featured = EXCLUDED.is_featured,
-            benefits = EXCLUDED.benefits,
-            nutrition = EXCLUDED.nutrition,
-            variants = EXCLUDED.variants,
-            status = EXCLUDED.status,
-            meta_title = EXCLUDED.meta_title,
-            meta_description = EXCLUDED.meta_description,
-            sales_count_mode = EXCLUDED.sales_count_mode,
-            manual_sales_count = EXCLUDED.manual_sales_count,
-            updated_at = CURRENT_TIMESTAMP;
-        `;
-        values = [
-          p.id,
-          p.slug,
-          p.name,
-          p.weight || null,
-          p.price || 0,
-          p.originalPrice || p.price || 0,
-          p.mrp || p.originalPrice || p.price || 0,
-          p.image || imagesArr[0] || null,
-          p.category || null,
-          p.categorySlug || null,
-          p.rating || 5.0,
-          p.reviewCount || 0,
-          p.description || null,
-          p.inStock !== false,
-          p.stock !== undefined ? p.stock : 50,
-          p.organicCert || null,
-          p.badge || null,
-          p.hsnCode || null,
-          Boolean(p.isFeatured),
-          p.benefits ? JSON.stringify(p.benefits) : null,
-          p.nutrition ? JSON.stringify(p.nutrition) : null,
-          p.variants ? JSON.stringify(p.variants) : null,
-          p.status || "Published",
-          p.metaTitle || p.name || null,
-          p.metaDescription || p.description || null,
-          p.salesCountMode || "website",
-          p.manualSalesCount !== undefined ? Math.max(0, Number(p.manualSalesCount)) : 0,
-        ];
-      }
-
-      pool.query(query, values).catch((err) => {
-        console.error("Failed to sync product to PostgreSQL:", err.message);
-      });
-    }).catch(() => {});
-  } catch (err: any) {
-    console.error("Error in syncProductToPostgres:", err.message);
-  }
-}
-
-export function mapDbRowToProduct(row: any): Product {
-  let images: string[] = [];
-  if (Array.isArray(row.images)) {
-    images = row.images;
-  } else if (typeof row.images === "string") {
-    try {
-      const parsed = JSON.parse(row.images);
-      if (Array.isArray(parsed)) {
-        images = parsed;
-      } else if (typeof parsed === "string") {
-        images = [parsed];
-      }
-    } catch {
-      if (row.images.startsWith("/") || row.images.startsWith("http")) {
-        images = [row.images];
-      }
-    }
-  }
-
-  if (images.length === 0 && row.image) {
-    images = [row.image];
-  }
-  if (images.length === 0) {
-    images = ["/images/zuhi/cat-modal-hijabs.svg"];
-  }
-
-  const primaryImage = images[0] || row.image || "/images/zuhi/cat-modal-hijabs.svg";
+/**
+ * Builds a clean Product from any input (admin form, JSON file, DB row already mapped).
+ * Display fields `weight` / `price` / `mrp` mirror the first variant when variants exist.
+ */
+export function normalizeProduct(input: Partial<Product> & Record<string, any>, existing?: Product | null): Product {
+  const merged: Record<string, any> = { ...(existing || {}), ...input };
+  const variants = normalizeVariants(merged.variants);
+  const first = variants[0];
+  const name = String(merged.name || "").trim().slice(0, 160) || "Untitled product";
+  const images = strList(merged.images);
+  const image = String(merged.image || images[0] || "").trim();
+  const status = ["Published", "Draft", "Unpublished"].includes(merged.status) ? merged.status : "Draft";
 
   return {
-    id: String(row.id),
-    slug: String(row.slug || ""),
-    name: String(row.name || "Untitled Product"),
-    weight: row.weight || undefined,
-    price: Number(row.price) || 0,
-    originalPrice: row.original_price && Number(row.original_price) > 0 ? Number(row.original_price) : undefined,
-    mrp: row.mrp && Number(row.mrp) > 0 ? Number(row.mrp) : undefined,
-    image: primaryImage,
-    images,
-    category: row.category_name || "Jersey Hijabs",
-    categorySlug: row.category_slug || "cotton-collection",
-    rating: Number(row.rating) || 5.0,
-    reviewCount: Number(row.review_count) || 0,
-    description: row.description || "",
-    inStock: row.stock !== undefined && row.stock !== null ? Number(row.stock) > 0 : Boolean(row.in_stock),
-    stock: Math.max(0, Number(row.stock) || 0),
-    organicCert: row.organic_cert || undefined,
-    badge: row.badge || undefined,
-    hsnCode: row.hsn_code || undefined,
-    isFeatured: Boolean(row.is_featured),
-    benefits: Array.isArray(row.benefits)
-      ? row.benefits
-      : typeof row.benefits === "string"
-      ? (() => { try { return JSON.parse(row.benefits); } catch { return []; } })()
-      : [],
-    nutrition: row.nutrition || undefined,
-    variants: Array.isArray(row.variants)
-      ? row.variants
-      : typeof row.variants === "string"
-      ? (() => { try { return JSON.parse(row.variants); } catch { return []; } })()
-      : [],
-    status: row.status || "Published",
-    salesCountMode: (row.sales_count_mode === "manual" ? "manual" : "website") as "website" | "manual",
-    manualSalesCount: Number(row.manual_sales_count) || 0,
-    maxOrderQuantity:
-      row.max_order_quantity !== null && row.max_order_quantity !== undefined && Number(row.max_order_quantity) > 0
-        ? Math.floor(Number(row.max_order_quantity))
-        : null,
-    priceTiers: Array.isArray(row.price_tiers)
-      ? row.price_tiers
-      : typeof row.price_tiers === "string"
-      ? (() => { try { return JSON.parse(row.price_tiers); } catch { return []; } })()
-      : [],
-    metaTitle: row.meta_title || row.name || undefined,
-    metaDescription: row.meta_description || row.description || undefined,
+    id: String(merged.id || `prod-${Date.now().toString(36)}`),
+    slug: slugify(merged.slug || name) || `product-${Date.now().toString(36)}`,
+    name,
+    weight: String(first?.size || merged.weight || "").trim(),
+    price: first ? first.price || 0 : money(merged.price),
+    originalPrice: first ? first.mrp || undefined : money(merged.originalPrice ?? merged.mrp) || undefined,
+    mrp: first ? first.mrp || undefined : money(merged.mrp ?? merged.originalPrice) || undefined,
+    image,
+    images: images.length ? images : image ? [image] : [],
+    category: String(merged.category || "").trim(),
+    categorySlug: slugify(merged.categorySlug || merged.category || ""),
+    // Ratings are never invented: they come only from approved reviews.
+    rating: Math.max(0, Math.min(5, Number(merged.rating) || 0)),
+    reviewCount: Math.max(0, Math.floor(Number(merged.reviewCount) || 0)),
+    description: String(merged.description || "").slice(0, 10000),
+    inStock: merged.inStock !== false,
+    certification: merged.certification ? String(merged.certification).slice(0, 160) : undefined,
+    badge: merged.badge ? String(merged.badge).slice(0, 40) : undefined,
+    isFeatured: Boolean(merged.isFeatured),
+    salesCountMode: merged.salesCountMode === "manual" ? "manual" : "website",
+    manualSalesCount: Math.max(0, Math.floor(Number(merged.manualSalesCount) || 0)),
+    benefits: strList(merged.benefits),
+    highlights: strList(merged.highlights),
+    nutrition: merged.nutrition && typeof merged.nutrition === "object" ? merged.nutrition : undefined,
+    status,
+    stock: variants.length ? null : stockVal(merged.stock),
+    variants,
+    weightGrams: posIntOrNull(merged.weightGrams) ?? undefined,
+    maxOrderQuantity: posIntOrNull(merged.maxOrderQuantity),
+    priceTiers: normalizeTiers(merged.priceTiers),
+    hsnCode: merged.hsnCode ? String(merged.hsnCode).trim().slice(0, 20) : undefined,
+    sortOrder: toNum(merged.sortOrder) !== undefined ? Math.floor(Number(merged.sortOrder)) : undefined,
+    metaTitle: merged.metaTitle ? String(merged.metaTitle).slice(0, 160) : undefined,
+    metaDescription: merged.metaDescription ? String(merged.metaDescription).slice(0, 320) : undefined,
   };
 }
 
-export async function getProductsFromDb(status?: string): Promise<Product[]> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      await checkHasImagesColumn(pool);
-      // One-time catalogue top-up (Handbags Collection + the Signature handbag product)
-      await import("./seed-sync").then((m) => m.ensureStarterSeeds()).catch(() => {});
-      // Auto-heal any products where stock was refilled (> 0) but in_stock was stuck as false
-      await pool.query("UPDATE products SET in_stock = true WHERE stock > 0 AND in_stock = false;").catch(() => {});
-      await pool.query("UPDATE products SET in_stock = false WHERE stock = 0 AND in_stock = true;").catch(() => {});
-
-      const res = await pool.query(
-        "SELECT * FROM products ORDER BY is_featured DESC, created_at DESC, id ASC"
-      );
-      const prods = res.rows.map(mapDbRowToProduct);
-      if (status === "published") {
-        return prods.filter((p) => p.status !== "Unpublished");
-      }
-      return prods;
-    } catch (err: any) {
-      console.error("Error fetching products from DB:", err.message);
-    }
-  }
-  return status === "published" ? getPublishedProducts() : getAllProducts();
+export function mapDbRowToProduct(row: any): Product {
+  return normalizeProduct({
+    id: String(row.id),
+    slug: row.slug,
+    name: row.name,
+    weight: row.weight,
+    price: row.price,
+    originalPrice: row.original_price,
+    mrp: row.mrp,
+    image: row.image,
+    images: parseJson<string[]>(row.images, []),
+    category: row.category_name,
+    categorySlug: row.category_slug,
+    rating: row.rating,
+    reviewCount: row.review_count,
+    description: row.description,
+    inStock: row.in_stock !== false,
+    certification: row.certification,
+    badge: row.badge,
+    isFeatured: row.is_featured,
+    salesCountMode: row.sales_count_mode,
+    manualSalesCount: row.manual_sales_count,
+    benefits: parseJson<string[]>(row.benefits, []),
+    highlights: parseJson<string[]>(row.highlights, []),
+    nutrition: parseJson<any>(row.nutrition, undefined),
+    status: row.status,
+    stock: row.stock,
+    variants: parseJson<any[]>(row.variants, []),
+    weightGrams: row.weight_grams,
+    maxOrderQuantity: row.max_order_quantity,
+    priceTiers: parseJson<any[]>(row.price_tiers, []),
+    hsnCode: row.hsn_code,
+    sortOrder: row.sort_order,
+    metaTitle: row.meta_title,
+    metaDescription: row.meta_description,
+  } as any);
 }
 
-export async function getProductByIdFromDb(id: string): Promise<Product | null> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      await checkHasImagesColumn(pool);
-      // Auto-heal any products where stock was refilled (> 0) but in_stock was stuck as false
-      await pool.query("UPDATE products SET in_stock = true WHERE stock > 0 AND in_stock = false;").catch(() => {});
-      await pool.query("UPDATE products SET in_stock = false WHERE stock = 0 AND in_stock = true;").catch(() => {});
+const COLUMNS = [
+  "id", "slug", "name", "weight", "price", "original_price", "mrp", "image", "images", "category_name", "category_slug",
+  "rating", "review_count", "description", "in_stock", "stock", "certification", "badge", "hsn_code", "is_featured",
+  "benefits", "highlights", "nutrition", "variants", "status", "sales_count_mode", "manual_sales_count",
+  "max_order_quantity", "price_tiers", "sort_order", "weight_grams", "meta_title", "meta_description",
+] as const;
 
-      const res = await pool.query("SELECT * FROM products WHERE id = $1", [id]);
-      if (res.rows.length > 0) return mapDbRowToProduct(res.rows[0]);
-      return null;
-    } catch (err: any) {
-      console.error("Error fetching product by id from DB:", err.message);
-    }
-  }
-  return getProductById(id) || null;
+function productToRow(p: Product): any[] {
+  return [
+    p.id, p.slug, p.name, p.weight || null, p.price || 0, p.originalPrice || null, p.mrp || null, p.image || null,
+    JSON.stringify(p.images || []), p.category || null, p.categorySlug || null, p.rating || 0, p.reviewCount || 0,
+    p.description || "", p.inStock !== false, p.stock ?? null, p.certification || null, p.badge || null, p.hsnCode || null,
+    Boolean(p.isFeatured), JSON.stringify(p.benefits || []), JSON.stringify(p.highlights || []),
+    p.nutrition ? JSON.stringify(p.nutrition) : null, JSON.stringify(p.variants || []), p.status || "Draft",
+    p.salesCountMode || "website", p.manualSalesCount || 0, p.maxOrderQuantity ?? null, JSON.stringify(p.priceTiers || []),
+    p.sortOrder ?? null, p.weightGrams ?? null, p.metaTitle || null, p.metaDescription || null,
+  ];
 }
 
-export async function getProductBySlugFromDb(slug: string): Promise<Product | null> {
-  const clean = decodeURIComponent(slug).toLowerCase().trim();
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      await checkHasImagesColumn(pool);
-      // Auto-heal any products where stock was refilled (> 0) but in_stock was stuck as false
-      await pool.query("UPDATE products SET in_stock = true WHERE stock > 0 AND in_stock = false;").catch(() => {});
-      await pool.query("UPDATE products SET in_stock = false WHERE stock = 0 AND in_stock = true;").catch(() => {});
-
-      const res = await pool.query(
-        "SELECT * FROM products WHERE LOWER(TRIM(slug)) = $1 OR LOWER(TRIM(id)) = $1 LIMIT 1",
-        [clean]
-      );
-      if (res.rows.length > 0) return mapDbRowToProduct(res.rows[0]);
-    } catch (err: any) {
-      console.error("Error fetching product by slug from DB:", err.message);
-    }
-  }
-  return getProductBySlug(slug) || null;
-}
-
-export async function addProductToDb(body: any): Promise<Product> {
-  const pool = getDbPool();
-  const id = body.id || `prod-${Date.now()}`;
-  const slug =
-    body.slug ||
-    (body.name || "new-product")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-
-  const categoryName = body.category || "Jersey Hijabs";
-  const categorySlug = body.categorySlug || getCategorySlugByName(categoryName);
-  const mainVariant = body.variants && body.variants.length > 0 ? body.variants[0] : null;
-  const finalWeight = body.weight || mainVariant?.size || "Standard";
-  const finalPrice = Number(body.price) || Number(mainVariant?.price) || 0;
-  const finalMrp =
-    Number(body.mrp) > 0
-      ? Number(body.mrp)
-      : Number(mainVariant?.mrp) > 0
-      ? Number(mainVariant?.mrp)
-      : Number(body.originalPrice) > 0
-      ? Number(body.originalPrice)
-      : 0;
-  const fallbackImage = body.image || body.images?.[0] || "/images/zuhi/cat-modal-hijabs.svg";
-
-  const stockQty = body.stock !== undefined ? Math.max(0, Number(body.stock)) : 50;
-  const inStockVal = stockQty > 0 && body.inStock !== false;
-
-  const imagesArr = Array.isArray(body.images) && body.images.length > 0
-    ? body.images
-    : (body.image ? [body.image] : [fallbackImage]);
-
-  if (pool) {
-    try {
-      const hasImages = await checkHasImagesColumn(pool);
-      let query = "";
-      let values: any[] = [];
-
-      if (hasImages) {
-        query = `
-          INSERT INTO products (
-            id, slug, name, weight, price, original_price, mrp, image,
-            category_name, category_slug, rating, review_count, description,
-            in_stock, stock, organic_cert, badge, hsn_code, is_featured,
-            benefits, nutrition, variants, status, images, meta_title, meta_description
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-            $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26
-          ) RETURNING *;
-        `;
-        values = [
-          id,
-          slug,
-          body.name.trim(),
-          finalWeight,
-          finalPrice,
-          finalMrp,
-          finalMrp,
-          imagesArr[0] || fallbackImage,
-          categoryName,
-          categorySlug,
-          body.rating || 5.0,
-          body.reviewCount || 0,
-          body.description || "",
-          inStockVal,
-          stockQty,
-          body.organicCert || null,
-          body.badge || null,
-          body.hsnCode || null,
-          Boolean(body.isFeatured),
-          body.benefits ? JSON.stringify(body.benefits) : JSON.stringify([]),
-          body.nutrition ? JSON.stringify(body.nutrition) : null,
-          body.variants ? JSON.stringify(body.variants) : JSON.stringify([]),
-          body.status || "Published",
-          JSON.stringify(imagesArr),
-          body.metaTitle || body.name.trim(),
-          body.metaDescription || body.description || "",
-        ];
-      } else {
-        query = `
-          INSERT INTO products (
-            id, slug, name, weight, price, original_price, mrp, image,
-            category_name, category_slug, rating, review_count, description,
-            in_stock, stock, organic_cert, badge, hsn_code, is_featured,
-            benefits, nutrition, variants, status, meta_title, meta_description
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-            $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25
-          ) RETURNING *;
-        `;
-        values = [
-          id,
-          slug,
-          body.name.trim(),
-          finalWeight,
-          finalPrice,
-          finalMrp,
-          finalMrp,
-          imagesArr[0] || fallbackImage,
-          categoryName,
-          categorySlug,
-          body.rating || 5.0,
-          body.reviewCount || 0,
-          body.description || "",
-          inStockVal,
-          stockQty,
-          body.organicCert || null,
-          body.badge || null,
-          body.hsnCode || null,
-          Boolean(body.isFeatured),
-          body.benefits ? JSON.stringify(body.benefits) : JSON.stringify([]),
-          body.nutrition ? JSON.stringify(body.nutrition) : null,
-          body.variants ? JSON.stringify(body.variants) : JSON.stringify([]),
-          body.status || "Published",
-          body.metaTitle || body.name.trim(),
-          body.metaDescription || body.description || "",
-        ];
-      }
-
-      const res = await pool.query(query, values);
-      let finalRow = res.rows[0];
-      if (await checkHasMaxOrderQtyColumn(pool)) {
-        const limitVal =
-          body.maxOrderQuantity !== undefined && body.maxOrderQuantity !== null && Number(body.maxOrderQuantity) > 0
-            ? Math.floor(Number(body.maxOrderQuantity))
-            : null;
-        const limitRes = await pool.query(
-          "UPDATE products SET max_order_quantity = $2 WHERE id = $1 RETURNING *",
-          [finalRow.id, limitVal]
-        );
-        if (limitRes.rows[0]) finalRow = limitRes.rows[0];
-      }
-      if (Array.isArray(body.priceTiers) && (await checkHasPriceTiersColumn(pool))) {
-        const tiersRes = await pool.query(
-          "UPDATE products SET price_tiers = $2 WHERE id = $1 RETURNING *",
-          [finalRow.id, JSON.stringify(body.priceTiers)]
-        );
-        if (tiersRes.rows[0]) finalRow = tiersRes.rows[0];
-      }
-      return mapDbRowToProduct(finalRow);
-    } catch (err: any) {
-      console.error("Error inserting product into DB:", err.message);
-      throw err;
-    }
-  }
-  return addProduct(body);
-}
-
-export async function updateProductInDb(id: string, updates: Partial<Product>): Promise<Product | null> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      const existingRes = await pool.query("SELECT * FROM products WHERE id = $1", [id]);
-      if (existingRes.rows.length === 0) return null;
-      const existing = existingRes.rows[0];
-
-      const categoryName = updates.category !== undefined ? updates.category : existing.category_name;
-      const categorySlug = updates.categorySlug || (updates.category ? getCategorySlugByName(updates.category) : existing.category_slug);
-      const mainVariant = updates.variants && updates.variants.length > 0 ? updates.variants[0] : null;
-      const finalWeight = updates.weight !== undefined ? updates.weight : (mainVariant?.size || existing.weight);
-      const finalPrice = updates.price !== undefined ? Number(updates.price) : (mainVariant?.price !== undefined ? Number(mainVariant.price) : Number(existing.price));
-      const finalMrp = updates.mrp !== undefined
-        ? Number(updates.mrp)
-        : (updates.originalPrice !== undefined
-            ? Number(updates.originalPrice)
-            : (mainVariant?.mrp !== undefined
-                ? Number(mainVariant.mrp)
-                : (existing.mrp !== null && existing.mrp !== undefined ? Number(existing.mrp) : (existing.original_price ? Number(existing.original_price) : finalPrice))));
-      const finalStock = updates.stock !== undefined ? Math.max(0, Number(updates.stock)) : Math.max(0, Number(existing.stock) || 0);
-      const finalInStock = updates.inStock !== undefined
-        ? (Boolean(updates.inStock) && finalStock > 0)
-        : finalStock > 0;
-
-      let existingImages: string[] = [];
-      if (Array.isArray(existing.images)) {
-        existingImages = existing.images;
-      } else if (typeof existing.images === "string") {
-        try {
-          const parsed = JSON.parse(existing.images);
-          if (Array.isArray(parsed)) existingImages = parsed;
-        } catch {}
-      }
-      if (existingImages.length === 0 && existing.image) {
-        existingImages = [existing.image];
-      }
-
-      const finalImages = updates.images !== undefined
-        ? updates.images
-        : existingImages;
-
-      const finalImage = (finalImages && finalImages.length > 0)
-        ? finalImages[0]
-        : (updates.image || existing.image || "/images/zuhi/cat-modal-hijabs.svg");
-
-      const finalFeatured = updates.isFeatured !== undefined ? Boolean(updates.isFeatured) : Boolean(existing.is_featured);
-
-      const hasImages = await checkHasImagesColumn(pool);
-      let query = "";
-      let values: any[] = [];
-
-      if (hasImages) {
-        query = `
-          UPDATE products SET
-            name = COALESCE($2, name),
-            slug = COALESCE($3, slug),
-            weight = $4,
-            price = $5,
-            original_price = $6,
-            mrp = $7,
-            image = $8,
-            category_name = $9,
-            category_slug = $10,
-            in_stock = $11,
-            stock = $12,
-            status = COALESCE($13, status),
-            hsn_code = $14,
-            is_featured = $15,
-            benefits = COALESCE($16, benefits),
-            variants = COALESCE($17, variants),
-            description = COALESCE($18, description),
-            images = COALESCE($19, images),
-            meta_title = COALESCE($20, meta_title),
-            meta_description = COALESCE($21, meta_description),
-            sales_count_mode = COALESCE($22, sales_count_mode),
-            manual_sales_count = COALESCE($23, manual_sales_count),
-            updated_at = CURRENT_TIMESTAMP
-          WHERE id = $1
-          RETURNING *;
-        `;
-        values = [
-          id,
-          updates.name !== undefined ? updates.name.trim() : null,
-          updates.slug !== undefined ? updates.slug.trim() : null,
-          finalWeight,
-          finalPrice,
-          finalMrp,
-          finalMrp,
-          finalImage,
-          categoryName,
-          categorySlug,
-          finalInStock,
-          finalStock,
-          updates.status || null,
-          updates.hsnCode !== undefined ? String(updates.hsnCode).trim() : existing.hsn_code,
-          finalFeatured,
-          updates.benefits !== undefined ? safeJsonParam(updates.benefits) : null,
-          updates.variants !== undefined ? safeJsonParam(updates.variants) : null,
-          updates.description !== undefined ? updates.description : null,
-          updates.images !== undefined ? safeJsonParam(updates.images) : null,
-          updates.metaTitle !== undefined ? updates.metaTitle : null,
-          updates.metaDescription !== undefined ? updates.metaDescription : null,
-          updates.salesCountMode !== undefined ? updates.salesCountMode : null,
-          updates.manualSalesCount !== undefined ? Math.max(0, Number(updates.manualSalesCount)) : null,
-        ];
-      } else {
-        query = `
-          UPDATE products SET
-            name = COALESCE($2, name),
-            slug = COALESCE($3, slug),
-            weight = $4,
-            price = $5,
-            original_price = $6,
-            mrp = $7,
-            image = $8,
-            category_name = $9,
-            category_slug = $10,
-            in_stock = $11,
-            stock = $12,
-            status = COALESCE($13, status),
-            hsn_code = $14,
-            is_featured = $15,
-            benefits = COALESCE($16, benefits),
-            variants = COALESCE($17, variants),
-            description = COALESCE($18, description),
-            meta_title = COALESCE($19, meta_title),
-            meta_description = COALESCE($20, meta_description),
-            sales_count_mode = COALESCE($21, sales_count_mode),
-            manual_sales_count = COALESCE($22, manual_sales_count),
-            updated_at = CURRENT_TIMESTAMP
-          WHERE id = $1
-          RETURNING *;
-        `;
-        values = [
-          id,
-          updates.name !== undefined ? updates.name.trim() : null,
-          updates.slug !== undefined ? updates.slug.trim() : null,
-          finalWeight,
-          finalPrice,
-          finalMrp,
-          finalMrp,
-          finalImage,
-          categoryName,
-          categorySlug,
-          finalInStock,
-          finalStock,
-          updates.status || null,
-          updates.hsnCode !== undefined ? String(updates.hsnCode).trim() : existing.hsn_code,
-          finalFeatured,
-          updates.benefits !== undefined ? safeJsonParam(updates.benefits) : null,
-          updates.variants !== undefined ? safeJsonParam(updates.variants) : null,
-          updates.description !== undefined ? updates.description : null,
-          updates.metaTitle !== undefined ? updates.metaTitle : null,
-          updates.metaDescription !== undefined ? updates.metaDescription : null,
-          updates.salesCountMode !== undefined ? updates.salesCountMode : null,
-          updates.manualSalesCount !== undefined ? Math.max(0, Number(updates.manualSalesCount)) : null,
-        ];
-      }
-
-      const res = await pool.query(query, values);
-      let updatedRow = res.rows[0];
-      if (updates.maxOrderQuantity !== undefined && (await checkHasMaxOrderQtyColumn(pool))) {
-        const limitVal =
-          updates.maxOrderQuantity !== null && Number(updates.maxOrderQuantity) > 0
-            ? Math.floor(Number(updates.maxOrderQuantity))
-            : null;
-        const limitRes = await pool.query(
-          "UPDATE products SET max_order_quantity = $2 WHERE id = $1 RETURNING *",
-          [id, limitVal]
-        );
-        if (limitRes.rows[0]) updatedRow = limitRes.rows[0];
-      }
-      if (updates.priceTiers !== undefined && (await checkHasPriceTiersColumn(pool))) {
-        const tiersRes = await pool.query(
-          "UPDATE products SET price_tiers = $2 WHERE id = $1 RETURNING *",
-          [id, JSON.stringify(Array.isArray(updates.priceTiers) ? updates.priceTiers : [])]
-        );
-        if (tiersRes.rows[0]) updatedRow = tiersRes.rows[0];
-      }
-      return mapDbRowToProduct(updatedRow);
-    } catch (err: any) {
-      console.error("Error updating product in DB:", err.message);
-      throw err;
-    }
-  }
-  return updateProduct(id, updates);
-}
-
-export async function deleteProductFromDb(id: string): Promise<boolean> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      const res = await pool.query("DELETE FROM products WHERE id = $1 RETURNING id", [id]);
-      return res.rows.length > 0;
-    } catch (err: any) {
-      console.error("Error deleting product from DB:", err.message);
-    }
-  }
-  return deleteProduct(id);
-}
-
-export const CATEGORY_MAP: Record<string, string> = {
-  "Chiffon Collection": "chiffon-collection",
-  "Shimmer Organza Collection": "shimmer-organza-collection",
-  "Satin Collection": "satin-collection",
-  "Cotton Collection": "cotton-collection",
-  "Stonework Collection": "stonework-collection",
-  "Luxury Collection": "luxury-collection",
-  "Head Caps": "head-caps",
-  "Hijab Essentials": "hijab-essentials",
-  "Handbags Collection": "handbags-collection",
-  // older names (before Nov 2026) still map correctly
-  "Jersey Hijabs": "cotton-collection",
-  "Premium Modal Hijabs": "cotton-collection",
-  "Chiffon & Georgette": "chiffon-collection",
-  "Satin & Silk Hijabs": "satin-collection",
-  "Instant Hijabs": "cotton-collection",
-  "Printed & Floral": "chiffon-collection",
-  "Pins & Accessories": "hijab-essentials",
-  "Gift Hampers": "luxury-collection",
-};
-
-const CATEGORIES_FILE = path.join(process.cwd(), "src", "data", "custom-categories.json");
-
-export function getCategorySlugByName(name: string): string {
-  try {
-    if (fs.existsSync(CATEGORIES_FILE)) {
-      const cats = JSON.parse(fs.readFileSync(CATEGORIES_FILE, "utf-8") || "[]");
-      const found = cats.find((c: any) => c.name?.toLowerCase() === name.toLowerCase());
-      if (found && found.slug) return found.slug;
-    }
-  } catch {}
-  return (
-    CATEGORY_MAP[name] ||
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
+async function upsertRow(p: Product): Promise<Product> {
+  const pool = getDbPool()!;
+  const placeholders = COLUMNS.map((_, i) => `$${i + 1}`).join(", ");
+  const updates = COLUMNS.filter((c) => c !== "id").map((c) => `${c} = EXCLUDED.${c}`).join(", ");
+  const res = await pool.query(
+    `INSERT INTO products (${COLUMNS.join(", ")}) VALUES (${placeholders})
+     ON CONFLICT (id) DO UPDATE SET ${updates}, updated_at = NOW() RETURNING *`,
+    productToRow(p)
   );
+  return mapDbRowToProduct(res.rows[0]);
 }
 
+/* ------------------------------------------------------------- JSON fallback */
+
+function jsonFile(): string {
+  return dataDir(FILE);
+}
+
+/** Reads the catalogue file; a missing runtime file falls back to the committed seed. */
 export function getCustomProducts(): Product[] {
   try {
-    if (!fs.existsSync(DATA_FILE)) {
-      fs.writeFileSync(DATA_FILE, "[]", "utf-8");
-      return [];
-    }
-    const content = fs.readFileSync(DATA_FILE, "utf-8");
-    return JSON.parse(content || "[]");
-  } catch (err) {
-    console.error("Error reading products DB:", err);
+    const f = fs.existsSync(jsonFile()) ? jsonFile() : seedDir(FILE);
+    if (!fs.existsSync(f)) return [];
+    const list = JSON.parse(fs.readFileSync(f, "utf-8") || "[]");
+    return Array.isArray(list) ? list.map((p: any) => normalizeProduct(p)) : [];
+  } catch (err: any) {
+    console.error("Error reading products file:", err?.message);
     return [];
   }
 }
 
 export function saveCustomProducts(products: Product[]): void {
-  try {
-    const dir = path.dirname(DATA_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(products, null, 2), "utf-8");
-  } catch (err) {
-    console.error("Error saving products DB:", err);
-  }
+  const f = jsonFile();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(products, null, 2), "utf-8");
+  fs.renameSync(tmp, f);
 }
 
-export function decrementProductStockInJson(target: string, quantity: number): void {
-  try {
-    const products = getCustomProducts();
-    const clean = target.toLowerCase().trim();
-    const p = products.find(
-      (prod) =>
-        prod.id.toLowerCase() === clean ||
-        prod.slug.toLowerCase() === clean ||
-        prod.name.toLowerCase() === clean
-    );
-    if (p) {
-      p.stock = Math.max(0, (Number(p.stock) || 0) - quantity);
-      p.inStock = p.stock > 0;
-      saveCustomProducts(products);
-    }
-  } catch (err) {
-    console.error("decrementProductStockInJson error:", err);
-  }
+// Serialises read-modify-write of the JSON file inside this process.
+let fileLock: Promise<unknown> = Promise.resolve();
+function withFileLock<T>(fn: () => T | Promise<T>): Promise<T> {
+  const run = fileLock.then(fn, fn);
+  fileLock = run.catch(() => {});
+  return run;
 }
 
-export async function decrementProductStockInDb(
-  productIdOrSlugOrName: string,
-  quantity: number,
-  variantSize?: string
-): Promise<boolean> {
-  const qty = Math.max(1, Number(quantity) || 1);
-  const target = String(productIdOrSlugOrName || "").trim();
-  if (!target) return false;
+/* ------------------------------------------------------------------- reads */
 
+const sortProducts = (list: Product[]) =>
+  [...list].sort(
+    (a, b) =>
+      (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) ||
+      Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)) ||
+      a.name.localeCompare(b.name)
+  );
+
+/** All products; pass "published" for the storefront (Draft / Unpublished are hidden). */
+export async function getProductsFromDb(status?: string): Promise<Product[]> {
+  let list: Product[];
   const pool = getDbPool();
   if (pool) {
-    try {
-      const existingRes = await pool.query(
-        `SELECT id, stock, variants FROM products
-         WHERE id = $1 OR slug = $1 OR LOWER(TRIM(name)) = LOWER(TRIM($1))
-         LIMIT 1;`,
-        [target]
-      );
-      if (existingRes.rows.length > 0) {
-        const row = existingRes.rows[0];
-        let variantsArr: any[] = [];
-        try {
-          variantsArr = Array.isArray(row.variants)
-            ? row.variants
-            : typeof row.variants === "string"
-            ? JSON.parse(row.variants)
-            : [];
-        } catch {
-          variantsArr = [];
-        }
-
-        const matchedIdx = variantSize
-          ? variantsArr.findIndex((v) => String(v?.size || "").trim() === variantSize.trim())
-          : -1;
-
-        if (matchedIdx >= 0 && typeof variantsArr[matchedIdx]?.stock === "number") {
-          variantsArr[matchedIdx] = {
-            ...variantsArr[matchedIdx],
-            stock: Math.max(0, Number(variantsArr[matchedIdx].stock) - qty),
-          };
-          const hasAllOrAny = variantsArr.some((v) => typeof v?.stock === "number");
-          const newTotalStock = hasAllOrAny
-            ? variantsArr.reduce((sum, v) => sum + (typeof v?.stock === "number" ? Math.max(0, Number(v.stock)) : 0), 0)
-            : Math.max(0, (Number(row.stock) || 0) - qty);
-          await pool.query(
-            `UPDATE products
-             SET variants = $2, stock = $3, in_stock = ($3 > 0), updated_at = CURRENT_TIMESTAMP
-             WHERE id = $1;`,
-            [row.id, JSON.stringify(variantsArr), newTotalStock]
-          );
-          return true;
-        }
-
-        await pool.query(
-          `UPDATE products
-           SET stock = GREATEST(0, stock - $1),
-               in_stock = (GREATEST(0, stock - $1) > 0),
-               updated_at = CURRENT_TIMESTAMP
-           WHERE id = $2;`,
-          [qty, row.id]
-        );
-        return true;
-      }
-    } catch (err: any) {
-      console.error("decrementProductStockInDb error:", err.message);
-    }
+    const res = await pool.query("SELECT * FROM products");
+    list = res.rows.map(mapDbRowToProduct);
+  } else {
+    list = getCustomProducts();
   }
-
-  decrementProductStockInJson(target, qty);
-  return true;
+  if (status === "published") list = list.filter((p) => p.status === "Published");
+  else if (status) list = list.filter((p) => String(p.status).toLowerCase() === status.toLowerCase());
+  return sortProducts(list);
 }
 
-// All products from Database for Admin / CRM (shows both Published and Unpublished)
+export async function getProductByIdFromDb(id: string): Promise<Product | null> {
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("SELECT * FROM products WHERE id = $1", [id]);
+    return res.rows[0] ? mapDbRowToProduct(res.rows[0]) : null;
+  }
+  return getCustomProducts().find((p) => p.id === id) || null;
+}
+
+export async function getProductBySlugFromDb(slug: string): Promise<Product | null> {
+  const clean = decodeURIComponent(String(slug || "")).toLowerCase().trim();
+  if (!clean) return null;
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("SELECT * FROM products WHERE LOWER(slug) = $1 OR LOWER(id) = $1 LIMIT 1", [clean]);
+    return res.rows[0] ? mapDbRowToProduct(res.rows[0]) : null;
+  }
+  return getCustomProducts().find((p) => p.slug.toLowerCase() === clean || p.id.toLowerCase() === clean) || null;
+}
+
+/** Sync helpers kept for older server components (JSON catalogue only). */
 export function getAllProducts(): Product[] {
   return getCustomProducts();
 }
-
-// Only Published products for Storefront / Shop (Unpublished are hidden)
 export function getPublishedProducts(): Product[] {
-  const all = getAllProducts();
-  return all.filter((p) => p.status !== "Unpublished");
+  return getCustomProducts().filter((p) => p.status === "Published");
 }
 
-export function getProductBySlug(slug: string): Product | undefined {
-  if (!slug) return undefined;
-  const cleanSlug = decodeURIComponent(slug).toLowerCase().trim();
-  const all = getAllProducts();
-  return all.find(
-    (p) =>
-      p.slug?.toLowerCase().trim() === cleanSlug ||
-      p.id?.toLowerCase().trim() === cleanSlug
-  );
+/* ------------------------------------------------------------------ writes */
+
+export async function slugTaken(slug: string, exceptId?: string): Promise<boolean> {
+  const all = await getProductsFromDb();
+  return all.some((p) => p.slug === slug && p.id !== exceptId);
 }
 
-export function getProductById(id: string): Product | undefined {
-  const all = getAllProducts();
-  return all.find((p) => p.id === id);
+export async function addProductToDb(body: Partial<Product> & Record<string, any>): Promise<Product> {
+  const product = normalizeProduct({ ...body, id: body.id || `prod-${Date.now().toString(36)}` });
+  if (!product.name || product.name === "Untitled product") throw new Error("Product name is required.");
+  if (await slugTaken(product.slug)) throw new Error(`Another product already uses the link "${product.slug}".`);
+  if (getDbPool()) return upsertRow(product);
+  return withFileLock(() => {
+    const all = getCustomProducts();
+    if (all.some((p) => p.id === product.id)) throw new Error("A product with this id already exists.");
+    all.unshift(product);
+    saveCustomProducts(all);
+    return product;
+  });
 }
 
-export function getProductsByCategory(categorySlug: string): Product[] {
-  if (!categorySlug) return [];
-  const cleanCatSlug = decodeURIComponent(categorySlug).toLowerCase().trim();
-  return getPublishedProducts().filter(
-    (p) => p.categorySlug?.toLowerCase().trim() === cleanCatSlug
-  );
-}
-
-export function getFeaturedProducts(): Product[] {
-  const published = getPublishedProducts();
-  const featured = published.filter((p) => p.isFeatured);
-  return featured.length > 0 ? featured : published.slice(0, 4);
-}
-
-export function addProduct(product: Partial<Product>): Product {
-  const custom = getCustomProducts();
-
-  const categoryName = product.category || "Jersey Hijabs";
-  const categorySlug = product.categorySlug || getCategorySlugByName(categoryName);
-
-  const fallbackImage =
-    product.image ||
-    product.images?.[0] ||
-    "/images/zuhi/cat-modal-hijabs.svg";
-
-  // If variants exist, use the first variant's size & price as the main display values
-  const mainVariant = product.variants && product.variants.length > 0 ? product.variants[0] : null;
-  const finalWeight = product.weight || mainVariant?.size || "500g";
-  const finalPrice = Number(product.price) || Number(mainVariant?.price) || 0;
-  const finalMrp = Number(product.mrp) || Number(mainVariant?.mrp) || Number(product.originalPrice) || finalPrice;
-
-  const newProduct: Product = {
-    id: product.id || `custom-${Date.now()}`,
-    slug:
-      product.slug ||
-      (product.name || "new-product")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, ""),
-    name: product.name || "Untitled Product",
-    weight: finalWeight,
-    price: finalPrice,
-    originalPrice: finalMrp,
-    mrp: finalMrp,
-    image: fallbackImage,
-    images: product.images && product.images.length > 0 ? product.images : [fallbackImage],
-    category: categoryName,
-    categorySlug: categorySlug,
-    rating: product.rating || 5.0,
-    reviewCount: product.reviewCount || 0,
-    description: product.description || "",
-    inStock: product.inStock !== undefined ? product.inStock : (Number(product.stock) > 0 || true),
-    stock: product.stock !== undefined ? Number(product.stock) : 50,
-    status: product.status || "Published",
-    variants: product.variants || [],
-    organicCert: product.organicCert || "100% Certified Organic",
-    badge: product.badge || "New",
-    isFeatured: Boolean(product.isFeatured),
-    salesCountMode: product.salesCountMode || "website",
-    manualSalesCount: product.manualSalesCount !== undefined ? Math.max(0, Number(product.manualSalesCount)) : 0,
-    benefits: Array.isArray(product.benefits)
-      ? product.benefits.map((b) => String(b).trim()).filter(Boolean)
-      : [],
-    shippingAmount: product.shippingAmount !== undefined ? Number(product.shippingAmount) : 40,
-    maxOrderQuantity:
-      product.maxOrderQuantity !== undefined && product.maxOrderQuantity !== null && Number(product.maxOrderQuantity) > 0
-        ? Math.floor(Number(product.maxOrderQuantity))
-        : null,
-    priceTiers: Array.isArray(product.priceTiers) ? product.priceTiers : [],
-    hsnCode: product.hsnCode !== undefined ? String(product.hsnCode).trim() : "",
-    nutrition: product.nutrition || undefined,
-    metaTitle: product.metaTitle || product.name || undefined,
-    metaDescription: product.metaDescription || product.description || undefined,
-  };
-
-  // Add to the front of DB list
-  custom.unshift(newProduct);
-  saveCustomProducts(custom);
-  syncProductToPostgres(newProduct);
-
-  return newProduct;
-}
-
-export function updateProduct(id: string, updates: Partial<Product>): Product | null {
-  const custom = getCustomProducts();
-  const index = custom.findIndex((p) => p.id === id);
-
-  if (index === -1) {
-    return null;
+export async function updateProductInDb(id: string, updates: Partial<Product> & Record<string, any>): Promise<Product | null> {
+  const existing = await getProductByIdFromDb(id);
+  if (!existing) return null;
+  const { id: _ignored, ...rest } = updates;
+  const next = normalizeProduct({ ...rest, id }, existing);
+  if (next.slug !== existing.slug && (await slugTaken(next.slug, id))) {
+    throw new Error(`Another product already uses the link "${next.slug}".`);
   }
-
-  const categoryName = updates.category;
-  const categorySlug = categoryName ? (updates.categorySlug || getCategorySlugByName(categoryName)) : undefined;
-
-  const mainVariant = updates.variants && updates.variants.length > 0 ? updates.variants[0] : null;
-  const finalWeight = updates.weight || mainVariant?.size;
-  const finalPrice = updates.price !== undefined ? Number(updates.price) : (mainVariant?.price !== undefined ? Number(mainVariant.price) : undefined);
-  const finalMrp = updates.mrp !== undefined ? Number(updates.mrp) : (mainVariant?.mrp !== undefined ? Number(mainVariant.mrp) : undefined);
-
-  const existing = custom[index];
-  const updated: Product = {
-    ...existing,
-    ...updates,
-    category: categoryName || existing.category,
-    categorySlug: categorySlug || existing.categorySlug,
-    weight: finalWeight || existing.weight,
-    price: finalPrice !== undefined ? finalPrice : existing.price,
-    originalPrice: finalMrp !== undefined ? finalMrp : (existing.originalPrice || existing.price),
-    mrp: finalMrp !== undefined ? finalMrp : (existing.mrp || existing.price),
-    stock: updates.stock !== undefined ? Number(updates.stock) : existing.stock,
-    inStock: updates.stock !== undefined ? Number(updates.stock) > 0 : existing.inStock,
-    status: updates.status || existing.status || "Published",
-    variants: updates.variants || existing.variants || [],
-    benefits: updates.benefits !== undefined
-      ? (Array.isArray(updates.benefits) ? updates.benefits.map((b) => String(b).trim()).filter(Boolean) : [])
-      : existing.benefits || [],
-    images: updates.images || existing.images || [existing.image],
-    image: updates.image || (updates.images && updates.images[0]) || existing.image,
-    hsnCode: updates.hsnCode !== undefined ? String(updates.hsnCode).trim() : (existing.hsnCode || ""),
-    maxOrderQuantity:
-      updates.maxOrderQuantity !== undefined
-        ? (updates.maxOrderQuantity !== null && Number(updates.maxOrderQuantity) > 0 ? Math.floor(Number(updates.maxOrderQuantity)) : null)
-        : (existing.maxOrderQuantity ?? null),
-    priceTiers: updates.priceTiers !== undefined
-      ? (Array.isArray(updates.priceTiers) ? updates.priceTiers : [])
-      : (existing.priceTiers || []),
-    isFeatured: updates.isFeatured !== undefined ? Boolean(updates.isFeatured) : Boolean(existing.isFeatured),
-    salesCountMode: updates.salesCountMode !== undefined ? updates.salesCountMode : (existing.salesCountMode || "website"),
-    manualSalesCount: updates.manualSalesCount !== undefined ? Math.max(0, Number(updates.manualSalesCount)) : (existing.manualSalesCount || 0),
-    metaTitle: updates.metaTitle !== undefined ? updates.metaTitle : existing.metaTitle,
-    metaDescription: updates.metaDescription !== undefined ? updates.metaDescription : existing.metaDescription,
-  };
-
-  custom[index] = updated;
-  saveCustomProducts(custom);
-  syncProductToPostgres(updated);
-  return updated;
+  if (getDbPool()) return upsertRow(next);
+  return withFileLock(() => {
+    const all = getCustomProducts();
+    const i = all.findIndex((p) => p.id === id);
+    if (i < 0) return null;
+    all[i] = next;
+    saveCustomProducts(all);
+    return next;
+  });
 }
 
-export function deleteProduct(id: string): boolean {
-  const custom = getCustomProducts();
-  const filtered = custom.filter((p) => p.id !== id);
-  if (filtered.length !== custom.length) {
-    saveCustomProducts(filtered);
-    deleteProductFromDb(id).catch(() => {});
+export async function deleteProductFromDb(id: string): Promise<boolean> {
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("DELETE FROM products WHERE id = $1 RETURNING id", [id]);
+    return res.rows.length > 0;
+  }
+  return withFileLock(() => {
+    const all = getCustomProducts();
+    const next = all.filter((p) => p.id !== id);
+    if (next.length === all.length) return false;
+    saveCustomProducts(next);
     return true;
+  });
+}
+
+/* ------------------------------------------------------------------- stock */
+
+export interface StockLine {
+  id: string;
+  /** Variant size ("500 g"); ignored for products without variants. */
+  weight?: string;
+  quantity: number;
+}
+export interface StockShortage {
+  id: string;
+  weight?: string;
+  requested: number;
+  available: number;
+}
+export type StockResult = { ok: true } | { ok: false; shortages: StockShortage[] };
+
+/**
+ * Applies stock deltas to an in-memory product list. Pure: returns the changed products and any shortages.
+ * delta < 0 = sale, delta > 0 = restock. Untracked stock (null/undefined) is never changed.
+ */
+export function applyStockDeltas(
+  products: Product[],
+  lines: StockLine[],
+  direction: -1 | 1
+): { changed: Map<string, Product>; shortages: StockShortage[]; backInStock: string[] } {
+  const byId = new Map(products.map((p) => [p.id, JSON.parse(JSON.stringify(p)) as Product]));
+  const changed = new Map<string, Product>();
+  const shortages: StockShortage[] = [];
+  const backInStock: string[] = [];
+  for (const line of lines) {
+    const qty = Math.max(0, Math.floor(Number(line.quantity) || 0));
+    const p = byId.get(line.id);
+    if (!p || qty === 0) continue;
+    const variants = p.variants || [];
+    if (variants.length) {
+      const want = String(line.weight || variants[0].size).trim().toLowerCase();
+      const v = variants.find((x) => x.size.trim().toLowerCase() === want);
+      if (!v || typeof v.stock !== "number") continue; // unknown pack or not tracked
+      const next = v.stock + direction * qty;
+      if (next < 0) {
+        shortages.push({ id: p.id, weight: v.size, requested: qty, available: v.stock });
+        continue;
+      }
+      if (direction === 1 && v.stock <= 0 && next > 0) backInStock.push(p.id);
+      v.stock = next;
+    } else {
+      if (typeof p.stock !== "number") continue;
+      const next = p.stock + direction * qty;
+      if (next < 0) {
+        shortages.push({ id: p.id, requested: qty, available: p.stock });
+        continue;
+      }
+      if (direction === 1 && p.stock <= 0 && next > 0) backInStock.push(p.id);
+      p.stock = next;
+    }
+    changed.set(p.id, p);
   }
-  return false;
+  return { changed, shortages, backInStock };
+}
+
+async function lockedProducts(client: PoolClient, ids: string[]): Promise<Product[]> {
+  const res = await client.query("SELECT * FROM products WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE", [ids]);
+  return res.rows.map(mapDbRowToProduct);
 }
 
 /**
- * Puts stock back (e.g. a cancelled order). Atomic in Postgres, JSON fallback like the decrement.
- * Returns whether the product was found and whether it was out of stock before.
+ * Removes sold units, all-or-nothing: if ANY tracked line lacks stock, nothing changes and the shortages
+ * are returned (the caller flags the paid order for review / refund instead of overselling silently).
+ * Postgres: rows are locked with SELECT … FOR UPDATE inside one transaction, so two concurrent orders
+ * can never both take the last unit.
  */
-export async function incrementProductStockInDb(productId: string, quantity: number): Promise<{ found: boolean; wasOut: boolean }> {
-  const qty = Math.max(1, Number(quantity) || 1);
-  const target = String(productId || "").trim();
-  if (!target) return { found: false, wasOut: false };
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      const res = await pool.query(
-        `UPDATE products SET stock = stock + $1, in_stock = true, updated_at = CURRENT_TIMESTAMP
-         WHERE (id = $2 OR slug = $2) AND stock IS NOT NULL
-         RETURNING stock;`,
-        [qty, target]
-      );
-      if (res.rows.length > 0) return { found: true, wasOut: Number(res.rows[0].stock) - qty <= 0 };
-    } catch (err: any) {
-      console.error("incrementProductStockInDb error:", err.message);
-    }
+export async function decrementStockForItems(lines: StockLine[]): Promise<StockResult> {
+  const ids = Array.from(new Set(lines.map((l) => l.id)));
+  if (!ids.length) return { ok: true };
+  if (getDbPool()) {
+    return withTransaction(async (client) => {
+      const products = await lockedProducts(client, ids);
+      const { changed, shortages } = applyStockDeltas(products, lines, -1);
+      if (shortages.length) return { ok: false as const, shortages };
+      for (const p of Array.from(changed.values())) {
+        await client.query("UPDATE products SET stock = $2, variants = $3, updated_at = NOW() WHERE id = $1", [
+          p.id,
+          p.stock ?? null,
+          JSON.stringify(p.variants || []),
+        ]);
+      }
+      return { ok: true as const };
+    });
   }
+  return withFileLock(() => {
+    const all = getCustomProducts();
+    const { changed, shortages } = applyStockDeltas(all, lines, -1);
+    if (shortages.length) return { ok: false as const, shortages };
+    if (changed.size) saveCustomProducts(all.map((p) => changed.get(p.id) || p));
+    return { ok: true as const };
+  });
+}
+
+/** Puts units back (cancelled order). Returns the ids of products that went from 0 to in stock. */
+export async function incrementStockForItems(lines: StockLine[]): Promise<{ backInStock: string[] }> {
+  const ids = Array.from(new Set(lines.map((l) => l.id)));
+  if (!ids.length) return { backInStock: [] };
+  if (getDbPool()) {
+    return withTransaction(async (client) => {
+      const products = await lockedProducts(client, ids);
+      const { changed, backInStock } = applyStockDeltas(products, lines, 1);
+      for (const p of Array.from(changed.values())) {
+        await client.query("UPDATE products SET stock = $2, variants = $3, updated_at = NOW() WHERE id = $1", [
+          p.id,
+          p.stock ?? null,
+          JSON.stringify(p.variants || []),
+        ]);
+      }
+      return { backInStock };
+    });
+  }
+  return withFileLock(() => {
+    const all = getCustomProducts();
+    const { changed, backInStock } = applyStockDeltas(all, lines, 1);
+    if (changed.size) saveCustomProducts(all.map((p) => changed.get(p.id) || p));
+    return { backInStock };
+  });
+}
+
+/** Category slug for a category name (falls back to a slug of the name). */
+export function getCategorySlugByName(name: string): string {
   try {
-    const products = getCustomProducts();
-    const p = products.find((x) => x.id === target || x.slug === target);
-    if (!p || p.stock === undefined || p.stock === null) return { found: !!p, wasOut: false };
-    const wasOut = (Number(p.stock) || 0) <= 0;
-    p.stock = (Number(p.stock) || 0) + qty;
-    p.inStock = true;
-    saveCustomProducts(products);
-    return { found: true, wasOut };
-  } catch (err) {
-    console.error("incrementProductStockInJson error:", err);
-    return { found: false, wasOut: false };
-  }
+    const f = fs.existsSync(dataDir("custom-categories.json")) ? dataDir("custom-categories.json") : seedDir("custom-categories.json");
+    if (fs.existsSync(f)) {
+      const cats = JSON.parse(fs.readFileSync(f, "utf-8") || "[]");
+      const found = cats.find((c: any) => String(c.name || "").toLowerCase() === String(name || "").toLowerCase());
+      if (found?.slug) return found.slug;
+    }
+  } catch {}
+  return slugify(name);
 }

@@ -71,7 +71,7 @@ const CARD_ACCENT_TEXT = {
   '--color-text-secondary': neutral.light[40],
 };
 
-const SERIF_DISPLAY = 'var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif';
+const SERIF_DISPLAY = 'var(--font-playfair), Georgia, "Times New Roman", serif';
 
 /** The color modes lk-honey draws (light is the brand default; dark is valid). */
 export const colorModes = ['light', 'dark'] as const;
@@ -85,11 +85,11 @@ export const lkHoneyTheme = defineTheme({
     scale: {base: 16, ratio: 1.25},
     body: {
       family: 'var(--font-inter)',
-      fallbacks: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+      fallbacks: 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     },
     heading: {
       family: 'var(--font-playfair)',
-      fallbacks: '"Playfair Display", Georgia, "Times New Roman", serif',
+      fallbacks: 'Georgia, "Times New Roman", serif',
       weights: {1: 'bold', 2: 'bold', 3: 'semibold', 4: 'semibold'},
     },
     code: {family: 'ui-monospace', fallbacks: '"SF Mono", Menlo, Consolas, monospace'},

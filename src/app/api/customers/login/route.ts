@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCustomerCredentialsInDb } from "@/lib/customers-store";
 import { CUSTOMER_COOKIE, createToken, cookieOptions } from "@/lib/session";
-import { rateLimit, resetRateLimit } from "@/lib/rate-limit";
+import { rateLimitShared, resetRateLimitShared } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 8 attempts per IP + account per 15 minutes
-    const limited = rateLimit(req, "customer-login", 8, 15 * 60_000, identifier.toLowerCase());
+    const limited = await rateLimitShared(req, "customer-login", 8, 15 * 60_000, identifier.toLowerCase());
     if (limited) return limited;
 
     const verification = await verifyCustomerCredentialsInDb(identifier, password);
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    resetRateLimit(req, "customer-login", identifier.toLowerCase());
+    await resetRateLimitShared(req, "customer-login", identifier.toLowerCase());
 
     const res = NextResponse.json({
       success: true,

@@ -16,9 +16,19 @@ import type { ReactNode } from "react";
 import { Theme } from "@astryxdesign/core/theme";
 import { themes, defaultThemeSlug } from "@/astryx-themes";
 
-export function LkThemeProvider({ children }: { children: ReactNode }) {
+export interface LkThemeProviderProps {
+  children: ReactNode;
+  /**
+   * "light" (default) for the app root. Nest `<LkThemeProvider mode="dark">`
+   * around an ink section so Astryx components inside switch to the theme's
+   * dark (black-badge) values.
+   */
+  mode?: "light" | "dark";
+}
+
+export function LkThemeProvider({ children, mode = "light" }: LkThemeProviderProps) {
   return (
-    <Theme theme={themes[defaultThemeSlug]} mode="light">
+    <Theme theme={themes[defaultThemeSlug]} mode={mode}>
       {children}
     </Theme>
   );

@@ -2,7 +2,7 @@ import crypto from "crypto";
 import type { NextRequest } from "next/server";
 
 export const META_PIXEL_ID =
-  process.env.META_PIXEL_ID || process.env.NEXT_PUBLIC_META_PIXEL_ID || "1105006205921504";
+  (process.env.META_PIXEL_ID || process.env.NEXT_PUBLIC_META_PIXEL_ID || "").trim();
 
 export interface MetaClientContext {
   fbp?: string;
@@ -53,7 +53,7 @@ export async function sendMetaEvent(opts: {
   eventTime?: number;
 }): Promise<void> {
   const token = process.env.META_CAPI_TOKEN;
-  if (!token) return;
+  if (!token || !META_PIXEL_ID) return;
 
   const { ctx, user = {} } = opts;
   const [first, ...rest] = (user.fullName || "").trim().split(/\s+/);

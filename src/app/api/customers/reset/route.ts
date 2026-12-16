@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
     // { token, check: true } only tells the page whether to show the form
     if (body.check) {
-      return NextResponse.json({ success: isPasswordResetValid(token) });
+      return NextResponse.json({ success: await isPasswordResetValid(token) });
     }
 
     if (password.length < 6) {
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const entry = consumePasswordReset(token);
+    const entry = await consumePasswordReset(token);
     if (!entry) {
       return NextResponse.json(
         { success: false, error: "This reset link is invalid or has expired. Please request a new one." },

@@ -3,6 +3,8 @@ import { getCustomerByIdentifierFromDb, addCustomerToDb } from "@/lib/customers-
 import { createPasswordReset } from "@/lib/password-resets";
 import { sendMail } from "@/lib/mailer";
 import { rateLimit } from "@/lib/rate-limit";
+import { emailButton, emailShell, esc } from "@/lib/email-layout";
+import { BRAND } from "@/config/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -42,21 +44,22 @@ export async function POST(req: NextRequest) {
       customer = created.customer;
     }
 
-    const token = createPasswordReset(customer.id, customer.email);
+    const token = await createPasswordReset(customer.id, customer.email);
     const base = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, "");
     const link = `${base}/login?reset=${token}`;
 
     await sendMail({
       to: customer.email,
-      subject: "Reset your Zuhi Hijabs password",
-      html: `
-        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px">
-          <h2 style="color:#7b2d8e;margin-top:0">Reset your password</h2>
-          <p style="color:#374151;font-size:14px;line-height:1.6">Hi ${escapeHtml(customer.name || "there")},<br/>
-          we received a request to reset your Zuhi Hijabs password. This link works for 1 hour.</p>
-          <p><a href="${link}" style="display:inline-block;background:#7b2d8e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600">Set a new password</a></p>
-          <p style="color:#6b7280;font-size:12px">If you did not ask for this, you can ignore this email. Your password stays the same.</p>
-        </div>`,
+      subject: `Reset your ${BRAND.name} password`,
+      html: emailShell({
+        title: "Reset your password",
+        subtitle: "Password reset",
+        bodyHtml: `
+          <p style="margin:0 0 14px;">Hi ${esc(customer.name || "there")},</p>
+          <p style="margin:0 0 18px;">We received a request to reset the password of your ${esc(BRAND.name)} account. This link works for 1 hour.</p>
+          <p style="margin:0 0 22px;">${emailButton(link, "Set a new password")}</p>
+          <p style="margin:0;font-size:12px;color:#6b5a45;">If you did not ask for this, you can ignore this email. Your password stays the same.</p>`,
+      }),
     });
 
     return NextResponse.json(GENERIC_OK);
@@ -64,8 +67,4 @@ export async function POST(req: NextRequest) {
     console.error("POST /api/customers/forgot error:", error);
     return NextResponse.json({ success: false, error: "Could not process the request. Please try again." }, { status: 500 });
   }
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 }

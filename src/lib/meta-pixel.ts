@@ -1,4 +1,5 @@
-export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || "1105006205921504";
+// Pixel ID comes from env only (no default). Empty string = pixel disabled.
+export const META_PIXEL_ID = (process.env.NEXT_PUBLIC_META_PIXEL_ID || "").trim();
 
 export interface PixelItem {
   id: string;
@@ -93,7 +94,7 @@ export function trackAddPaymentInfo(items: PixelItem[], value: number, method?: 
 
 /** Browser half of Purchase. Server sends the other half with the same event ID. Never twice on refresh. */
 export function trackPurchase(razorpayOrderId: string, items: PixelItem[], value: number) {
-  const key = `zuhi_px_purchase_${razorpayOrderId}`;
+  const key = `lk_px_purchase_${razorpayOrderId}`;
   try {
     if (localStorage.getItem(key)) return;
     localStorage.setItem(key, "1");

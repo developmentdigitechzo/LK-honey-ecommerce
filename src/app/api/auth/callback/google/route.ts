@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findOrCreateGoogleCustomerInDb } from "@/lib/customers-store";
-import { CUSTOMER_COOKIE, createToken, cookieOptions } from "@/lib/session";
+import { CUSTOMER_COOKIE, OAUTH_STATE_COOKIE, createToken, cookieOptions, oauthStateMatches } from "@/lib/session";
+import { BRAND } from "@/config/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,15 @@ export async function GET(request: NextRequest) {
     const errorUrl = new URL("/login", request.url);
     errorUrl.searchParams.set("error", error || "google_auth_cancelled");
     return NextResponse.redirect(errorUrl);
+  }
+
+  // CSRF: the state Google echoes back must match the cookie we set.
+  if (!oauthStateMatches(request.cookies.get(OAUTH_STATE_COOKIE)?.value, searchParams.get("state"))) {
+    const errorUrl = new URL("/login", request.url);
+    errorUrl.searchParams.set("error", "invalid_state");
+    const bad = NextResponse.redirect(errorUrl);
+    bad.cookies.delete(OAUTH_STATE_COOKIE);
+    return bad;
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
@@ -98,7 +108,7 @@ export async function GET(request: NextRequest) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Signing In with Google... | Zuhi Hijabs</title>
+  <title>Signing in with Google | ${BRAND.name.replace(/[<>&"]/g, "")}</title>
   <style>
     body {
       margin: 0;
@@ -148,13 +158,13 @@ export async function GET(request: NextRequest) {
 <body>
   <div class="card">
     <div class="spinner"></div>
-    <h2>Welcome to Zuhi Hijabs</h2>
+    <h2>Welcome to ${BRAND.name.replace(/[<>&"]/g, "")}</h2>
     <p>Connecting your Google account securely...</p>
   </div>
   <script>
     try {
       var user = ${JSON.stringify(safeCustomer).replace(/</g, "\\u003c")};
-      localStorage.setItem("zuhi_user", JSON.stringify(user));
+      localStorage.setItem("lk_user", JSON.stringify(user));
       // Dispatch storage event so open tabs/components sync immediately
       window.dispatchEvent(new Event("storage"));
       setTimeout(function() {
@@ -173,6 +183,8 @@ export async function GET(request: NextRequest) {
         "Content-Type": "text/html; charset=utf-8",
       },
     });
+
+    response.cookies.set(OAUTH_STATE_COOKIE, "", { path: "/api/auth", maxAge: 0 });
 
     // Server-side customer session (httpOnly, signed)
     response.cookies.set(

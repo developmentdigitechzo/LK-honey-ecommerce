@@ -92,8 +92,8 @@ export const lkHoneyTheme = {
     "--_astryx-pre-tempo-duration-slow": "800ms",
     "--_astryx-pre-tempo-duration-slow-max": "1065ms",
     "--_astryx-motion-tempo": "1",
-    "--font-family-body": "var(--font-inter), Inter, system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
-    "--font-family-heading": "var(--font-playfair), \"Playfair Display\", Georgia, \"Times New Roman\", serif",
+    "--font-family-body": "var(--font-inter), system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "--font-family-heading": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
     "--font-family-code": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace",
     "--color-syntax-keyword": "light-dark(#52237b, #ddb9f6)",
     "--color-syntax-string": "light-dark(#004a05, #a8d4a6)",
@@ -235,7 +235,7 @@ export const lkHoneyTheme = {
     "--lk-champagne": "#d9b995",
     "--lk-champagne-light": "#e8d5c1",
     "--lk-rosegold": "#c9a080",
-    "--lk-rosegold-deep": "#a15300",
+    "--lk-rosegold-deep": "#a67853",
     "--lk-blossom": "#b22c79",
     "--lk-gradient-gold": "linear-gradient(135deg, #e5c6a4 0%, #d9b995 40%, #c9a080 100%)",
     "--lk-gradient-honey": "linear-gradient(180deg, #efc06e 0%, #d9a441 55%, #b58a3a 100%)",
@@ -342,17 +342,17 @@ export const lkHoneyTheme = {
         "lineHeight": "var(--text-supporting-leading)"
       },
       "type:display-1": {
-        "fontFamily": "var(--font-playfair), \"Playfair Display\", Georgia, \"Times New Roman\", serif",
+        "fontFamily": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
         "fontSize": "var(--text-display-1-size)",
         "lineHeight": "var(--text-display-1-leading)"
       },
       "type:display-2": {
-        "fontFamily": "var(--font-playfair), \"Playfair Display\", Georgia, \"Times New Roman\", serif",
+        "fontFamily": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
         "fontSize": "var(--text-display-2-size)",
         "lineHeight": "var(--text-display-2-leading)"
       },
       "type:display-3": {
-        "fontFamily": "var(--font-playfair), \"Playfair Display\", Georgia, \"Times New Roman\", serif",
+        "fontFamily": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
         "fontSize": "var(--text-display-3-size)",
         "lineHeight": "var(--text-display-3-leading)"
       }
@@ -1206,11 +1206,11 @@ export const lkHoneyTheme = {
       },
       "body": {
         "family": "var(--font-inter)",
-        "fallbacks": "Inter, system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif"
+        "fallbacks": "system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif"
       },
       "heading": {
         "family": "var(--font-playfair)",
-        "fallbacks": "\"Playfair Display\", Georgia, \"Times New Roman\", serif",
+        "fallbacks": "Georgia, \"Times New Roman\", serif",
         "weights": {
           "1": "bold",
           "2": "bold",

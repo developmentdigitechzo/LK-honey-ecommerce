@@ -170,8 +170,8 @@
     --_astryx-pre-tempo-duration-slow: 800ms;
     --_astryx-pre-tempo-duration-slow-max: 1065ms;
     --_astryx-motion-tempo: 1;
-    --font-family-body: var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-family-heading: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+    --font-family-body: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-family-heading: var(--font-playfair), Georgia, "Times New Roman", serif;
     --font-family-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --color-syntax-keyword: light-dark(#52237b, #ddb9f6);
     --color-syntax-string: light-dark(#004a05, #a8d4a6);
@@ -321,7 +321,7 @@
     --lk-champagne: #d9b995;
     --lk-champagne-light: #e8d5c1;
     --lk-rosegold: #c9a080;
-    --lk-rosegold-deep: #a15300;
+    --lk-rosegold-deep: #a67853;
     --lk-blossom: #b22c79;
     --lk-gradient-gold: linear-gradient(135deg, #e5c6a4 0%, #d9b995 40%, #c9a080 100%);
     --lk-gradient-honey: linear-gradient(180deg, #efc06e 0%, #d9a441 55%, #b58a3a 100%);
@@ -423,19 +423,19 @@
   }
 
   .astryx-text[data-type="display-1"] {
-    font-family: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+    font-family: var(--font-playfair), Georgia, "Times New Roman", serif;
     font-size: var(--text-display-1-size);
     line-height: var(--text-display-1-leading);
   }
 
   .astryx-text[data-type="display-2"] {
-    font-family: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+    font-family: var(--font-playfair), Georgia, "Times New Roman", serif;
     font-size: var(--text-display-2-size);
     line-height: var(--text-display-2-leading);
   }
 
   .astryx-text[data-type="display-3"] {
-    font-family: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+    font-family: var(--font-playfair), Georgia, "Times New Roman", serif;
     font-size: var(--text-display-3-size);
     line-height: var(--text-display-3-leading);
   }
@@ -1369,8 +1369,8 @@
     --text-display-3-size: var(--font-size-3xl);
     --text-display-3-weight: var(--font-weight-normal);
     --text-display-3-leading: 1.2222;
-    --font-family-body: var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-family-heading: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+    --font-family-body: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-family-heading: var(--font-playfair), Georgia, "Times New Roman", serif;
     --font-family-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   }
@@ -1445,8 +1445,8 @@
     --text-display-3-size: var(--font-size-3xl);
     --text-display-3-weight: var(--font-weight-normal);
     --text-display-3-leading: 1.2121;
-    --font-family-body: var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-family-heading: var(--font-playfair), "Playfair Display", Georgia, "Times New Roman", serif;
+    --font-family-body: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-family-heading: var(--font-playfair), Georgia, "Times New Roman", serif;
     --font-family-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   }

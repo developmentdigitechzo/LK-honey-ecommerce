@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { OAUTH_STATE_COOKIE } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -38,5 +40,18 @@ export async function GET(request: NextRequest) {
   googleAuthUrl.searchParams.set("access_type", "offline");
   googleAuthUrl.searchParams.set("prompt", "select_account"); // forces Google account selection modal
 
-  return NextResponse.redirect(googleAuthUrl.toString());
+  // CSRF protection: random state bound to a short-lived httpOnly cookie,
+  // checked in /api/auth/callback/google.
+  const state = crypto.randomBytes(24).toString("base64url");
+  googleAuthUrl.searchParams.set("state", state);
+
+  const res = NextResponse.redirect(googleAuthUrl.toString());
+  res.cookies.set(OAUTH_STATE_COOKIE, state, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api/auth",
+    maxAge: 10 * 60,
+  });
+  return res;
 }

@@ -1,4 +1,3 @@
-import { reservePersonalCoupon } from "@/lib/loyalty";
 import { NextRequest, NextResponse } from "next/server";
 import { getRazorpayClient } from "@/lib/razorpay";
 import { parseCartLines, priceCart } from "@/lib/pricing";
@@ -11,64 +10,46 @@ import { emitEvent } from "@/lib/automations";
 export const dynamic = "force-dynamic";
 
 // POST /api/create-order
-// Body: { customer, items:[{id,quantity,weight}], couponCode?, paymentMethod?, expectedTotal? }
-// The amount is computed on the server from the database prices; the browser cannot choose it.
+// Body: { customer, items:[{id,quantity,weight}], couponCode?, expectedTotal? }
+// The amount is computed on the server from the catalogue; anything price-like sent by the browser is ignored.
+// expectedTotal (what the shopper saw) only lets us say "prices changed" instead of silently charging more.
 export async function POST(req: NextRequest) {
   try {
     const limited = rateLimit(req, "create-order", 20, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body) return NextResponse.json({ success: false, error: "Invalid request." }, { status: 400 });
 
     const details = validateCustomerDetails(body.customer);
-    if (!details.ok) {
-      return NextResponse.json({ success: false, error: details.error }, { status: 400 });
-    }
+    if (!details.ok) return NextResponse.json({ success: false, error: details.error }, { status: 400 });
 
     const lines = parseCartLines(body.items);
-    if (!lines) {
-      return NextResponse.json({ success: false, error: "Your cart is empty or invalid." }, { status: 400 });
-    }
+    if (!lines) return NextResponse.json({ success: false, error: "Your cart is empty or invalid." }, { status: 400 });
 
     const priced = await priceCart(lines, typeof body.couponCode === "string" ? body.couponCode : undefined, {
       phone: details.customer.phone,
+      email: details.customer.email,
       state: details.customer.state,
+      paymentMethod: "online",
     });
-    if (!priced.ok) {
-      return NextResponse.json({ success: false, error: priced.error }, { status: 400 });
-    }
+    if (!priced.ok) return NextResponse.json({ success: false, error: priced.error, code: priced.code }, { status: 400 });
 
-    // The price the shopper saw must match what we will charge
     const expected = Number(body.expectedTotal);
-    if (Number.isFinite(expected) && Math.round(expected) !== Math.round(priced.total)) {
+    if (body.expectedTotal !== undefined && Number.isFinite(expected) && Math.round(expected * 100) !== Math.round(priced.total * 100)) {
       return NextResponse.json(
-        {
-          success: false,
-          error: `Prices were updated. The new total is ₹${priced.total}. Please review your cart and try again.`,
-          total: priced.total,
-        },
+        { success: false, error: `Prices were updated. The new total is ₹${priced.total}. Please review your cart and try again.`, total: priced.total },
         { status: 409 }
       );
     }
 
     const amount = Math.round(priced.total * 100); // paise
     if (amount < 100) {
-      return NextResponse.json(
-        { success: false, error: "Amount must be at least ₹1 (100 paise)" },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: "Order total must be at least ₹1." }, { status: 400 });
     }
 
-    // Hold a Zuhi Petals (ZP-) code for this payment so it can't be used twice at the same time
-    const held = await reservePersonalCoupon(priced.couponCode, details.customer.phone, `rzp-${details.customer.phone}-${priced.couponCode}`);
-    if (held) return NextResponse.json({ success: false, error: held }, { status: 400 });
-
     const razorpay = getRazorpayClient();
-    const order = await razorpay.orders.create({
-      amount,
-      currency: "INR",
-      receipt: `rcpt_${Date.now()}`,
-    });
+    const order = await razorpay.orders.create({ amount, currency: "INR", receipt: `lk_${Date.now()}` });
 
     await savePendingCheckout({
       razorpayOrderId: order.id,
@@ -76,15 +57,16 @@ export async function POST(req: NextRequest) {
       items: priced.items,
       subtotal: priced.subtotal,
       deliveryCharge: priced.deliveryCharge,
+      deliveryPending: priced.deliveryPending,
       discount: priced.discount,
       couponCode: priced.couponCode,
       total: priced.total,
-      paymentMethod: typeof body.paymentMethod === "string" ? body.paymentMethod.slice(0, 50) : "Online (Razorpay)",
+      paymentMethod: "Online (Razorpay)",
       createdAt: Date.now(),
       meta: contextFromRequest(req),
     });
 
-    // WhatsApp: a retry link if no payment arrives within 5 minutes (cancelled once the order is placed). Never blocks payment.
+    // WhatsApp: a retry link if no payment arrives within 5 minutes (cancelled once the order is placed).
     emitEvent("payment_pending", {
       phone: details.customer.phone,
       name: details.customer.fullName,
@@ -100,26 +82,24 @@ export async function POST(req: NextRequest) {
       amount: order.amount,
       currency: order.currency,
       total: priced.total,
+      subtotal: priced.subtotal,
+      deliveryCharge: priced.deliveryCharge,
+      deliveryPending: priced.deliveryPending || false,
+      deliveryNote: priced.deliveryNote,
+      discount: priced.discount,
       key_id: process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
     });
   } catch (error: any) {
-    console.error("POST /api/create-order error:", error);
+    console.error("POST /api/create-order error:", error?.message || error);
     if (error?.statusCode === 401) {
-      return NextResponse.json(
-        { success: false, error: "Payment gateway authentication failed. Please contact the store." },
-        { status: 401 }
-      );
+      return NextResponse.json({ success: false, error: "Payment gateway authentication failed. Please contact the store." }, { status: 502 });
     }
     if (/keys are not configured/i.test(String(error?.message))) {
-      // Razorpay keys missing on the server (Vercel → Settings → Environment Variables)
       return NextResponse.json(
-        { success: false, error: "Online payment is not set up on the store yet. Please contact us on WhatsApp to place your order." },
+        { success: false, error: "Online payment is not set up yet. Please contact us on WhatsApp to place your order." },
         { status: 503 }
       );
     }
-    return NextResponse.json(
-      { success: false, error: error?.error?.description || "Could not start the payment. Please try again." },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Could not start the payment. Please try again." }, { status: 500 });
   }
 }

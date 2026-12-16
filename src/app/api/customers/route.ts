@@ -39,16 +39,15 @@ export async function GET(req: NextRequest) {
       if (limited) return limited;
 
       const customer = await getCustomerByIdentifierFromDb(lookup);
+      // Visitors only learn whether an account exists (no name/email/phone/address). Admins get the details.
+      if (!getAdminSession(req)) {
+        return NextResponse.json({ success: true, exists: !!customer });
+      }
       return NextResponse.json({
         success: true,
         exists: !!customer,
         customer: customer
-          ? {
-              name: customer.name || "",
-              email: customer.email || "",
-              phone: customer.phone || "",
-              address: customer.address || "",
-            }
+          ? { name: customer.name || "", email: customer.email || "", phone: customer.phone || "", address: customer.address || "" }
           : null,
       });
     }

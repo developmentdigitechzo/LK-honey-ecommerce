@@ -3,18 +3,20 @@ import path from "path";
 import { Category } from "@/types";
 import { getAllProducts, getCustomProducts, saveCustomProducts } from "@/lib/products-store";
 import { getDbPool } from "./db";
+import { dataDir, seedDir } from "./data-dir";
 
-const DATA_FILE = path.join(process.cwd(), "src", "data", "custom-categories.json");
+const dataFile = () => dataDir("custom-categories.json");
 
 export function mapDbRowToCategory(row: any): Category {
   return {
     id: String(row.id),
     slug: String(row.slug || ""),
     name: String(row.name || "Untitled Category"),
-    image: row.image || "/images/zuhi/cat-modal-hijabs.svg",
+    image: row.image || "",
     description: row.description || "",
     itemCount: row.live_count !== undefined ? Number(row.live_count) : Number(row.item_count) || 0,
     status: row.status || "Published",
+    sortOrder: row.sort_order ?? undefined,
   };
 }
 
@@ -22,8 +24,6 @@ export async function getCategoriesFromDb(status?: string): Promise<Category[]> 
   const pool = getDbPool();
   if (pool) {
     try {
-      // One-time catalogue top-up (Handbags Collection + the Signature handbag product)
-      await import("./seed-sync").then((m) => m.ensureStarterSeeds()).catch(() => {});
       const res = await pool.query(`
         SELECT c.*,
                (
@@ -33,10 +33,10 @@ export async function getCategoriesFromDb(status?: string): Promise<Category[]> 
                    LOWER(TRIM(p.category_slug)) = LOWER(TRIM(c.slug))
                    OR LOWER(TRIM(p.category_name)) = LOWER(TRIM(c.name))
                  )
-                 AND (p.status IS NULL OR p.status != 'Unpublished')
+                 AND p.status = 'Published'
                ) as live_count
         FROM categories c
-        ORDER BY c.id ASC;
+        ORDER BY c.sort_order ASC NULLS LAST, c.name ASC;
       `);
       const cats = res.rows.map(mapDbRowToCategory);
       if (status === "published") {
@@ -91,7 +91,7 @@ export async function addCategoryToDb(data: Partial<Category>): Promise<Category
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
   const id = data.id || `cat-${Date.now()}`;
-  const image = data.image?.trim() || "/images/zuhi/cat-modal-hijabs.svg";
+  const image = data.image?.trim() || "";
   const description = data.description?.trim() || "";
   const status = data.status || "Published";
 
@@ -103,9 +103,6 @@ export async function addCategoryToDb(data: Partial<Category>): Promise<Category
         RETURNING *;
       `;
       const res = await pool.query(query, [id, slug, name, image, description, 0, status]);
-      try {
-        addCategory({ ...data, id, slug, name, image, description, status });
-      } catch {}
       return mapDbRowToCategory(res.rows[0]);
     } catch (err: any) {
       console.error("Error adding category to DB:", err.message);
@@ -180,7 +177,6 @@ export async function updateCategoryInDb(id: string, updates: Partial<Category>)
             [slug, name, existing.slug, existing.name]
           )
           .catch((e: any) => console.error("Could not relink products to the renamed category:", e.message));
-        relinkProductsJson(existing.slug, existing.name, slug, name);
       }
       return mapDbRowToCategory(res.rows[0]);
     } catch (err: any) {
@@ -205,10 +201,9 @@ export async function deleteCategoryFromDb(id: string): Promise<boolean> {
 
 export function getCustomCategories(): Category[] {
   try {
-    if (!fs.existsSync(DATA_FILE)) {
-      return [];
-    }
-    const content = fs.readFileSync(DATA_FILE, "utf-8");
+    const f = fs.existsSync(dataFile()) ? dataFile() : seedDir("custom-categories.json");
+    if (!fs.existsSync(f)) return [];
+    const content = fs.readFileSync(f, "utf-8");
     return JSON.parse(content || "[]");
   } catch (err) {
     console.error("Error reading categories DB:", err);
@@ -218,11 +213,9 @@ export function getCustomCategories(): Category[] {
 
 export function saveCustomCategories(categories: Category[]): void {
   try {
-    const dir = path.dirname(DATA_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(categories, null, 2), "utf-8");
+    const f = dataFile();
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, JSON.stringify(categories, null, 2), "utf-8");
   } catch (err) {
     console.error("Error saving categories:", err);
   }
@@ -235,7 +228,7 @@ function attachLiveItemCount(categories: Category[]): Category[] {
     const allProducts = getAllProducts();
     const countMap: Record<string, number> = {};
     for (const p of allProducts) {
-      if (p.categorySlug) {
+      if (p.categorySlug && p.status === "Published") {
         countMap[p.categorySlug] = (countMap[p.categorySlug] || 0) + 1;
       }
     }
@@ -282,7 +275,7 @@ export function addCategory(data: Partial<Category>): Category {
     id: data.id || `cat-${Date.now()}`,
     slug: slug,
     name: name,
-    image: data.image?.trim() || "/images/zuhi/cat-modal-hijabs.svg",
+    image: data.image?.trim() || "",
     description: data.description?.trim() || "",
     itemCount: 0,
     status: data.status || "Published",

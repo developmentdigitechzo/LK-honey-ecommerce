@@ -1,67 +1,48 @@
-import fs from "fs";
-import path from "path";
 import crypto from "crypto";
+import { kvDelete, kvGet, kvList, kvPut } from "./kv-store";
 
-/** One-time password reset tokens. Only a SHA-256 hash of the token is stored. */
-const FILE = path.join(process.cwd(), "src", "data", "password-resets.json");
+/**
+ * One-time password reset tokens, stored in the shared store (lk_kv in Postgres when configured, so they
+ * work across serverless instances; JSON file under src/data/kv/ in dev). Only a SHA-256 hash is stored,
+ * keyed by that hash; one active token per customer.
+ */
+const C = "password_resets";
 const TTL_MS = 60 * 60 * 1000; // 1 hour
 
 interface ResetEntry {
-  tokenHash: string;
+  id: string; // sha256(token)
   customerId: string;
   email: string;
   expiresAt: number;
 }
 
-function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
+const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 
-function load(): ResetEntry[] {
-  try {
-    if (!fs.existsSync(FILE)) return [];
-    const parsed = JSON.parse(fs.readFileSync(FILE, "utf-8"));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function save(entries: ResetEntry[]): void {
-  try {
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(entries, null, 2), "utf-8");
-  } catch (err: any) {
-    console.error("password-resets save error:", err.message);
-  }
-}
-
-/** Creates a token for a customer (replacing any earlier one) and returns the raw token for the email link. */
-export function createPasswordReset(customerId: string, email: string): string {
-  const token = crypto.randomBytes(32).toString("hex");
+/** Creates a token for a customer (replacing earlier ones) and returns the raw token for the email link. */
+export async function createPasswordReset(customerId: string, email: string): Promise<string> {
   const now = Date.now();
-  const entries = load().filter((e) => e.expiresAt > now && e.customerId !== customerId);
-  entries.push({ tokenHash: hashToken(token), customerId, email, expiresAt: now + TTL_MS });
-  save(entries);
+  for (const e of await kvList<ResetEntry>(C)) {
+    if (e.customerId === customerId || e.expiresAt <= now) await kvDelete(C, e.id);
+  }
+  const token = crypto.randomBytes(32).toString("hex");
+  await kvPut<ResetEntry>(C, { id: hashToken(token), customerId, email, expiresAt: now + TTL_MS });
   return token;
 }
 
 /** Validates a token and removes it (single use). Returns the entry, or null if invalid/expired. */
-export function consumePasswordReset(token: string): { customerId: string; email: string } | null {
-  if (!token || typeof token !== "string") return null;
-  const hash = hashToken(token);
-  const now = Date.now();
-  const entries = load();
-  const match = entries.find((e) => e.tokenHash === hash && e.expiresAt > now);
-  if (!match) return null;
-  save(entries.filter((e) => e.tokenHash !== hash && e.expiresAt > now));
-  return { customerId: match.customerId, email: match.email };
+export async function consumePasswordReset(token: string): Promise<{ customerId: string; email: string } | null> {
+  if (!token || typeof token !== "string" || token.length > 200) return null;
+  const id = hashToken(token);
+  const entry = await kvGet<ResetEntry>(C, id);
+  if (!entry) return null;
+  const removed = await kvDelete(C, id); // first caller wins
+  if (!removed || entry.expiresAt <= Date.now()) return null;
+  return { customerId: entry.customerId, email: entry.email };
 }
 
 /** Checks a token without consuming it (used to show the reset form). */
-export function isPasswordResetValid(token: string): boolean {
-  if (!token) return false;
-  const hash = hashToken(token);
-  const now = Date.now();
-  return load().some((e) => e.tokenHash === hash && e.expiresAt > now);
+export async function isPasswordResetValid(token: string): Promise<boolean> {
+  if (!token || typeof token !== "string" || token.length > 200) return false;
+  const entry = await kvGet<ResetEntry>(C, hashToken(token));
+  return !!entry && entry.expiresAt > Date.now();
 }

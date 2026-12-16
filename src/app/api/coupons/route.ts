@@ -9,7 +9,6 @@ import {
 import { parseCartLines, resolveLines } from "@/lib/pricing";
 import { getAdminSession } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
-import { checkPersonalCoupon, isPersonalCoupon } from "@/lib/loyalty";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +24,7 @@ function safeDecode(value: string): string {
  * Validates a coupon against a cart. When `items` ("id:qty:weight,id:qty,...") is supplied the discount is computed
  * from real server prices (and category rules apply); otherwise only the given subtotal is used.
  */
-async function validateForCart(code: string, subtotal: number, itemsParam: string | null | undefined) {
+async function validateForCart(code: string, subtotal: number, itemsParam: string | null | undefined, customer?: { phone?: string; email?: string }) {
   if (itemsParam) {
     const lines = parseCartLines(
       itemsParam
@@ -46,12 +45,13 @@ async function validateForCart(code: string, subtotal: number, itemsParam: strin
         return validateCouponInDb(
           code,
           realSubtotal,
-          resolved.items.map((l) => ({ categorySlug: l.categorySlug, lineTotal: l.lineTotal }))
+          resolved.items.map((l) => ({ categorySlug: l.categorySlug, lineTotal: l.lineTotal })),
+          customer
         );
       }
     }
   }
-  return validateCouponInDb(code, subtotal);
+  return validateCouponInDb(code, subtotal, undefined, customer);
 }
 
 // GET /api/coupons?code=...&subtotal=...&items=... -> validate a code; without code: list coupons
@@ -67,13 +67,8 @@ export async function GET(req: NextRequest) {
       if (limited) return limited;
 
       const subtotal = subtotalStr ? Number(subtotalStr) : 0;
-      // Personal codes (ZP-/REF-) follow the same owner / first-order rules as the final order
-      const phone = searchParams.get("phone") || "";
-      if (isPersonalCoupon(code) && phone.replace(/\D/g, "").length >= 10) {
-        const personalError = await checkPersonalCoupon(code, phone);
-        if (personalError) return NextResponse.json({ success: false, valid: false, discount: 0, error: personalError });
-      }
-      const result = await validateForCart(code, subtotal, searchParams.get("items"));
+      const phone = searchParams.get("phone") || undefined;
+      const result = await validateForCart(code, subtotal, searchParams.get("items"), { phone });
       return NextResponse.json({
         success: result.valid,
         valid: result.valid,
@@ -85,11 +80,14 @@ export async function GET(req: NextRequest) {
 
     const all = await getAllCouponsFromDb();
     const forcePublic = searchParams.get("public") === "1";
-    // Personal codes (Zuhi Petals ZP-…, referral REF-…) work at checkout but are never listed publicly
+    // Visitors only see active, unexpired coupons, without usage counters
     const coupons =
       getAdminSession(req) && !forcePublic
         ? all
-        : all.filter((c) => c.status === "Active" && !isPersonalCoupon(c.code));
+        : all
+            .filter((c) => c.status === "Active" && (!c.expiresAt || new Date(c.expiresAt).getTime() > Date.now()))
+            .filter((c) => !c.usageLimit || (c.usedCount || 0) < c.usageLimit)
+            .map(({ usedCount: _u, usageLimit: _l, perCustomerLimit: _p, ...rest }) => rest);
     return NextResponse.json({ success: true, coupons });
   } catch (error: any) {
     console.error("GET /api/coupons error:", error);
@@ -104,7 +102,15 @@ export async function POST(req: NextRequest) {
 
     // If validating code
     if (body.action === "validate") {
-      const result = await validateCouponInDb(body.code, Number(body.subtotal) || 0);
+      const limited = rateLimit(req, "coupon-check", 60, 10 * 60_000);
+      if (limited) return limited;
+      const itemsParam = Array.isArray(body.items)
+        ? body.items.map((i: any) => `${encodeURIComponent(String(i?.id || ""))}:${Number(i?.quantity) || 0}${i?.weight ? `:${encodeURIComponent(String(i.weight))}` : ""}`).join(",")
+        : null;
+      const result = await validateForCart(String(body.code || ""), Number(body.subtotal) || 0, itemsParam, {
+        phone: typeof body.phone === "string" ? body.phone : undefined,
+        email: typeof body.email === "string" ? body.email : undefined,
+      });
       return NextResponse.json({
         success: result.valid,
         valid: result.valid,
@@ -127,6 +133,9 @@ export async function POST(req: NextRequest) {
       minOrderValue: body.minOrderValue,
       maxDiscount: body.maxDiscount,
       expiresAt: body.expiresAt,
+      applicableCategories: Array.isArray(body.applicableCategories) ? body.applicableCategories : undefined,
+      usageLimit: body.usageLimit,
+      perCustomerLimit: body.perCustomerLimit,
       status: body.status || "Active",
     });
 
@@ -137,7 +146,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, coupon: result.coupon }, { status: 201 });
   } catch (error: any) {
     console.error("POST /api/coupons error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Coupon request failed." }, { status: 500 });
   }
 }
 
@@ -149,7 +158,12 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Coupon ID is required." }, { status: 400 });
     }
 
-    const updated = await updateCouponInDb(body.id, body);
+    let updated;
+    try {
+      updated = await updateCouponInDb(body.id, body);
+    } catch (e: any) {
+      return NextResponse.json({ success: false, error: e?.message || "Invalid coupon." }, { status: 400 });
+    }
     if (!updated) {
       return NextResponse.json({ success: false, error: "Coupon not found." }, { status: 404 });
     }
@@ -157,7 +171,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ success: true, coupon: updated });
   } catch (error: any) {
     console.error("PUT /api/coupons error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Coupon request failed." }, { status: 500 });
   }
 }
 
@@ -179,6 +193,6 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ success: true, message: "Coupon deleted successfully." });
   } catch (error: any) {
     console.error("DELETE /api/coupons error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Coupon request failed." }, { status: 500 });
   }
 }

@@ -27,6 +27,7 @@ function RouteChangePageView() {
 
 export function MetaPixel() {
   const pathname = usePathname();
+  if (!META_PIXEL_ID) return null; // pixel disabled until NEXT_PUBLIC_META_PIXEL_ID is set
   if (pathname?.startsWith("/admin")) return null; // never track the admin panel
 
   return (

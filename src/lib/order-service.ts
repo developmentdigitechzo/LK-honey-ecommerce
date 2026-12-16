@@ -1,78 +1,107 @@
-import { Order, CustomerDetails } from "@/types";
-import { addOrderToDb, getOrderByIdFromDb, getOrdersFromDb } from "./orders-store";
-import { decrementProductStockInDb } from "./products-store";
-import { decrementComboStockInDb } from "./combos-store";
+import type { CustomerDetails, Order } from "@/types";
+import { getOrderByRazorpayId, insertOrderOnce, updateOrderStatusInDb } from "./orders-store";
+import { decrementStockForItems, incrementStockForItems } from "./products-store";
 import { addCustomerToDb, getCustomerByIdentifierFromDb } from "./customers-store";
-import { PriceResult } from "./pricing";
-import { getPendingCheckout, markPendingFulfilled } from "./pending-checkouts";
+import type { PriceResult } from "./pricing";
+import { getPendingCheckout, markPendingFulfilled, markPendingFailed } from "./pending-checkouts";
 import { notifyOrderOnWhatsApp } from "./whatsapp";
 import { emitEvent } from "./automations";
-import { onOrderPlaced } from "./loyalty";
 import { sendOrderBillEmail } from "./order-email";
 import { purchaseEventId, sendMetaEvent } from "./meta-capi";
+import { redeemCoupon } from "./coupons-store";
+import { publicSiteUrl } from "./whatsapp";
 
 type Priced = Extract<PriceResult, { ok: true }>;
 
-/** Saves an order that was priced on the server, reduces stock and records the shopper in the CRM. */
-export async function createOrderFromPriced(opts: {
+export interface CreateOrderOptions {
   customer: CustomerDetails;
   priced: Priced;
   paymentMethod: string;
   paymentStatus: "Pending" | "Paid";
   notes?: string;
-}): Promise<Order> {
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  /** Extra review reason (e.g. amount mismatch from the webhook). */
+  reviewReason?: string;
+}
+
+/**
+ * Saves a server-priced order exactly once, then (only for the call that created it):
+ *   1. removes stock atomically (all-or-nothing; a shortage flags the order "needs review" instead of overselling),
+ *   2. records the coupon use against its limits (a limit hit after payment also flags the order),
+ *   3. CRM record, WhatsApp, email, Meta CAPI (never block or fail the order).
+ * Calling it again for the same Razorpay order returns the existing order and does nothing else.
+ */
+export async function createOrderFromPriced(opts: CreateOrderOptions): Promise<{ order: Order; created: boolean }> {
   const { customer, priced } = opts;
-
-  // Stock is reduced exactly once per ordered line (regular products and combos)
-  for (const item of priced.items) {
-    await decrementProductStockInDb(item.id, item.quantity, item.weight);
-    await decrementComboStockInDb(item.id, item.quantity);
-  }
-
-  // A sale can push a wishlisted hijab to "only 3 left" → urgency alert to wishlisters (async)
-  import("./engagement").then((m) => m.afterSale(priced.items.map((i: any) => ({ id: i.id, quantity: i.quantity })))).catch(() => {});
-
-  const order = await addOrderToDb({
+  const { created, order: inserted } = await insertOrderOnce({
     customer,
-    items: priced.items.map((i) => ({
-      id: i.id,
-      name: i.name,
-      weight: i.weight,
-      price: i.price,
-      image: i.image,
-      quantity: i.quantity,
-    })),
+    items: priced.items.map((i) => ({ id: i.id, name: i.name, weight: i.weight, sku: i.sku, price: i.price, image: i.image, quantity: i.quantity })),
     subtotal: priced.subtotal,
-    deliveryCharge: priced.deliveryCharge,
+    deliveryCharge: priced.deliveryCharge + (priced.codFee || 0),
     discount: priced.discount,
     totalAmount: priced.total,
     paymentMethod: opts.paymentMethod,
     paymentStatus: opts.paymentStatus,
-    status: "Processing",
-    notes: [priced.couponCode ? `Coupon ${priced.couponCode}` : "", opts.notes || ""].filter(Boolean).join(" | ") || undefined,
+    status: "Placed",
+    couponCode: priced.couponCode,
+    razorpayOrderId: opts.razorpayOrderId,
+    razorpayPaymentId: opts.razorpayPaymentId,
+    needsReview: Boolean(opts.reviewReason) || undefined,
+    reviewReason: opts.reviewReason,
+    notes:
+      [
+        priced.deliveryPending ? "Delivery charge not configured at checkout: confirm with the customer." : "",
+        priced.codFee ? `COD fee ₹${priced.codFee}` : "",
+        opts.notes || "",
+      ]
+        .filter(Boolean)
+        .join(" | ") || undefined,
   });
+  if (!created) return { order: inserted, created: false };
+
+  let order = inserted;
+  const problems: string[] = opts.reviewReason ? [opts.reviewReason] : [];
+
+  try {
+    const stock = await decrementStockForItems(priced.items.map((i) => ({ id: i.id, weight: i.weight, quantity: i.quantity })));
+    if (!stock.ok) {
+      problems.push(
+        `Stock ran out before this order was recorded (${stock.shortages
+          .map((s) => `${s.id}${s.weight ? ` ${s.weight}` : ""}: wanted ${s.requested}, had ${s.available}`)
+          .join("; ")}). Stock was NOT reduced: restock or refund.`
+      );
+    }
+  } catch (e: any) {
+    problems.push(`Stock update failed (${e?.message || "error"}): check stock manually.`);
+  }
+
+  if (priced.couponCode) {
+    try {
+      const r = await redeemCoupon(priced.couponCode, order.id, { phone: customer.phone, email: customer.email });
+      if (!r.ok) problems.push(`${r.error} Discount was already given: decide whether to honour it.`);
+    } catch (e: any) {
+      problems.push(`Coupon usage could not be recorded (${e?.message || "error"}).`);
+    }
+  }
+
+  if (problems.length) {
+    order =
+      (await updateOrderStatusInDb(order.id, undefined, undefined, undefined, {
+        needsReview: true,
+        reviewReason: problems.join(" ").slice(0, 1000),
+      }).catch(() => null)) || order;
+  }
 
   // Guest shoppers get a CRM record WITHOUT a password (they can set one via "Forgot password")
   try {
-    if (customer.email) {
-      const existing = await getCustomerByIdentifierFromDb(customer.email);
-      if (!existing) {
-        await addCustomerToDb({
-          name: customer.fullName,
-          email: customer.email,
-          phone: customer.phone,
-          address: customer.address,
-        });
-      }
+    if (customer.email && !(await getCustomerByIdentifierFromDb(customer.email))) {
+      await addCustomerToDb({ name: customer.fullName, email: customer.email, phone: customer.phone, address: customer.address });
     }
-  } catch (err) {
-    console.error("Auto customer creation error:", err);
+  } catch (err: any) {
+    console.error("Auto customer creation error:", err?.message);
   }
 
-  // Personal codes (ZP-/REF-) are recorded before the response, so a petals coupon can't be used twice
-  await onOrderPlaced(order, priced.couponCode).catch(() => {});
-
-  // WhatsApp: store alert + repeat-purchase automations (confirmation now, win-back later). Never blocks checkout.
   try {
     notifyOrderOnWhatsApp(order);
     if (customer.phone) {
@@ -84,74 +113,69 @@ export async function createOrderFromPriced(opts: {
         amount: order.totalAmount,
         product: order.items?.[0]?.name,
         itemCount: order.items?.reduce((n, i) => n + (i.quantity || 1), 0),
-        categories: Array.from(new Set(priced.items.map((i: any) => i.categorySlug).filter(Boolean))) as string[],
+        categories: Array.from(new Set(priced.items.map((i) => i.categorySlug).filter(Boolean))) as string[],
       }).catch(() => {});
     }
   } catch (err) {
     console.warn("WhatsApp automations skipped:", err);
   }
 
-  // Customer Order Bill / Invoice Email (async, never blocks checkout)
   sendOrderBillEmail(order).catch(() => {});
-
-  return order;
+  return { order, created: true };
 }
 
-// Serialises finalisation per Razorpay order so the browser callback and the webhook can't both create an order
-const inflight = new Map<string, Promise<Order | null>>();
-
 /**
- * Turns a paid, server-priced checkout into a real order. Safe to call many times for the same payment:
- * the second caller receives the order the first one created.
+ * Turns a paid, server-priced checkout into a real order. Safe to call any number of times and from
+ * several processes at once (browser callback + webhook): the order insert is unique per Razorpay order id,
+ * so exactly one call creates the order and runs the side effects; the others get the same order back.
+ * `paidAmountPaise` (from the webhook payload) is compared with the server total; a mismatch flags the order.
  */
-export function finalizeOnlineOrder(
+export async function finalizeOnlineOrder(
   razorpayOrderId: string,
   paymentId: string,
-  method?: string
+  method?: string,
+  paidAmountPaise?: number
 ): Promise<Order | null> {
-  const running = inflight.get(razorpayOrderId);
-  if (running) return running;
+  const pending = await getPendingCheckout(razorpayOrderId);
+  if (!pending) return getOrderByRazorpayId(razorpayOrderId);
+  if (pending.orderId) {
+    const existing = await getOrderByRazorpayId(razorpayOrderId);
+    if (existing) return existing;
+  }
 
-  const job = (async () => {
-    const pending = await getPendingCheckout(razorpayOrderId);
-    if (!pending) return null;
+  let reviewReason: string | undefined;
+  const expectedPaise = Math.round(pending.total * 100);
+  if (typeof paidAmountPaise === "number" && paidAmountPaise !== expectedPaise) {
+    reviewReason = `Paid amount ₹${(paidAmountPaise / 100).toFixed(2)} differs from the order total ₹${pending.total}.`;
+  }
 
-    if (pending.orderId) {
-      return getOrderByIdFromDb(pending.orderId);
-    }
+  const { order, created } = await createOrderFromPriced({
+    customer: pending.customer,
+    priced: {
+      ok: true,
+      items: pending.items,
+      subtotal: pending.subtotal,
+      deliveryCharge: pending.deliveryCharge,
+      deliveryPending: pending.deliveryPending,
+      discount: pending.discount,
+      couponCode: pending.couponCode,
+      total: pending.total,
+    },
+    paymentMethod: labelForMethod(method) || pending.paymentMethod,
+    paymentStatus: "Paid",
+    razorpayOrderId,
+    razorpayPaymentId: paymentId,
+    reviewReason,
+  });
+  await markPendingFulfilled(razorpayOrderId, order.id).catch(() => {});
 
-    // Already recorded by an earlier attempt with the same payment?
-    const marker = `Razorpay payment ${paymentId}`;
-    const existing = (await getOrdersFromDb()).find((o) => o.notes?.includes(marker));
-    if (existing) {
-      await markPendingFulfilled(razorpayOrderId, existing.id);
-      return existing;
-    }
-
-    const methodLabel = labelForMethod(method) || pending.paymentMethod;
-    const order = await createOrderFromPriced({
-      customer: pending.customer,
-      priced: {
-        ok: true,
-        items: pending.items,
-        subtotal: pending.subtotal,
-        deliveryCharge: pending.deliveryCharge,
-        discount: pending.discount,
-        couponCode: pending.couponCode,
-        total: pending.total,
-      },
-      paymentMethod: methodLabel,
-      paymentStatus: "Paid",
-      notes: `${marker} (order ${razorpayOrderId})`,
-    });
-    await markPendingFulfilled(razorpayOrderId, order.id);
-
-    // Meta Conversions API Purchase — sent once, only here (a new order from a verified payment).
+  if (created) {
+    // Meta Conversions API Purchase: sent once (only by the call that created the order).
     // Same event ID as the browser Pixel Purchase so Meta de-duplicates the pair.
-    await sendMetaEvent({
+    sendMetaEvent({
       eventName: "Purchase",
       eventId: purchaseEventId(razorpayOrderId),
-      ctx: { ...(pending.meta || {}), sourceUrl: pending.meta?.sourceUrl || "https://zuhihijabs.in/checkout" },
+      ctx: { ...(pending.meta || {}), sourceUrl: pending.meta?.sourceUrl || `${publicSiteUrl()}/checkout` },
       user: {
         email: pending.customer.email,
         phone: pending.customer.phone,
@@ -168,14 +192,13 @@ export function finalizeOnlineOrder(
         num_items: order.items.reduce((n, i) => n + (i.quantity || 1), 0),
       },
     }).catch(() => {});
+  }
+  return order;
+}
 
-    return order;
-  })().finally(() => {
-    inflight.delete(razorpayOrderId);
-  });
-
-  inflight.set(razorpayOrderId, job);
-  return job;
+/** Records a failed payment attempt on the saved checkout (no order is created). */
+export async function recordPaymentFailure(razorpayOrderId: string, reason?: string): Promise<void> {
+  await markPendingFailed(razorpayOrderId, reason || "Payment failed").catch(() => {});
 }
 
 function labelForMethod(method?: string): string | undefined {
@@ -193,21 +216,21 @@ function labelForMethod(method?: string): string | undefined {
   }
 }
 
-/** An order was cancelled: put its items back in stock (products and gift sets). Fires "back in stock" alerts when a product returns from 0. */
+/**
+ * An order was cancelled: put its items back in stock (only once: call this only after an atomic
+ * status transition to Cancelled). Fires "back in stock" alerts for products that return from 0.
+ */
 export async function restockCancelledOrder(order: Order): Promise<void> {
-  const { incrementProductStockInDb } = await import("./products-store");
-  const { incrementComboStockInDb } = await import("./combos-store");
-  const { fireBackInStock } = await import("./automations");
-  for (const item of order.items || []) {
-    try {
-      const r = await incrementProductStockInDb(item.id, item.quantity);
-      if (r.found) {
-        if (r.wasOut) fireBackInStock(item.id).catch(() => {});
-        continue;
-      }
-      await incrementComboStockInDb(item.id, item.quantity);
-    } catch (e: any) {
-      console.warn("restock failed for", item.id, e?.message);
+  if (order.needsReview && /Stock was NOT reduced/.test(order.reviewReason || "")) return; // nothing was taken
+  try {
+    const { backInStock } = await incrementStockForItems(
+      (order.items || []).map((i) => ({ id: i.id, weight: i.weight, quantity: i.quantity }))
+    );
+    if (backInStock.length) {
+      const { fireBackInStock } = await import("./automations");
+      for (const id of backInStock) fireBackInStock(id).catch(() => {});
     }
+  } catch (e: any) {
+    console.warn("restock failed for", order.id, e?.message);
   }
 }

@@ -1,38 +1,50 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { Order } from "@/types";
-import { getDbPool } from "./db";
+import type { Order, OrderStatus, PaymentStatus } from "@/types";
+import { ORDER_STATUSES, PAYMENT_STATUSES } from "@/types";
+import { getDbPool, withTransaction } from "./db";
+import { dataDir } from "./data-dir";
 import { fmtOrderDate } from "./time";
 
-const DATA_FILE = path.join(process.cwd(), "src", "data", "custom-orders.json");
+/**
+ * Orders.
+ *  - PostgreSQL: `orders` + `order_items` (db/schema.sql). `razorpay_order_id` is UNIQUE, so the same
+ *    payment can never create two orders (browser callback and webhook racing each other).
+ *  - No database: src/data/custom-orders.json (git-ignored runtime file, dev only), guarded by an in-process lock.
+ */
 
-let trackingColumnsEnsured = false;
+const fileOf = () => dataDir("custom-orders.json");
 
-async function ensureTrackingColumns(pool: NonNullable<ReturnType<typeof getDbPool>>) {
-  if (trackingColumnsEnsured) return;
-  try {
-    await pool.query(`
-      ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_id VARCHAR(120) DEFAULT NULL;
-      ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_courier VARCHAR(80) DEFAULT NULL;
-      ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_state VARCHAR(80) DEFAULT NULL;
-      ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_city VARCHAR(80) DEFAULT NULL;
-      ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_pincode VARCHAR(10) DEFAULT NULL;
-    `);
-    trackingColumnsEnsured = true;
-  } catch (err: any) {
-    console.error("Failed ensuring tracking columns on orders:", err.message);
-  }
+/** Human-friendly, hard-to-guess order id, e.g. LK-261216-7F3K9Q. */
+export function newOrderId(now = new Date()): string {
+  const ist = new Date(now.getTime() + 330 * 60_000);
+  const ymd = ist.toISOString().slice(2, 10).replace(/-/g, "");
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.randomBytes(6);
+  let rand = "";
+  for (const b of bytes) rand += alphabet[b % alphabet.length];
+  return `LK-${ymd}-${rand}`;
 }
+
+const asStatus = (s: unknown): OrderStatus => {
+  const v = String(s || "");
+  if ((ORDER_STATUSES as readonly string[]).includes(v)) return v as OrderStatus;
+  return "Placed";
+};
+const asPayment = (s: unknown): PaymentStatus => {
+  const v = String(s || "");
+  return (PAYMENT_STATUSES as readonly string[]).includes(v) ? (v as PaymentStatus) : "Pending";
+};
 
 export function mapDbRowToOrder(o: any, items: any[] = []): Order {
   return {
     id: String(o.id),
-    // always worked out from the saved time (older rows stored a UTC-formatted text)
-    date: o.created_at ? fmtOrderDate(o.created_at) : String(o.order_date || ""),
+    date: o.created_at ? fmtOrderDate(o.created_at) : "",
     createdAt: new Date(o.created_at || Date.now()).getTime(),
     customer: {
-      fullName: o.customer_name || "Guest Customer",
-      email: o.customer_email || "guest@example.com",
+      fullName: o.customer_name || "",
+      email: o.customer_email || "",
       phone: o.customer_phone || "",
       address: o.shipping_address || "",
       ...(o.shipping_state ? { state: String(o.shipping_state) } : {}),
@@ -40,441 +52,296 @@ export function mapDbRowToOrder(o: any, items: any[] = []): Order {
       ...(o.shipping_pincode ? { pincode: String(o.shipping_pincode) } : {}),
     },
     items: items.map((it) => ({
-      id: String(it.product_id || it.id || `item-${Date.now()}`),
+      id: String(it.product_id || ""),
       name: it.product_name,
       weight: it.weight || undefined,
       price: Number(it.price) || 0,
       quantity: Number(it.quantity) || 1,
-      image: it.image || "/images/zuhi/cat-modal-hijabs.svg",
+      image: it.image || undefined,
+      sku: it.sku || undefined,
     })),
     subtotal: Number(o.subtotal) || 0,
     deliveryCharge: Number(o.delivery_charge) || 0,
     discount: Number(o.discount) || 0,
     totalAmount: Number(o.total_amount) || 0,
-    paymentMethod: o.payment_method || "Cash on Delivery",
-    paymentStatus: o.payment_status || "Pending",
-    status: o.order_status || "Processing",
+    paymentMethod: o.payment_method || "",
+    paymentStatus: asPayment(o.payment_status),
+    status: asStatus(o.order_status),
     trackingId: o.tracking_id || undefined,
     trackingCourier: o.tracking_courier || undefined,
     notes: o.notes || undefined,
+    couponCode: o.coupon_code || undefined,
+    razorpayOrderId: o.razorpay_order_id || undefined,
+    razorpayPaymentId: o.razorpay_payment_id || undefined,
+    needsReview: Boolean(o.needs_review) || undefined,
+    reviewReason: o.review_reason || undefined,
   };
 }
 
-export async function getOrdersFromDb(): Promise<Order[]> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      const ordersRes = await pool.query("SELECT * FROM orders ORDER BY created_at DESC");
-      const itemsRes = await pool.query("SELECT * FROM order_items");
-      
-      const itemsByOrder: Record<string, any[]> = {};
-      for (const it of itemsRes.rows) {
-        if (!itemsByOrder[it.order_id]) itemsByOrder[it.order_id] = [];
-        itemsByOrder[it.order_id].push(it);
-      }
-
-      return ordersRes.rows.map((row) => mapDbRowToOrder(row, itemsByOrder[row.id] || []));
-    } catch (err: any) {
-      console.error("Error fetching orders from DB:", err.message);
-    }
-  }
-  return getAllOrders();
-}
-
-export async function getOrderByIdFromDb(id: string): Promise<Order | null> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      const cleanId = id.trim();
-      const res = await pool.query(
-        "SELECT * FROM orders WHERE id = $1 OR REPLACE(id, '#', '') = REPLACE($1, '#', '') LIMIT 1",
-        [cleanId]
-      );
-      if (res.rows.length === 0) return null;
-      const o = res.rows[0];
-      const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = $1", [o.id]);
-      return mapDbRowToOrder(o, itemsRes.rows);
-    } catch (err: any) {
-      console.error("Error fetching order by ID from DB:", err.message);
-    }
-  }
-  return getOrderById(id) || null;
-}
-
-export async function addOrderToDb(data: Partial<Order>): Promise<Order> {
-  const pool = getDbPool();
-  const nextId = `#${Date.now().toString().slice(-6)}`;
-  const id = data.id || nextId;
-  const now = new Date();
-  const formattedDate = fmtOrderDate(now);
-
-  if (pool) {
-    try {
-      // Ensure tables exist on live database
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS orders (
-          id VARCHAR(50) PRIMARY KEY,
-          customer_name VARCHAR(150) NOT NULL,
-          customer_email VARCHAR(191) DEFAULT NULL,
-          customer_phone VARCHAR(30) DEFAULT NULL,
-          shipping_address TEXT NOT NULL,
-          subtotal NUMERIC(10,2) NOT NULL DEFAULT 0.00,
-          delivery_charge NUMERIC(10,2) NOT NULL DEFAULT 0.00,
-          discount NUMERIC(10,2) NOT NULL DEFAULT 0.00,
-          total_amount NUMERIC(10,2) NOT NULL DEFAULT 0.00,
-          payment_method VARCHAR(50) NOT NULL DEFAULT 'Cash on Delivery',
-          payment_status VARCHAR(50) NOT NULL DEFAULT 'Pending',
-          order_status VARCHAR(50) NOT NULL DEFAULT 'Processing',
-          notes TEXT DEFAULT NULL,
-          order_date VARCHAR(50) DEFAULT NULL,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS order_items (
-          id SERIAL PRIMARY KEY,
-          order_id VARCHAR(50) NOT NULL,
-          product_id VARCHAR(50) DEFAULT NULL,
-          product_name VARCHAR(255) NOT NULL,
-          weight VARCHAR(50) DEFAULT NULL,
-          price NUMERIC(10,2) NOT NULL DEFAULT 0.00,
-          quantity INT NOT NULL DEFAULT 1,
-          image VARCHAR(255) DEFAULT NULL
-        );
-      `);
-      await ensureTrackingColumns(pool);
-
-      const orderQuery = `
-        INSERT INTO orders (
-          id, customer_name, customer_email, customer_phone, shipping_address,
-          subtotal, delivery_charge, discount, total_amount, payment_method,
-          payment_status, order_status, notes, order_date,
-          shipping_state, shipping_city, shipping_pincode
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
-        )
-        RETURNING *;
-      `;
-      const values = [
-        id,
-        data.customer?.fullName?.trim() || "Guest Customer",
-        data.customer?.email?.trim() || "guest@example.com",
-        data.customer?.phone?.trim() || "",
-        data.customer?.address?.trim() || "",
-        Number(data.subtotal) || 0,
-        Number(data.deliveryCharge) || 0,
-        Number(data.discount) || 0,
-        Number(data.totalAmount) || 0,
-        data.paymentMethod || "Cash on Delivery",
-        data.paymentStatus || "Pending",
-        data.status || "Processing",
-        data.notes || null,
-        data.date || formattedDate,
-        data.customer?.state?.trim() || null,
-        data.customer?.city?.trim() || null,
-        data.customer?.pincode?.trim() || null,
-      ];
-      const res = await pool.query(orderQuery, values);
-      const insertedOrder = res.rows[0];
-
-      const insertedItems: any[] = [];
-      if (Array.isArray(data.items) && data.items.length > 0) {
-        for (const it of data.items) {
-          const qty = Math.max(1, Number(it.quantity) || 1);
-
-          // Insert item into order_items safely (stock decrement is handled centrally by decrementProductStockInDb in /api/orders)
-          try {
-            const itemRes = await pool.query(
-              `INSERT INTO order_items (order_id, product_id, product_name, weight, price, quantity, image)
-               VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-              [id, it.id || null, it.name, it.weight || null, Number(it.price) || 0, qty, it.image || null]
-            );
-            insertedItems.push(itemRes.rows[0]);
-          } catch (itemErr: any) {
-            console.error("Failed to insert into order_items:", itemErr.message);
-            insertedItems.push({
-              order_id: id,
-              product_id: it.id || null,
-              product_name: it.name,
-              weight: it.weight || null,
-              price: Number(it.price) || 0,
-              quantity: qty,
-              image: it.image || null,
-            });
-          }
-        }
-      }
-
-      return mapDbRowToOrder(insertedOrder, insertedItems);
-    } catch (err: any) {
-      console.error("Error inserting order into DB:", err.message);
-    }
-  }
-  return addOrder(data);
-}
-
-export async function updateOrderStatusInDb(
-  id: string,
-  status?: Order["status"],
-  paymentStatus?: Order["paymentStatus"],
-  tracking?: { trackingId?: string; trackingCourier?: string }
-): Promise<Order | null> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      await ensureTrackingColumns(pool);
-      const updates: string[] = [];
-      const values: any[] = [id];
-      let idx = 2;
-
-      if (status) {
-        updates.push(`order_status = $${idx++}`);
-        values.push(status);
-      }
-      if (paymentStatus) {
-        updates.push(`payment_status = $${idx++}`);
-        values.push(paymentStatus);
-      }
-      if (tracking && tracking.trackingId !== undefined) {
-        updates.push(`tracking_id = $${idx++}`);
-        values.push(tracking.trackingId.trim() || null);
-      }
-      if (tracking && tracking.trackingCourier !== undefined) {
-        updates.push(`tracking_courier = $${idx++}`);
-        values.push(tracking.trackingCourier.trim() || null);
-      }
-      updates.push("updated_at = CURRENT_TIMESTAMP");
-
-      const query = `
-        UPDATE orders SET ${updates.join(", ")}
-        WHERE id = $1
-        RETURNING *;
-      `;
-      const res = await pool.query(query, values);
-      if (res.rows.length === 0) return null;
-      const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = $1", [id]);
-      return mapDbRowToOrder(res.rows[0], itemsRes.rows);
-    } catch (err: any) {
-      console.error("Error updating order in DB:", err.message);
-    }
-  }
-  return updateOrderStatus(id, status, paymentStatus, tracking);
-}
-
-export async function deleteOrderFromDb(id: string): Promise<boolean> {
-  const pool = getDbPool();
-  if (pool) {
-    try {
-      await pool.query("DELETE FROM order_items WHERE order_id = $1", [id]);
-      const res = await pool.query("DELETE FROM orders WHERE id = $1 RETURNING id", [id]);
-      return res.rows.length > 0;
-    } catch (err: any) {
-      console.error("Error deleting order from DB:", err.message);
-    }
-  }
-  return deleteOrder(id);
-}
+/* ------------------------------------------------------------- JSON fallback */
 
 export function getCustomOrders(): Order[] {
   try {
-    if (!fs.existsSync(DATA_FILE)) {
-      fs.writeFileSync(DATA_FILE, "[]", "utf-8");
-      return [];
-    }
-    const content = fs.readFileSync(DATA_FILE, "utf-8");
-    return JSON.parse(content || "[]");
-  } catch (err) {
-    console.error("Error reading orders DB:", err);
+    const f = fileOf();
+    if (!fs.existsSync(f)) return [];
+    const list = JSON.parse(fs.readFileSync(f, "utf-8") || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (err: any) {
+    console.error("Error reading orders file:", err?.message);
     return [];
   }
 }
 
 export function saveCustomOrders(orders: Order[]): void {
-  try {
-    const dir = path.dirname(DATA_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(orders, null, 2), "utf-8");
-  } catch (err) {
-    console.error("Error saving orders DB:", err);
-  }
+  const f = fileOf();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(orders, null, 2), "utf-8");
+  fs.renameSync(tmp, f);
 }
 
+let fileLock: Promise<unknown> = Promise.resolve();
+function withFileLock<T>(fn: () => T | Promise<T>): Promise<T> {
+  const run = fileLock.then(fn, fn);
+  fileLock = run.catch(() => {});
+  return run;
+}
+
+/** Sync list for older server code (JSON store only). */
 export function getAllOrders(): Order[] {
-  const orders = getCustomOrders();
-  // Sort latest first
-  return orders.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return getCustomOrders().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
-export function getOrderById(id: string): Order | undefined {
-  const orders = getCustomOrders();
-  const cleanId = id.trim().toLowerCase();
-  return orders.find(
-    (o) =>
-      o.id.toLowerCase() === cleanId ||
-      o.id.replace("#", "").toLowerCase() === cleanId.replace("#", "")
-  );
+/* -------------------------------------------------------------------- reads */
+
+export async function getOrdersFromDb(): Promise<Order[]> {
+  const pool = getDbPool();
+  if (pool) {
+    const ordersRes = await pool.query("SELECT * FROM orders ORDER BY created_at DESC");
+    const itemsRes = await pool.query("SELECT * FROM order_items ORDER BY id ASC");
+    const byOrder: Record<string, any[]> = {};
+    for (const it of itemsRes.rows) (byOrder[it.order_id] ||= []).push(it);
+    return ordersRes.rows.map((row: any) => mapDbRowToOrder(row, byOrder[row.id] || []));
+  }
+  return getAllOrders();
 }
 
-function generateNextOrderId(orders: Order[]): string {
-  let maxNum = 1000;
-  for (const o of orders) {
-    const numPart = parseInt(o.id.replace(/\D/g, ""), 10);
-    if (!isNaN(numPart) && numPart > maxNum) {
-      maxNum = numPart;
+export async function getOrderByIdFromDb(id: string): Promise<Order | null> {
+  const clean = String(id || "").trim().replace(/^#/, "").toUpperCase();
+  if (!clean) return null;
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("SELECT * FROM orders WHERE UPPER(id) = $1 LIMIT 1", [clean]);
+    if (!res.rows[0]) return null;
+    const items = await pool.query("SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC", [res.rows[0].id]);
+    return mapDbRowToOrder(res.rows[0], items.rows);
+  }
+  return getCustomOrders().find((o) => o.id.replace(/^#/, "").toUpperCase() === clean) || null;
+}
+
+export async function getOrderByRazorpayId(razorpayOrderId: string): Promise<Order | null> {
+  if (!razorpayOrderId) return null;
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("SELECT id FROM orders WHERE razorpay_order_id = $1 LIMIT 1", [razorpayOrderId]);
+    return res.rows[0] ? getOrderByIdFromDb(res.rows[0].id) : null;
+  }
+  return getCustomOrders().find((o) => o.razorpayOrderId === razorpayOrderId) || null;
+}
+
+/* ------------------------------------------------------------------- writes */
+
+export type NewOrder = Omit<Order, "id" | "date" | "createdAt"> & { id?: string };
+
+/**
+ * Inserts an order. When `razorpayOrderId` is set and an order for it already exists, nothing is inserted
+ * and `{ created: false, order: existing }` is returned (idempotent per payment).
+ */
+export async function insertOrderOnce(data: NewOrder): Promise<{ created: boolean; order: Order }> {
+  const id = data.id || newOrderId();
+  const pool = getDbPool();
+  if (pool) {
+    const result = await withTransaction(async (client) => {
+      const res = await client.query(
+        `INSERT INTO orders (
+           id, customer_name, customer_email, customer_phone, shipping_address, shipping_state, shipping_city, shipping_pincode,
+           subtotal, delivery_charge, discount, total_amount, payment_method, payment_status, order_status, notes,
+           coupon_code, razorpay_order_id, razorpay_payment_id, needs_review, review_reason
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+         ON CONFLICT DO NOTHING
+         RETURNING *`,
+        [
+          id,
+          data.customer.fullName.trim(),
+          data.customer.email?.trim() || null,
+          data.customer.phone?.trim() || null,
+          data.customer.address?.trim() || "",
+          data.customer.state?.trim() || null,
+          data.customer.city?.trim() || null,
+          data.customer.pincode?.trim() || null,
+          data.subtotal,
+          data.deliveryCharge,
+          data.discount,
+          data.totalAmount,
+          data.paymentMethod,
+          data.paymentStatus,
+          data.status,
+          data.notes || null,
+          data.couponCode || null,
+          data.razorpayOrderId || null,
+          data.razorpayPaymentId || null,
+          Boolean(data.needsReview),
+          data.reviewReason || null,
+        ]
+      );
+      if (!res.rows[0]) return null; // conflict: this payment already has an order
+      const items: any[] = [];
+      for (const it of data.items) {
+        const r = await client.query(
+          `INSERT INTO order_items (order_id, product_id, product_name, weight, sku, price, quantity, image)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+          [id, it.id, it.name, it.weight || null, it.sku || null, it.price, it.quantity, it.image || null]
+        );
+        items.push(r.rows[0]);
+      }
+      return mapDbRowToOrder(res.rows[0], items);
+    });
+    if (result) return { created: true, order: result };
+    const existing = data.razorpayOrderId ? await getOrderByRazorpayId(data.razorpayOrderId) : null;
+    if (!existing) throw new Error("Order could not be saved (id conflict).");
+    return { created: false, order: existing };
+  }
+
+  return withFileLock(() => {
+    const all = getCustomOrders();
+    if (data.razorpayOrderId) {
+      const dup = all.find((o) => o.razorpayOrderId === data.razorpayOrderId);
+      if (dup) return { created: false, order: dup };
     }
-  }
-  return `#${maxNum + 1}`;
+    const now = new Date();
+    const order: Order = { ...data, id, date: fmtOrderDate(now), createdAt: now.getTime() } as Order;
+    all.unshift(order);
+    saveCustomOrders(all);
+    return { created: true, order };
+  });
 }
 
-export function addOrder(data: Partial<Order>): Order {
-  const orders = getCustomOrders();
-  const nextId = generateNextOrderId(orders);
-  const now = new Date();
-
-  // Format date like "Oct 14, 2026, 12:35 PM"
-  const formattedDate = fmtOrderDate(now);
-
-  const newOrder: Order = {
-    id: data.id || nextId,
-    date: data.date || formattedDate,
-    createdAt: data.createdAt || now.getTime(),
-    customer: {
-      fullName: data.customer?.fullName?.trim() || "Guest Customer",
-      email: data.customer?.email?.trim() || "guest@example.com",
-      phone: data.customer?.phone?.trim() || "",
-      address: data.customer?.address?.trim() || "",
-      ...(data.customer?.state ? { state: data.customer.state } : {}),
-      ...(data.customer?.city ? { city: data.customer.city } : {}),
-      ...(data.customer?.pincode ? { pincode: data.customer.pincode } : {}),
-    },
-    items: data.items || [],
-    subtotal: Number(data.subtotal) || 0,
-    deliveryCharge: Number(data.deliveryCharge) || 0,
-    discount: Number(data.discount) || 0,
-    totalAmount: Number(data.totalAmount) || 0,
-    paymentMethod: data.paymentMethod || "Cash on Delivery",
-    paymentStatus: data.paymentStatus || "Pending",
-    status: data.status || "Processing",
-    notes: data.notes?.trim() || "",
-  };
-
-  orders.unshift(newOrder);
-  saveCustomOrders(orders);
-  return newOrder;
+/** Kept for older callers. */
+export async function addOrderToDb(data: NewOrder): Promise<Order> {
+  return (await insertOrderOnce(data)).order;
 }
 
-export function updateOrderStatus(
+export async function updateOrderStatusInDb(
   id: string,
-  status?: Order["status"],
-  paymentStatus?: Order["paymentStatus"],
-  tracking?: { trackingId?: string; trackingCourier?: string }
-): Order | null {
-  const orders = getCustomOrders();
-  const index = orders.findIndex(
-    (o) =>
-      o.id === id ||
-      o.id.replace("#", "") === id.replace("#", "")
-  );
-
-  if (index === -1) return null;
-
-  if (status) {
-    orders[index].status = status;
+  status?: OrderStatus,
+  paymentStatus?: PaymentStatus,
+  tracking?: { trackingId?: string; trackingCourier?: string },
+  extra?: { needsReview?: boolean; reviewReason?: string; notes?: string }
+): Promise<Order | null> {
+  if (status && !(ORDER_STATUSES as readonly string[]).includes(status)) throw new Error("Invalid order status.");
+  if (paymentStatus && !(PAYMENT_STATUSES as readonly string[]).includes(paymentStatus)) throw new Error("Invalid payment status.");
+  const existing = await getOrderByIdFromDb(id);
+  if (!existing) return null;
+  const pool = getDbPool();
+  if (pool) {
+    const sets: string[] = [];
+    const values: any[] = [existing.id];
+    const add = (col: string, v: any) => {
+      values.push(v);
+      sets.push(`${col} = $${values.length}`);
+    };
+    if (status) add("order_status", status);
+    if (paymentStatus) add("payment_status", paymentStatus);
+    if (tracking?.trackingId !== undefined) add("tracking_id", tracking.trackingId.trim().slice(0, 120) || null);
+    if (tracking?.trackingCourier !== undefined) add("tracking_courier", tracking.trackingCourier.trim().slice(0, 80) || null);
+    if (extra?.needsReview !== undefined) add("needs_review", extra.needsReview);
+    if (extra?.reviewReason !== undefined) add("review_reason", extra.reviewReason || null);
+    if (extra?.notes !== undefined) add("notes", extra.notes || null);
+    if (!sets.length) return existing;
+    await pool.query(`UPDATE orders SET ${sets.join(", ")}, updated_at = NOW() WHERE id = $1`, values);
+    return getOrderByIdFromDb(existing.id);
   }
-  if (paymentStatus) {
-    orders[index].paymentStatus = paymentStatus;
-  }
-  if (tracking && tracking.trackingId !== undefined) {
-    orders[index].trackingId = tracking.trackingId.trim() || undefined;
-  }
-  if (tracking && tracking.trackingCourier !== undefined) {
-    orders[index].trackingCourier = tracking.trackingCourier.trim() || undefined;
-  }
-  saveCustomOrders(orders);
-  return orders[index];
-}
-
-export function deleteOrder(id: string): boolean {
-  const orders = getCustomOrders();
-  const filtered = orders.filter(
-    (o) =>
-      o.id !== id &&
-      o.id.replace("#", "") !== id.replace("#", "")
-  );
-
-  if (filtered.length !== orders.length) {
-    saveCustomOrders(filtered);
-    return true;
-  }
-  return false;
+  return withFileLock(() => {
+    const all = getCustomOrders();
+    const i = all.findIndex((o) => o.id === existing.id);
+    if (i < 0) return null;
+    const o = { ...all[i] };
+    if (status) o.status = status;
+    if (paymentStatus) o.paymentStatus = paymentStatus;
+    if (tracking?.trackingId !== undefined) o.trackingId = tracking.trackingId.trim() || undefined;
+    if (tracking?.trackingCourier !== undefined) o.trackingCourier = tracking.trackingCourier.trim() || undefined;
+    if (extra?.needsReview !== undefined) o.needsReview = extra.needsReview || undefined;
+    if (extra?.reviewReason !== undefined) o.reviewReason = extra.reviewReason || undefined;
+    if (extra?.notes !== undefined) o.notes = extra.notes || undefined;
+    all[i] = o;
+    saveCustomOrders(all);
+    return o;
+  });
 }
 
 /**
- * Returns a dictionary mapping productId / slug / lowercased productName
- * to the total count of purchased items from completed/processing orders.
+ * Atomic status transition: changes the status only if it is currently `from` (one of).
+ * Returns the updated order, or null when another request changed it first.
  */
-/** Units sold per product in the last `days` days (default 7), cancelled orders excluded. */
+export async function transitionOrderStatus(id: string, from: OrderStatus[], to: OrderStatus): Promise<Order | null> {
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query(
+      "UPDATE orders SET order_status = $2, updated_at = NOW() WHERE id = $1 AND order_status = ANY($3::text[]) RETURNING id",
+      [id, to, from]
+    );
+    return res.rows[0] ? getOrderByIdFromDb(id) : null;
+  }
+  return withFileLock(() => {
+    const all = getCustomOrders();
+    const i = all.findIndex((o) => o.id === id);
+    if (i < 0 || !from.includes(all[i].status)) return null;
+    all[i] = { ...all[i], status: to };
+    saveCustomOrders(all);
+    return all[i];
+  });
+}
+
+export async function deleteOrderFromDb(id: string): Promise<boolean> {
+  const pool = getDbPool();
+  if (pool) {
+    await pool.query("DELETE FROM order_items WHERE order_id = $1", [id]);
+    const res = await pool.query("DELETE FROM orders WHERE id = $1 RETURNING id", [id]);
+    return res.rows.length > 0;
+  }
+  return withFileLock(() => {
+    const all = getCustomOrders();
+    const next = all.filter((o) => o.id !== id);
+    if (next.length === all.length) return false;
+    saveCustomOrders(next);
+    return true;
+  });
+}
+
+/** Units sold per product id in the last `days` days (cancelled orders excluded). */
 export async function getProductSalesCountMap(days = 7): Promise<Record<string, number>> {
   const map: Record<string, number> = {};
+  const sinceMs = Date.now() - days * 86_400_000;
   const pool = getDbPool();
-  const sinceMs = Date.now() - days * 24 * 60 * 60 * 1000;
-
   if (pool) {
     try {
       const res = await pool.query(
-        `
-        SELECT
-          COALESCE(oi.product_id, '') AS pid,
-          LOWER(TRIM(oi.product_name)) AS pname,
-          SUM(oi.quantity) AS total_sold
-        FROM order_items oi
-        JOIN orders o ON o.id = oi.order_id
-        WHERE o.created_at >= to_timestamp($1 / 1000.0)
-          AND o.order_status <> 'Cancelled'
-        GROUP BY oi.product_id, LOWER(TRIM(oi.product_name))
-      `,
+        `SELECT oi.product_id AS pid, SUM(oi.quantity) AS sold
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id
+         WHERE o.created_at >= to_timestamp($1 / 1000.0) AND o.order_status <> 'Cancelled'
+         GROUP BY oi.product_id`,
         [sinceMs]
       );
-      for (const row of res.rows) {
-        const qty = Number(row.total_sold) || 0;
-        if (row.pid) {
-          map[row.pid] = (map[row.pid] || 0) + qty;
-        }
-        if (row.pname) {
-          map[row.pname] = (map[row.pname] || 0) + qty;
-        }
-      }
+      for (const r of res.rows) if (r.pid) map[r.pid] = Number(r.sold) || 0;
       return map;
     } catch (err: any) {
-      console.warn("Could not query order_items for sales count map:", err.message);
+      console.warn("sales count query failed:", err?.message);
+      return map;
     }
   }
-
-  // Fallback to JSON orders file
-  try {
-    const orders = getAllOrders();
-    for (const order of orders) {
-      if (order.status === "Cancelled" || (order.createdAt || 0) < sinceMs) continue;
-      if (Array.isArray(order.items)) {
-        for (const item of order.items) {
-          const qty = Number(item.quantity) || 1;
-          if (item.id) {
-            map[item.id] = (map[item.id] || 0) + qty;
-          }
-          if (item.name) {
-            const cleanName = item.name.toLowerCase().trim();
-            map[cleanName] = (map[cleanName] || 0) + qty;
-          }
-        }
-      }
-    }
-  } catch (err: any) {
-    console.warn("Could not read custom-orders.json for sales count map:", err.message);
+  for (const o of getCustomOrders()) {
+    if (o.status === "Cancelled" || (o.createdAt || 0) < sinceMs) continue;
+    for (const it of o.items || []) if (it.id) map[it.id] = (map[it.id] || 0) + (Number(it.quantity) || 1);
   }
-
   return map;
 }

@@ -21,6 +21,8 @@ export interface PendingCheckout {
   items: PricedLine[];
   subtotal: number;
   deliveryCharge: number;
+  /** Delivery charges were not configured at checkout (fee 0). */
+  deliveryPending?: boolean;
   discount: number;
   couponCode?: string;
   total: number;
@@ -28,6 +30,9 @@ export interface PendingCheckout {
   createdAt: number;
   /** Set once the real order exists. */
   orderId?: string;
+  /** Last failed payment attempt (payment.failed webhook). */
+  failedAt?: string;
+  failureReason?: string;
   /** Browser context (fbp/fbc/IP/UA) so the Meta Purchase can be matched even when the webhook creates the order. */
   meta?: MetaClientContext;
 }
@@ -58,4 +63,9 @@ export async function getPendingCheckout(razorpayOrderId: string): Promise<Pendi
 export async function markPendingFulfilled(razorpayOrderId: string, orderId: string): Promise<void> {
   const d = await kvGet<Stored>(C, razorpayOrderId);
   if (d) await kvPut<Stored>(C, { ...d, orderId });
+}
+
+export async function markPendingFailed(razorpayOrderId: string, reason: string): Promise<void> {
+  const d = await kvGet<Stored>(C, razorpayOrderId);
+  if (d && !d.orderId) await kvPut<Stored>(C, { ...d, failedAt: new Date().toISOString(), failureReason: reason.slice(0, 300) });
 }

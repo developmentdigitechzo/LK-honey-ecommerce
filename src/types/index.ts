@@ -142,6 +142,9 @@ export interface Order {
   couponCode?: string;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
+  /** Set when something needs a human (e.g. paid but stock/coupon ran out): refund or restock. */
+  needsReview?: boolean;
+  reviewReason?: string;
 }
 
 export interface CustomerCartItem {
