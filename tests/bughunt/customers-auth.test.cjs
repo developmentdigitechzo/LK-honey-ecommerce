@@ -117,3 +117,20 @@ test("BH-25 a deleted customer's still-valid session keeps listing orders for th
     restore();
   }
 });
+
+test("BH-26 login brute-force limit is keyed on the raw identifier: '+91 98765 00026' / '098765-00026' get fresh attempts for the same account", async () => {
+  const restore = quiet();
+  try {
+    const { addCustomerToDb } = require("@/lib/customers-store");
+    assert.equal((await addCustomerToDb({ name: "Bf", email: "bf26@example.com", phone: "9876500026", password: "right-password" })).success, true);
+    const { POST } = require("@/app/api/customers/login/route");
+    const ip = { "x-forwarded-for": "203.0.113.26" };
+    for (let i = 0; i < 8; i++) await call(POST, req("/api/customers/login", { body: { identifier: "9876500026", password: `wrong-${i}` }, headers: ip }));
+    const blocked = await call(POST, req("/api/customers/login", { body: { identifier: "9876500026", password: "x" }, headers: ip }));
+    assert.equal(blocked.status, 429);
+    const variant = await call(POST, req("/api/customers/login", { body: { identifier: "+91 98765 00026", password: "wrong-again" }, headers: ip }));
+    assert.equal(variant.status, 429, `same account, same IP, reformatted number -> ${variant.status} (another 8 guesses)`);
+  } finally {
+    restore();
+  }
+});

@@ -1,0 +1,91 @@
+"use client";
+
+import React, { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { PackageSearch, Search } from "lucide-react";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Button } from "@astryxdesign/core/Button";
+import { Banner } from "@astryxdesign/core/Banner";
+import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
+import { Skeleton } from "@/components/brand/Skeleton";
+import { OrderStatusCard } from "@/components/shop/OrderStatusCard";
+import { isEmail, isIndianMobile, trackOrder, type PublicOrder } from "@/components/shop/shop-api";
+
+export function TrackOrderClient() {
+  const sp = useSearchParams();
+  const [orderId, setOrderId] = useState(sp.get("order") || "");
+  const [contact, setContact] = useState("");
+  const [errors, setErrors] = useState<{ orderId?: string; contact?: string }>({});
+  const [state, setState] = useState<{ kind: "idle" | "loading" } | { kind: "error"; message: string } | { kind: "found"; order: PublicOrder }>({ kind: "idle" });
+
+  const submit = async () => {
+    const e: typeof errors = {};
+    const id = orderId.trim().toUpperCase();
+    if (!id || id.length > 40) e.orderId = "Enter your order number, e.g. LK-261216-AB12CD.";
+    const c = contact.trim();
+    if (!(c.includes("@") ? isEmail(c) : isIndianMobile(c))) e.contact = "Enter the 10-digit mobile number or email used at checkout.";
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setState({ kind: "loading" });
+    const r = await trackOrder(id, c);
+    setState(r.ok ? { kind: "found", order: r.order } : { kind: "error", message: r.error });
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-1">
+        <Heading level={1}>Track your order</Heading>
+        <Text color="secondary">Enter your order number and the phone or email you used at checkout.</Text>
+      </header>
+
+      <form
+        className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6"
+        noValidate
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          submit();
+        }}
+      >
+        <TextInput
+          label="Order number"
+          isRequired
+          placeholder="LK-261216-AB12CD"
+          value={orderId}
+          onChange={(v) => setOrderId(v)}
+          autoCapitalize="characters"
+          status={errors.orderId ? { type: "error", message: errors.orderId } : undefined}
+          width="100%"
+        />
+        <TextInput
+          label="Mobile number or email"
+          isRequired
+          value={contact}
+          onChange={(v) => setContact(v)}
+          inputMode="email"
+          status={errors.contact ? { type: "error", message: errors.contact } : undefined}
+          width="100%"
+        />
+        <Button type="submit" label="Track order" variant="primary" size="lg" icon={<Search size={18} />} isLoading={state.kind === "loading"} />
+      </form>
+
+      <div aria-live="polite">
+        {state.kind === "loading" && (
+          <div className="flex flex-col gap-3 rounded-container border border-border bg-surface p-6" aria-busy>
+            <Skeleton height={24} width="50%" />
+            <Skeleton height={40} />
+            <Skeleton lines={3} />
+          </div>
+        )}
+        {state.kind === "error" && (
+          <div className="flex flex-col gap-3" role="alert" data-testid="track-error">
+            <Banner status="error" title="Order not found" description={state.message} icon={<PackageSearch size={18} />} collapsible={false} />
+            <WhatsAppButton message={`Hi, I need help tracking my order ${orderId.trim()}.`} label="Ask us on WhatsApp" variant="secondary" />
+          </div>
+        )}
+        {state.kind === "found" && <OrderStatusCard order={state.order} />}
+      </div>
+    </div>
+  );
+}

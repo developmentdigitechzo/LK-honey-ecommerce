@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useRef } from "react";
 import { useInView } from "@/components/brand";
 
 /**
@@ -14,9 +14,9 @@ import { useInView } from "@/components/brand";
 export function HeroArt({ className = "" }: { className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref);
-  const uid = useId().replace(/:/g, "");
-  const jarClip = `lk-hero-jar-${uid}`;
-  const streamClip = `lk-hero-stream-${uid}`;
+  // One hero per page, so fixed clip-path ids are safe.
+  const jarClip = "lk-hero-jar-clip";
+  const streamClip = "lk-hero-stream-clip";
 
   return (
     <div ref={ref} aria-hidden="true" data-lk-paused={inView ? undefined : "true"} className={`lk-hero-art relative ${className}`}>

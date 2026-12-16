@@ -1,69 +1,45 @@
-import { MetadataRoute } from "next";
-import { getProductsFromDb, getPublishedProducts } from "@/lib/products-store";
+import type { MetadataRoute } from "next";
+import { BRAND } from "@/config/brand";
+import { getProductsFromDb } from "@/lib/products-store";
 import { getCategoriesFromDb } from "@/lib/categories-store";
-import { CATEGORIES } from "@/data/categories";
 import { publishedPosts } from "@/lib/site-content";
 
 export const dynamic = "force-dynamic";
 
+/** Public storefront URLs only (no admin, API, cart, checkout or account pages). */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = "https://zuhihijabs.in";
+  const base = BRAND.siteUrl.replace(/\/$/, "");
+  const now = new Date();
+  const url = (path: string) => `${base}${path}`;
 
-  // Static public routes (Link & Timing only)
-  const staticRoutes = [
-    "",
-    "/shop",
-    "/category",
-    "/about",
-    "/contact",
-    "/blog",
-    "/shade-mirror",
-    "/stylist",
-  ].map((route) => ({
-    url: `${baseUrl}${route}`,
-    lastModified: new Date(),
-  }));
+  const staticRoutes: MetadataRoute.Sitemap = [
+    { url: url("/"), lastModified: now, changeFrequency: "weekly", priority: 1 },
+    { url: url("/shop"), lastModified: now, changeFrequency: "weekly", priority: 0.9 },
+    { url: url("/about"), lastModified: now, changeFrequency: "monthly", priority: 0.6 },
+    { url: url("/contact"), lastModified: now, changeFrequency: "monthly", priority: 0.6 },
+    { url: url("/blog"), lastModified: now, changeFrequency: "weekly", priority: 0.5 },
+    ...["/shipping-policy", "/refund-policy", "/privacy-policy", "/terms-and-conditions"].map((p) => ({
+      url: url(p),
+      lastModified: now,
+      changeFrequency: "yearly" as const,
+      priority: 0.3,
+    })),
+  ];
 
-  // Dynamic Categories from DB (Link & Timing only)
-  let categories: { slug: string }[] = [];
-  try {
-    const dbCats = await getCategoriesFromDb();
-    const published = dbCats.filter((c) => c.status !== "Unpublished");
-    if (published.length > 0) {
-      categories = published.map((c) => ({ slug: c.slug }));
-    }
-  } catch {}
-  if (categories.length === 0) {
-    categories = CATEGORIES.map((c) => ({ slug: c.slug }));
-  }
-
-  const categoryRoutes = categories.map((cat) => ({
-    url: `${baseUrl}/category/${cat.slug}`,
-    lastModified: new Date(),
-  }));
-
-  // Dynamic Products from DB (Link & Timing only)
-  let products: { slug: string }[] = [];
-  try {
-    const dbProducts = await getProductsFromDb("published");
-    if (dbProducts.length > 0) {
-      products = dbProducts.map((p) => ({ slug: p.slug }));
-    }
-  } catch {}
-  if (products.length === 0) {
-    products = getPublishedProducts().map((p) => ({ slug: p.slug }));
-  }
-
-  const productRoutes = products.map((prod) => ({
-    url: `${baseUrl}/product/${prod.slug}`,
-    lastModified: new Date(),
-  }));
-
-  let blogRoutes: { url: string; lastModified: Date }[] = [];
-  try {
-    blogRoutes = (await publishedPosts()).map((p) => ({ url: `${baseUrl}/blog/${p.slug}`, lastModified: new Date(p.updatedAt) }));
-  } catch {}
+  const [categories, products, posts] = await Promise.all([
+    getCategoriesFromDb().catch(() => []),
+    getProductsFromDb("published").catch(() => []),
+    publishedPosts().catch(() => []),
+  ]);
 
   return [
-    ...blogRoutes,...staticRoutes, ...categoryRoutes, ...productRoutes];
+    ...staticRoutes,
+    ...categories
+      .filter((c) => c.status !== "Unpublished" && c.slug)
+      .map((c) => ({ url: url(`/category/${c.slug}`), lastModified: now, changeFrequency: "weekly" as const, priority: 0.8 })),
+    ...products
+      .filter((p) => p.slug)
+      .map((p) => ({ url: url(`/product/${p.slug}`), lastModified: now, changeFrequency: "weekly" as const, priority: 0.8 })),
+    ...posts.map((p) => ({ url: url(`/blog/${p.slug}`), lastModified: new Date(p.updatedAt || p.publishAt || now), priority: 0.5 })),
+  ];
 }

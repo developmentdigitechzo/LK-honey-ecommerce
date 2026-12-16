@@ -1,12 +1,13 @@
-import { useId } from "react";
-
 /**
  * Subtle honeycomb texture (decorative, aria-hidden). Absolutely positioned;
  * give the parent `relative overflow-hidden`. Colour via `className` text colour
  * (strokes use currentColor), e.g. "text-champagne/40".
  */
 export function HoneycombPattern({ className = "", size = 28 }: { className?: string; size?: number }) {
-  const id = `lk-hex-${useId().replace(/:/g, "")}`;
+  // Deterministic id (same on server and client). Equal props render identical patterns, so duplicates are harmless.
+  let hash = size;
+  for (const ch of className) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const id = `lk-hex-${hash.toString(36)}`;
   const w = size * Math.sqrt(3);
   const h = size * 3;
   const r = size;

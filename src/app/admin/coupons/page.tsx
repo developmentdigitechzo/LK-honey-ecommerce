@@ -247,7 +247,7 @@ export default function CouponsPage() {
             <TextInput label="Total uses" isOptional description="Empty = unlimited" inputMode="numeric" value={draft.usageLimit} onChange={(v) => set("usageLimit", v.replace(/\D/g, ""))} status={err("usageLimit")} width="100%" />
             <TextInput label="Uses per customer" isOptional description="Empty = unlimited" inputMode="numeric" value={draft.perCustomerLimit} onChange={(v) => set("perCustomerLimit", v.replace(/\D/g, ""))} status={err("perCustomerLimit")} width="100%" />
           </Grid>
-          <DateInput label="Valid until" isOptional description="Empty = no end date" value={draft.expiresOn || undefined} onChange={(v) => set("expiresOn", v || "")} />
+          <DateInput label="Valid until" isOptional description="Empty = no end date" value={(draft.expiresOn || undefined) as React.ComponentProps<typeof DateInput>["value"]} onChange={(v) => set("expiresOn", v || "")} />
           <Switch label="Active" description="Customers can use it now" value={draft.active} onChange={(v) => set("active", v)} />
           <Button label={draft.id ? "Save coupon" : "Create coupon"} variant="primary" width="100%" isLoading={saving} onClick={save} />
         </Drawer>

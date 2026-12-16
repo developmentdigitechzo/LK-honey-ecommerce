@@ -1,26 +1,20 @@
 import React from "react";
 import type { Metadata } from "next";
-import { AnnouncementBar } from "@/components/home/AnnouncementBar";
-import { Header } from "@/components/home/Header";
-import { Footer } from "@/components/home/Footer";
+import { StorePage, PageContainer } from "@/components/shop/StorePage";
 import { WishlistClient } from "./WishlistClient";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = {
-  title: "My Wishlist",
-  description: "Your saved hijabs at Zuhi Hijabs: modal, jersey, chiffon and satin shades you love.",
+  title: "Wishlist",
+  description: "Products you saved for later.",
+  robots: { index: false, follow: true },
 };
 
 export default function WishlistPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#fdf7f9]">
-      <AnnouncementBar />
-      <Header />
-      <main className="flex-1">
+    <StorePage>
+      <PageContainer>
         <WishlistClient />
-      </main>
-      <Footer />
-    </div>
+      </PageContainer>
+    </StorePage>
   );
 }
