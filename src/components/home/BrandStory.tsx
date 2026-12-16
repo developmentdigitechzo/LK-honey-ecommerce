@@ -31,14 +31,14 @@ export function BrandStory({ image }: { image: string | null }) {
           </Reveal>
 
           <Reveal className="flex flex-col items-start gap-5">
-            <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-champagne">
+            <span className="lk-eyebrow inline-flex items-center gap-2 text-champagne">
               <MapPin aria-hidden="true" className="size-4" />
               {BRAND.contact.locality}, {BRAND.contact.city}
             </span>
-            <h2 className="m-0 font-serif text-4xl font-bold leading-tight text-cream [text-wrap:balance] md:text-5xl">
-              A short list, <span className="lk-gold-text">kept with care.</span>
+            <h2 className="lk-display-2 lk-on-ink text-cream">
+              A short list, <em>kept with care.</em>
             </h2>
-            <p className="m-0 max-w-md text-lg leading-relaxed text-cream/80">
+            <p className="m-0 max-w-md text-base leading-relaxed text-cream/80 sm:text-lg">
               {BRAND.name} is a honey brand from {BRAND.contact.locality}, {BRAND.contact.city}. We keep the range small.
             </p>
             <Button label="Our story" variant="secondary" href="/about" as={Link} endContent={<ArrowRight className="size-4" />} />

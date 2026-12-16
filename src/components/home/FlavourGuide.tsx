@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import type { Product } from "@/types";
 import { isEnquiryOnly } from "@/lib/catalog";
 import { packRows, lowestPer100 } from "@/lib/pack-compare";
@@ -17,7 +18,7 @@ export function FlavourGuide({ products }: { products: Product[] }) {
 
   return (
     <Section tone="honey" space="lg" aria-label="Compare the packs">
-      <SectionHeading eyebrow="Choose your honey" title="Compare the packs" align="center" subtitle="Real prices, with the price per 100 g so you can compare sizes." />
+      <SectionHeading eyebrow="Choose your honey" title={<>Compare the <em>packs</em></>} align="center" subtitle="Real prices, with the price per 100 g so you can compare sizes." />
       <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-3 md:gap-6">
         {list.map((p, i) => {
           const rows = packRows(p);
@@ -35,7 +36,7 @@ export function FlavourGuide({ products }: { products: Product[] }) {
                       <ProductImage src={p.image} slug={p.slug} name={p.name} sizes="80px" showIllustrationLabel={false} />
                     </span>
                     <span className="flex min-w-0 flex-col gap-1">
-                      <span className="font-serif text-xl font-bold leading-tight text-ink sm:text-2xl">{p.name}</span>
+                      <span className="lk-card-title text-ink">{p.name}</span>
                       {p.tasteNote && <span className="text-sm text-secondary">{p.tasteNote}</span>}
                     </span>
                   </span>
@@ -61,6 +62,9 @@ export function FlavourGuide({ products }: { products: Product[] }) {
           );
         })}
       </ul>
+      <div className="mt-8 flex justify-center">
+        <Button label="Shop all honey" variant="honey" href="/shop" as={Link} endContent={<ArrowRight className="size-4" />} />
+      </div>
     </Section>
   );
 }
