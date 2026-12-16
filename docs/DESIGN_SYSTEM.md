@@ -302,3 +302,16 @@ Replace these where they are still referenced (files listed as of this change):
 Kept (generic, restyled to LK): `marquee-track`, `marquee-track-reverse`, `no-scrollbar`, `scrollbar-none`, `snap-rail`, `press`, `admin-safe-bottom`, `fly-particle`, `fly-sparkle-trail`, `fly-impact-shockwave`, `fly-plus-one`.
 
 New: `lk-page-in`, `lk-reveal` (with `<Reveal>`), `lk-drip-drop`, `lk-flow-sheen`, `lk-skeleton`, `lk-cart-pulse` / `[data-pulse="true"]`, `lk-float`, `lk-gold-text`, `lk-sheen`, `lk-prose`, `lk-editor`. Keyframes: `lk-fade-in`, `lk-fade-up`, `lk-slide-in-right`, `lk-drip`, `lk-flow`, `lk-shimmer`, `lk-cart-pulse`, `lk-float`, `lk-marquee(-reverse)`.
+
+## Scroll hero (HeroScroll)
+- Pinned section (`300-330svh`), sticky stage `100svh`. `HeroScroll.tsx` writes one number, `--p` (0 to 1), as it
+  scrolls; `hero-scroll.css` turns it into phases: bee flight 0-0.30, landing 0.28-0.33, comb drips 0.34-0.44, one
+  drop 0.36-0.46, honey thread 0.44-0.58, jar fills 0.50-0.84, thread breaks 0.80-0.88, lid seals 0.86-1.0.
+- Only transform, opacity and clip-path animate. Wing flutter is a CSS step animation over three sprite frames.
+- Art is a fixed 6:7 box; every layer is positioned in % of it, so one composition serves every viewport.
+  Below 1024px the copy stacks above the art and the art clears the fixed bottom tab bar; on landscape phones the
+  copy sits left. Art height is capped by the space left of the copy column, so text and art cannot collide.
+- Reduced motion and no-JS render the finished frame with no pinning (`--p: 1`).
+- Layers: `public/images/hero/*.webp`. Jar is split into body (empty/full) and lid so the lid can lift off and seal.
+- Artwork is illustrative: the hero carries an "Illustrative artwork" note. An admin-uploaded hero image
+  (Site images) replaces the scroll hero.

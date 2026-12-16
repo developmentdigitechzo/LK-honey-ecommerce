@@ -24,6 +24,6 @@ Ownership and detail: docs/AGENT_TASK_ASSIGNMENTS.md. Each task goes Builder →
 | T13 | Automations module: flows, templates, queue, results, simulation mode, refill reminders | Builder (automations) | In Progress |
 | T14 | Port remaining admin pages to Astryx, admin review High/Medium fixes | Builder (admin port) | In Progress |
 | T15 | Admin bug hunt fixes | Fixer | Not Started |
-| T16 | Hero scroll animation (bee, honeycomb, honey into jar) | Builder (motion) | Blocked: waiting for ChatGPT image layers |
+| T16 | Hero scroll animation (bee, honeycomb, honey into jar) | Builder (motion) | Done for the main hero (HeroScroll.tsx, hero-scroll.css; checked at 320/375/667x375/768/1024/1280/1920 and reduced motion). Honey Mixed Nuts animation: waiting for nuts layers |
 | T17 | Scale and performance: caching, DB indexes, pool, load test on production build | Builder (perf) | Not Started |
 | T18 | Final QA, TESTING_REPORT, DEPLOYMENT_GUIDE, release checklist | QA + Release | Not Started |
