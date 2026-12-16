@@ -45,7 +45,6 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
   '.avif': 'image/avif',
 };
 
@@ -65,6 +64,7 @@ app.prepare().then(() => {
           const contentType = MIME_TYPES[ext] || 'application/octet-stream';
           res.writeHead(200, {
             'Content-Type': contentType,
+            'X-Content-Type-Options': 'nosniff',
             'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
           });
           fs.createReadStream(filePath).pipe(res);

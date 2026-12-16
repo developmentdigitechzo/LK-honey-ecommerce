@@ -69,3 +69,12 @@ src/data/kv/
 src/data/uploads/
 .env*
 !.env.example
+src/data/custom-orders.json
+src/data/custom-customers.json
+src/data/custom-messages.json
+src/data/reviews.json
+src/data/subscribers.json
+src/data/email-campaigns.json
+src/data/site-images.json
+src/data/custom-coupons.json
+src/data/session-secret*

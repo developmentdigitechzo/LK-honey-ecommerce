@@ -1,18 +1,21 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { CartItem, Product } from "@/types";
 import { fetchPublicSettings } from "@/lib/public-settings";
-import { Product, CartItem } from "@/types";
+import { calculateShipping, type ShippingCalculationResult, type ShippingConfig } from "@/lib/shipping";
+import { getTieredUnitPrice } from "@/lib/bulk-pricing";
+import { getAvailability, MAX_QTY_PER_LINE, resolveVariant, unitPriceOf } from "@/lib/catalog";
 import { flyToCart } from "@/lib/fly-to-cart";
-import {
-  calculateShipping,
-  DEFAULT_SHIPPING_RATES,
-  ShippingCalculationResult,
-  ShippingLineInput,
-  ShippingRateConfig,
-} from "@/lib/shipping";
-import { getProductEffectiveUnitPrice } from "@/lib/bulk-pricing";
 import { trackAddToCart } from "@/lib/meta-pixel";
+import { fetchCatalog, STORAGE_KEYS, WISHLIST_EVENT } from "@/components/shop/shop-api";
+
+/**
+ * Cart, wishlist and global overlay state for the storefront.
+ *
+ * Totals here are ESTIMATES for instant feedback. What the customer pays is always the
+ * server's answer from POST /api/quote and /api/create-order (see src/lib/pricing.ts).
+ */
 
 interface ToastMessage {
   id: string;
@@ -22,39 +25,42 @@ interface ToastMessage {
   type?: "success" | "info" | "error";
 }
 
-export interface ShippingTierSettings {
-  tier1MaxAmount: number;
-  tier1DeliveryFee: number;
-  tier2MaxAmount: number;
-  tier2DeliveryFee: number;
-  freeShippingMinAmount: number;
-  tier3DeliveryFee: number;
+export interface PublicStoreSettings extends ShippingConfig {
+  codEnabled?: boolean;
+  codFee?: number;
+  codMaxOrderValue?: number;
+  storePhone?: string;
+  shopTimings?: string;
+  [key: string]: unknown;
 }
+
+type Origin = React.MouseEvent | MouseEvent | HTMLElement | null;
 
 interface CartContextType {
   cart: CartItem[];
-  addToCart: (
-    product: Product,
-    quantity?: number,
-    selectedWeight?: string,
-    eventOrElement?: React.MouseEvent | MouseEvent | HTMLElement | null
-  ) => void;
+  /** True once the saved cart has been read from this browser (avoid flashing an empty state). */
+  isHydrated: boolean;
+  /** Returns true when at least one unit was added. */
+  addToCart: (product: Product, quantity?: number, selectedWeight?: string, origin?: Origin) => boolean;
   removeFromCart: (productId: string, selectedWeight?: string) => void;
+  /** Re-inserts a removed line at its old position (used by "Undo"). */
+  restoreItem: (item: CartItem, index: number) => void;
   updateQuantity: (productId: string, quantity: number, selectedWeight?: string) => void;
   clearCart: () => void;
   totalItems: number;
+  /** Estimated item subtotal (₹). */
   subtotal: number;
   getItemUnitPrice: (item: CartItem) => number;
-  shippingSettings: ShippingTierSettings;
-  shippingRates: Required<ShippingRateConfig>;
-  shippingState: string;
-  setShippingState: (state: string) => void;
+  /** Highest quantity this line may have (stock, per-order limits, global cap). */
+  getLineMax: (item: CartItem) => number;
+  /** Lines that can no longer be bought (price pending, out of stock, unpublished). */
+  unavailableItems: CartItem[];
+  settings: PublicStoreSettings | null;
   shippingInfo: ShippingCalculationResult;
   deliveryCharge: number;
   freeShippingThreshold: number;
   freeShippingRemaining: number;
   freeShippingProgress: number;
-  calculateDelivery: (amount: number, itemCount?: number, state?: string) => number;
   isCartOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
@@ -66,451 +72,309 @@ interface CartContextType {
   closeQuickView: () => void;
   toasts: ToastMessage[];
   removeToast: (id: string) => void;
-  showToast: (title: string, message: string, image?: string) => void;
+  showToast: (title: string, message: string, image?: string, type?: ToastMessage["type"]) => void;
+  /** Increments on every successful add: bind it to a `data-pulse`/key on the cart icon for a bump. */
+  cartBump: number;
+  wishlistIds: string[];
+  wishlistCount: number;
+  isWishlisted: (productId: string) => boolean;
+  toggleWishlist: (product: Product) => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+const sizeOf = (item: CartItem) => item.selectedWeight || item.product.weight || "";
+const sameLine = (item: CartItem, productId: string, size?: string) =>
+  item.product.id === productId && (size === undefined || sizeOf(item) === size);
+
+function prefersReducedMotion() {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Max units for one pack line, given the rest of the cart (mirrors resolveLinesAgainst on the server). */
+function lineMaxFor(cart: CartItem[], product: Product, size: string): number {
+  const a = getAvailability(product, size || null);
+  if (!a.purchasable) return 0;
+  let max = MAX_QTY_PER_LINE;
+  if (a.stock !== null) max = Math.min(max, a.stock);
+  const packMax = a.variant?.maxOrderQuantity && a.variant.maxOrderQuantity > 0 ? Math.floor(a.variant.maxOrderQuantity) : null;
+  if (packMax !== null) {
+    max = Math.min(max, packMax);
+  } else if (product.maxOrderQuantity && product.maxOrderQuantity > 0) {
+    const otherPacks = cart
+      .filter((i) => i.product.id === product.id && sizeOf(i) !== size)
+      .reduce((s, i) => s + i.quantity, 0);
+    max = Math.min(max, Math.max(0, Math.floor(product.maxOrderQuantity) - otherPacks));
+  }
+  return Math.max(0, max);
+}
+
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [isHydrated, setIsHydrated] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [isMounted, setIsMounted] = useState(false);
-  const [shippingState, setShippingState] = useState<string>("Tamil Nadu");
-  const [shippingRates, setShippingRates] = useState<Required<ShippingRateConfig>>(DEFAULT_SHIPPING_RATES);
-  const [shippingSettings, setShippingSettings] = useState<ShippingTierSettings>({
-    tier1MaxAmount: 499,
-    tier1DeliveryFee: 40,
-    tier2MaxAmount: 998,
-    tier2DeliveryFee: 25,
-    freeShippingMinAmount: 999,
-    tier3DeliveryFee: 0,
-  });
+  const [settings, setSettings] = useState<PublicStoreSettings | null>(null);
+  const [cartBump, setCartBump] = useState(0);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const cartRef = useRef<CartItem[]>([]);
+  cartRef.current = cart;
 
-  // Fetch shipping settings from API
+  /* ---------- load settings, saved cart, wishlist; refresh cart against the live catalogue */
   useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        const settings = await fetchPublicSettings();
-        if (settings) {
-          setShippingSettings({
-            tier1MaxAmount: Number(settings.tier1MaxAmount ?? 499),
-            tier1DeliveryFee: Number(settings.tier1DeliveryFee ?? 40),
-            tier2MaxAmount: Number(settings.tier2MaxAmount ?? 998),
-            tier2DeliveryFee: Number(settings.tier2DeliveryFee ?? 25),
-            freeShippingMinAmount: Number(settings.freeShippingMinAmount ?? 999),
-            tier3DeliveryFee: Number(settings.tier3DeliveryFee ?? 0) || 0,
-          });
-          setShippingRates({
-            tnTier1MaxHijabs: Math.max(1, Math.floor(Number(settings.tnTier1MaxHijabs ?? DEFAULT_SHIPPING_RATES.tnTier1MaxHijabs))),
-            tnTier1Fee: Math.max(0, Number(settings.tnTier1Fee ?? settings.tnUpTo4Fee ?? DEFAULT_SHIPPING_RATES.tnTier1Fee)),
-            tnTier2MaxHijabs: Math.max(2, Math.floor(Number(settings.tnTier2MaxHijabs ?? DEFAULT_SHIPPING_RATES.tnTier2MaxHijabs))),
-            tnTier2Fee: Math.max(0, Number(settings.tnTier2Fee ?? settings.tnAbove4Fee ?? DEFAULT_SHIPPING_RATES.tnTier2Fee)),
-            tnTier3Fee: Math.max(0, Number(settings.tnTier3Fee ?? DEFAULT_SHIPPING_RATES.tnTier3Fee)),
-            tnUpTo4Fee: Math.max(0, Number(settings.tnUpTo4Fee ?? DEFAULT_SHIPPING_RATES.tnUpTo4Fee)),
-            tnAbove4Fee: Math.max(0, Number(settings.tnAbove4Fee ?? DEFAULT_SHIPPING_RATES.tnAbove4Fee)),
-            tnDeliveryDays: settings.tnDeliveryDays || DEFAULT_SHIPPING_RATES.tnDeliveryDays,
-            otherTier1MaxHijabs: Math.max(1, Math.floor(Number(settings.otherTier1MaxHijabs ?? DEFAULT_SHIPPING_RATES.otherTier1MaxHijabs))),
-            otherTier1Fee: Math.max(0, Number(settings.otherTier1Fee ?? settings.otherStatesFee ?? DEFAULT_SHIPPING_RATES.otherTier1Fee)),
-            otherTier2MaxHijabs: Math.max(2, Math.floor(Number(settings.otherTier2MaxHijabs ?? DEFAULT_SHIPPING_RATES.otherTier2MaxHijabs))),
-            otherTier2Fee: Math.max(0, Number(settings.otherTier2Fee ?? DEFAULT_SHIPPING_RATES.otherTier2Fee)),
-            otherTier3Fee: Math.max(0, Number(settings.otherTier3Fee ?? DEFAULT_SHIPPING_RATES.otherTier3Fee)),
-            otherStatesFee: Math.max(0, Number(settings.otherStatesFee ?? DEFAULT_SHIPPING_RATES.otherStatesFee)),
-            otherStatesCourier: settings.otherStatesCourier || DEFAULT_SHIPPING_RATES.otherStatesCourier,
-            otherStatesDeliveryDays: settings.otherStatesDeliveryDays || DEFAULT_SHIPPING_RATES.otherStatesDeliveryDays,
-            freeShippingMinHijabs: Math.max(1, Math.floor(Number(settings.freeShippingMinHijabs ?? DEFAULT_SHIPPING_RATES.freeShippingMinHijabs))),
-            handbagWeightUnits: Math.max(1, Math.floor(Number(settings.handbagWeightUnits ?? DEFAULT_SHIPPING_RATES.handbagWeightUnits))),
-            promoFreeShippingEnabled: Boolean(settings.promoFreeShippingEnabled),
-            promoFreeShippingMinAmount: Math.max(0, Number(settings.promoFreeShippingMinAmount ?? DEFAULT_SHIPPING_RATES.promoFreeShippingMinAmount)),
-            promoFreeShippingEndDate: settings.promoFreeShippingEndDate || "",
-            promoFreeShippingBannerEnabled: settings.promoFreeShippingBannerEnabled ?? true,
-            promoFreeShippingBannerText: settings.promoFreeShippingBannerText ?? DEFAULT_SHIPPING_RATES.promoFreeShippingBannerText,
-          });
-        }
-      } catch {}
-    };
-    fetchSettings();
-  }, []);
+    let alive = true;
+    fetchPublicSettings().then((s) => alive && setSettings((s as PublicStoreSettings) || null));
 
-  // Load from local storage
-  useEffect(() => {
-    setIsMounted(true);
-    try {
-      const saved = localStorage.getItem("zuhi_cart");
-      if (saved) {
-        setCart(JSON.parse(saved));
-      }
-    } catch {
-      // LocalStorage unavailable
-    }
-  }, []);
+    const saved = readJson<CartItem[]>(STORAGE_KEYS.cart, []);
+    const valid = Array.isArray(saved)
+      ? saved.filter((i) => i?.product?.id && Number.isInteger(i.quantity) && i.quantity > 0)
+      : [];
+    setCart(valid);
+    setWishlistIds(readJson<string[]>(STORAGE_KEYS.wishlist, []).filter((x) => typeof x === "string"));
+    setIsHydrated(true);
 
-  // Save to local storage
-  useEffect(() => {
-    if (isMounted) {
-      try {
-        localStorage.setItem("zuhi_cart", JSON.stringify(cart));
-      } catch {
-        // ignore
-      }
-    }
-  }, [cart, isMounted]);
-
-  // Sync live cart to signed-in customer's DB record (debounced)
-  useEffect(() => {
-    if (!isMounted) return;
-    const timer = setTimeout(() => {
-      const productQtyMap: Record<string, number> = {};
-      for (const item of cart) {
-        productQtyMap[item.product.id] = (productQtyMap[item.product.id] || 0) + item.quantity;
-      }
-      const payload = cart.map((item) => {
-        const totalProductQty = productQtyMap[item.product.id] || item.quantity;
-        const unitPrice =
-          getProductEffectiveUnitPrice(
-            item.product,
-            totalProductQty,
-            item.product.price
-          ) || Number(item.product.price) || 0;
-        return {
-          productId: item.product.id,
-          name: item.product.name,
-          slug: item.product.slug,
-          image: item.product.image,
-          selectedWeight: item.selectedWeight || item.product.weight || "Standard",
-          quantity: item.quantity,
-          unitPrice,
-        };
+    if (valid.length) {
+      fetchCatalog().then((r) => {
+        if (!alive || !r.ok || !Array.isArray(r.products)) return;
+        const byId = new Map(r.products.map((p) => [p.id, p]));
+        setCart((prev) =>
+          prev
+            .filter((i) => byId.has(i.product.id))
+            .map((i) => ({ ...i, product: { ...byId.get(i.product.id)!, weight: sizeOf(i) } }))
+        );
       });
+    }
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
+    } catch {}
+  }, [cart, isHydrated]);
+
+  /* ---------- sync to a signed-in customer's record (server ignores guests) */
+  useEffect(() => {
+    if (!isHydrated) return;
+    const t = setTimeout(() => {
+      const items = cart.map((i) => ({
+        productId: i.product.id,
+        name: i.product.name,
+        slug: i.product.slug,
+        selectedWeight: sizeOf(i),
+        quantity: i.quantity,
+        unitPrice: unitPriceOf(i.product, resolveVariant(i.product, sizeOf(i))),
+      }));
       fetch("/api/customers/cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: payload }),
+        body: JSON.stringify({ items }),
       }).catch(() => {});
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [cart, isMounted]);
+    }, 800);
+    return () => clearTimeout(t);
+  }, [cart, isHydrated]);
 
-  const showToast = (title: string, message: string, image?: string) => {
-    const id = Date.now().toString() + Math.random().toString(36).substring(2, 5);
-    setToasts((prev) => [...prev, { id, title, message, image, type: "success" }]);
-    setTimeout(() => {
-      removeToast(id);
-    }, 4000);
-  };
-
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
-
-  const addToCart = (
-    product: Product,
-    quantity = 1,
-    selectedWeight?: string,
-    eventOrElement?: React.MouseEvent | MouseEvent | HTMLElement | null
-  ) => {
-    const itemWeight = selectedWeight || product.weight || "Standard";
-    const matchedVariant = product.variants?.find((v) => v.size === itemWeight);
-    const effectiveStock =
-      typeof matchedVariant?.stock === "number" ? matchedVariant.stock : product.stock;
-
-    // Check if product or selected shade is out of stock
-    const isOutOfStock =
-      product.inStock === false ||
-      (effectiveStock !== undefined && effectiveStock !== null && effectiveStock <= 0);
-
-    if (isOutOfStock) {
-      showToast("Out of Stock", `${product.name} (${itemWeight}) is currently out of stock.`, product.image);
-      return;
-    }
-
-    const existingShadeQty = cart
-      .filter(
-        (item) =>
-          item.product.id === product.id &&
-          (item.selectedWeight || item.product.weight || "Standard") === itemWeight
-      )
-      .reduce((sum, item) => sum + item.quantity, 0);
-
-    if (
-      effectiveStock !== undefined &&
-      effectiveStock !== null &&
-      existingShadeQty + quantity > effectiveStock
-    ) {
-      showToast(
-        "Stock Limit Reached",
-        `Only ${effectiveStock} left for ${product.name} (${itemWeight}).`,
-        product.image
-      );
-      return;
-    }
-
-    const variantMaxLimit =
-      matchedVariant?.maxOrderQuantity && matchedVariant.maxOrderQuantity > 0
-        ? Math.floor(matchedVariant.maxOrderQuantity)
-        : null;
-    const productMaxLimit =
-      product.maxOrderQuantity && product.maxOrderQuantity > 0
-        ? Math.floor(product.maxOrderQuantity)
-        : null;
-    const maxLimit = variantMaxLimit ?? productMaxLimit;
-    const currentQtyForLimit =
-      variantMaxLimit !== null
-        ? existingShadeQty
-        : cart
-            .filter((item) => item.product.id === product.id)
-            .reduce((sum, item) => sum + item.quantity, 0);
-
-    if (maxLimit !== null && currentQtyForLimit >= maxLimit) {
-      showToast(
-        "Purchase Limit Reached",
-        variantMaxLimit !== null
-          ? `Maximum ${maxLimit} ${maxLimit === 1 ? "unit" : "units"} per order for ${product.name} (${itemWeight}).`
-          : `Maximum ${maxLimit} ${maxLimit === 1 ? "unit" : "units"} per order for ${product.name}.`,
-        product.image
-      );
-      return;
-    }
-
-    const qtyToAdd =
-      maxLimit !== null ? Math.min(quantity, maxLimit - currentQtyForLimit) : quantity;
-
-    // 1. Trigger realistic parabolic "Fly to Cart" animation
-    try {
-      const activeEv =
-        eventOrElement ||
-        (typeof window !== "undefined" ? (window.event as any) : undefined);
-      flyToCart(activeEv, product.image);
-    } catch {
-      // safe fallback
-    }
-
-    setCart((prev) => {
-      const existingIndex = prev.findIndex(
-        (item) =>
-          item.product.id === product.id &&
-          (item.selectedWeight || item.product.weight || "Standard") === itemWeight
-      );
-      if (existingIndex > -1) {
-        const updated = [...prev];
-        updated[existingIndex] = {
-          ...updated[existingIndex],
-          product: {
-            ...updated[existingIndex].product,
-            maxOrderQuantity: product.maxOrderQuantity,
-            priceTiers: product.priceTiers,
-          },
-          quantity: updated[existingIndex].quantity + qtyToAdd,
-        };
-        return updated;
-      } else {
-        return [
-          ...prev,
-          {
-            product: { ...product, weight: itemWeight },
-            quantity: qtyToAdd,
-            selectedWeight: itemWeight,
-          },
-        ];
-      }
-    });
-
-    // Meta Pixel + Conversions API: only after every stock / limit check above has passed
-    if (qtyToAdd > 0) {
-      trackAddToCart({
-        id: product.id,
-        name: `${product.name} (${itemWeight})`,
-        price: Number(matchedVariant?.price ?? product.price) || 0,
-        quantity: qtyToAdd,
-        shade: itemWeight,
-      });
-    }
-
-    if (maxLimit !== null && qtyToAdd < quantity) {
-      showToast(
-        "Purchase Limit Applied",
-        `Added ${qtyToAdd} (max ${maxLimit} per order for ${product.name}).`,
-        product.image
-      );
-    } else {
-      showToast("Added to Cart", `${product.name} (${itemWeight})`, product.image);
-    }
-  };
-
-  const removeFromCart = (productId: string, selectedWeight?: string) => {
-    setCart((prev) =>
-      prev.filter((item) => {
-        if (item.product.id !== productId) return true;
-        if (selectedWeight) {
-          const w = item.selectedWeight || item.product.weight || "Standard";
-          return w !== selectedWeight;
-        }
-        return false;
-      })
-    );
-  };
-
-  const updateQuantity = (productId: string, quantity: number, selectedWeight?: string) => {
-    if (quantity <= 0) {
-      removeFromCart(productId, selectedWeight);
-      return;
-    }
-
-    const targetItem = cart.find((item) => {
-      const w = item.selectedWeight || item.product.weight || "Standard";
-      return item.product.id === productId && (!selectedWeight || w === selectedWeight);
-    });
-
-    let nextQty = quantity;
-    const targetWeight = targetItem
-      ? targetItem.selectedWeight || targetItem.product.weight || "Standard"
-      : "";
-    const matchedVar = targetItem?.product.variants?.find((v) => v.size === targetWeight);
-    const variantMaxLimit =
-      matchedVar?.maxOrderQuantity && matchedVar.maxOrderQuantity > 0
-        ? Math.floor(matchedVar.maxOrderQuantity)
-        : null;
-    const productMaxLimit =
-      targetItem?.product.maxOrderQuantity && targetItem.product.maxOrderQuantity > 0
-        ? Math.floor(targetItem.product.maxOrderQuantity)
-        : null;
-    const maxLimit = variantMaxLimit ?? productMaxLimit;
-
-    if (maxLimit !== null && targetItem) {
-      const otherVariantsQty =
-        variantMaxLimit !== null
-          ? 0
-          : cart
-              .filter((item) => {
-                if (item.product.id !== productId) return false;
-                const w = item.selectedWeight || item.product.weight || "Standard";
-                return selectedWeight ? w !== targetWeight : false;
-              })
-              .reduce((sum, item) => sum + item.quantity, 0);
-
-      const allowedForLine = Math.max(0, maxLimit - otherVariantsQty);
-      if (nextQty > allowedForLine) {
-        nextQty = allowedForLine;
-        showToast(
-          "Purchase Limit Reached",
-          variantMaxLimit !== null
-            ? `Maximum ${maxLimit} ${maxLimit === 1 ? "unit" : "units"} per order for ${targetItem.product.name} (${targetWeight}).`
-            : `Maximum ${maxLimit} ${maxLimit === 1 ? "unit" : "units"} per order for ${targetItem.product.name}.`,
-          targetItem.product.image
-        );
-        if (nextQty <= 0) return;
-      }
-    }
-
-    setCart((prev) =>
-      prev.map((item) => {
-        const matchesProduct = item.product.id === productId;
-        const w = item.selectedWeight || item.product.weight || "Standard";
-        const matchesWeight = !selectedWeight || w === selectedWeight;
-        if (matchesProduct && matchesWeight) {
-          return { ...item, quantity: nextQty };
-        }
-        return item;
-      })
-    );
-  };
-
-  const clearCart = () => {
-    setCart([]);
-  };
-
-  const productQtyMap: Record<string, number> = {};
-  for (const item of cart) {
-    productQtyMap[item.product.id] = (productQtyMap[item.product.id] || 0) + item.quantity;
-  }
-
-  const getItemUnitPrice = (item: CartItem): number => {
-    const totalProductQty = productQtyMap[item.product.id] || item.quantity;
-    return getProductEffectiveUnitPrice(item.product, totalProductQty, item.product.price);
-  };
-
-  const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = cart.reduce((sum, item) => sum + getItemUnitPrice(item) * item.quantity, 0);
-
-  const shippingLines: ShippingLineInput[] = cart.map((item) => ({
-    quantity: item.quantity,
-    categorySlug: item.product.categorySlug,
-    category: item.product.category,
-    name: item.product.name,
-  }));
-
-  const shippingInfo = calculateShipping(shippingLines, shippingState, shippingRates, subtotal);
-
-  const calculateDelivery = (amount: number, itemCount?: number, stateOverride?: string): number => {
-    if (amount <= 0) return 0;
-    const effectiveState = stateOverride !== undefined ? stateOverride : shippingState;
-    if (cart.length > 0) {
-      return calculateShipping(shippingLines, effectiveState, shippingRates, amount).fee;
-    }
-    const count = itemCount !== undefined ? itemCount : totalItems;
-    return calculateShipping([{ quantity: count }], effectiveState, shippingRates, amount).fee;
-  };
-
-  const deliveryCharge = subtotal <= 0 ? 0 : shippingInfo.fee;
-  const freeShippingThreshold = shippingInfo.freeShippingThreshold;
-  const freeShippingRemaining = shippingInfo.freeShippingRemaining;
-  const freeShippingProgress = shippingInfo.freeShippingProgress;
-
-  const openCart = () => setIsCartOpen(true);
-  const closeCart = () => setIsCartOpen(false);
-
-  const openSearch = () => setIsSearchOpen(true);
-  const closeSearch = () => setIsSearchOpen(false);
-
-  const openQuickView = (product: Product) => setQuickViewProduct(product);
-  const closeQuickView = () => setQuickViewProduct(null);
-
-  return (
-    <CartContext.Provider
-      value={{
-        cart,
-        addToCart,
-        removeFromCart,
-        updateQuantity,
-        clearCart,
-        totalItems,
-        subtotal,
-        getItemUnitPrice,
-        shippingSettings,
-        shippingRates,
-        shippingState,
-        setShippingState,
-        shippingInfo,
-        deliveryCharge,
-        freeShippingThreshold,
-        freeShippingRemaining,
-        freeShippingProgress,
-        calculateDelivery,
-        isCartOpen,
-        openCart,
-        closeCart,
-        isSearchOpen,
-        openSearch,
-        closeSearch,
-        quickViewProduct,
-        openQuickView,
-        closeQuickView,
-        toasts,
-        removeToast,
-        showToast,
-      }}
-    >
-      {children}
-    </CartContext.Provider>
+  /* ---------- toasts */
+  const removeToast = useCallback((id: string) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
+  const showToast = useCallback(
+    (title: string, message: string, image?: string, type: ToastMessage["type"] = "success") => {
+      const id = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, title, message, image, type }]);
+      setTimeout(() => removeToast(id), 4000);
+    },
+    [removeToast]
   );
+
+  /* ---------- cart actions */
+  const addToCart = useCallback(
+    (product: Product, quantity = 1, selectedWeight?: string, origin?: Origin): boolean => {
+      const variant = resolveVariant(product, selectedWeight || product.weight || null);
+      const size = variant?.size || selectedWeight || product.weight || "";
+      const a = getAvailability(product, size || null);
+      if (!a.purchasable) {
+        showToast(
+          a.reason === "enquiry_only" ? "Price coming soon" : "Not available",
+          a.reason === "enquiry_only" ? `Ask us about ${product.name} on WhatsApp.` : `${product.name} ${size} is ${a.label.toLowerCase()}.`,
+          undefined,
+          "info"
+        );
+        return false;
+      }
+      const current = cartRef.current;
+      const existing = current.find((i) => sameLine(i, product.id, size));
+      const have = existing?.quantity || 0;
+      const max = lineMaxFor(current, product, size);
+      const add = Math.max(0, Math.min(Math.floor(quantity) || 1, max - have));
+      if (add <= 0) {
+        showToast("Limit reached", `You already have the most we can send of ${product.name} ${size}.`, undefined, "info");
+        return false;
+      }
+
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => sameLine(i, product.id, size));
+        if (idx > -1) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], product: { ...product, weight: size }, quantity: next[idx].quantity + add };
+          return next;
+        }
+        return [...prev, { product: { ...product, weight: size }, quantity: add, selectedWeight: size }];
+      });
+      setCartBump((n) => n + 1);
+
+      if (!prefersReducedMotion()) {
+        try {
+          flyToCart(origin as any);
+        } catch {}
+      }
+      try {
+        trackAddToCart({ id: product.id, name: `${product.name} (${size})`, price: a.price, quantity: add } as any);
+      } catch {}
+      showToast(add < quantity ? `Added ${add}` : "Added to cart", `${product.name} · ${size}`);
+      return true;
+    },
+    [showToast]
+  );
+
+  const removeFromCart = useCallback((productId: string, selectedWeight?: string) => {
+    setCart((prev) => prev.filter((i) => !sameLine(i, productId, selectedWeight)));
+  }, []);
+
+  const restoreItem = useCallback((item: CartItem, index: number) => {
+    setCart((prev) => {
+      if (prev.some((i) => sameLine(i, item.product.id, sizeOf(item)))) return prev;
+      const next = [...prev];
+      next.splice(Math.min(Math.max(0, index), next.length), 0, item);
+      return next;
+    });
+  }, []);
+
+  const updateQuantity = useCallback(
+    (productId: string, quantity: number, selectedWeight?: string) => {
+      if (quantity <= 0) {
+        removeFromCart(productId, selectedWeight);
+        return;
+      }
+      setCart((prev) =>
+        prev.map((i) => {
+          if (!sameLine(i, productId, selectedWeight)) return i;
+          const max = lineMaxFor(prev, i.product, sizeOf(i));
+          return { ...i, quantity: Math.max(1, Math.min(Math.floor(quantity), max || i.quantity)) };
+        })
+      );
+    },
+    [removeFromCart]
+  );
+
+  const clearCart = useCallback(() => setCart([]), []);
+
+  /* ---------- wishlist */
+  const toggleWishlist = useCallback(
+    (product: Product) => {
+      setWishlistIds((prev) => {
+        const has = prev.includes(product.id);
+        const next = has ? prev.filter((x) => x !== product.id) : [...prev, product.id];
+        try {
+          localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(next));
+          window.dispatchEvent(new Event(WISHLIST_EVENT));
+        } catch {}
+        return next;
+      });
+      const has = wishlistIds.includes(product.id);
+      showToast(has ? "Removed from wishlist" : "Saved to wishlist", product.name, undefined, "info");
+    },
+    [wishlistIds, showToast]
+  );
+
+  /* ---------- derived values */
+  const productQty = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const i of cart) m[i.product.id] = (m[i.product.id] || 0) + i.quantity;
+    return m;
+  }, [cart]);
+
+  const getItemUnitPrice = useCallback(
+    (item: CartItem) => {
+      const base = unitPriceOf(item.product, resolveVariant(item.product, sizeOf(item)));
+      return getTieredUnitPrice(base, productQty[item.product.id] || item.quantity, item.product.priceTiers);
+    },
+    [productQty]
+  );
+  const getLineMax = useCallback((item: CartItem) => lineMaxFor(cart, item.product, sizeOf(item)), [cart]);
+
+  const unavailableItems = useMemo(
+    () => cart.filter((i) => !getAvailability(i.product, sizeOf(i) || null).purchasable),
+    [cart]
+  );
+  const totalItems = cart.reduce((s, i) => s + i.quantity, 0);
+  const subtotal = Math.round(cart.reduce((s, i) => s + getItemUnitPrice(i) * i.quantity, 0) * 100) / 100;
+  const shippingInfo = calculateShipping(
+    cart.map((i) => ({ quantity: i.quantity, categorySlug: i.product.categorySlug })),
+    undefined,
+    settings,
+    subtotal
+  );
+
+  const value: CartContextType = {
+    cart,
+    isHydrated,
+    addToCart,
+    removeFromCart,
+    restoreItem,
+    updateQuantity,
+    clearCart,
+    totalItems,
+    subtotal,
+    getItemUnitPrice,
+    getLineMax,
+    unavailableItems,
+    settings,
+    shippingInfo,
+    deliveryCharge: subtotal > 0 ? shippingInfo.fee : 0,
+    freeShippingThreshold: shippingInfo.freeShippingThreshold,
+    freeShippingRemaining: shippingInfo.freeShippingRemaining,
+    freeShippingProgress: shippingInfo.freeShippingProgress,
+    isCartOpen,
+    openCart: () => setIsCartOpen(true),
+    closeCart: () => setIsCartOpen(false),
+    isSearchOpen,
+    openSearch: () => setIsSearchOpen(true),
+    closeSearch: () => setIsSearchOpen(false),
+    quickViewProduct,
+    openQuickView: (p: Product) => setQuickViewProduct(p),
+    closeQuickView: () => setQuickViewProduct(null),
+    toasts,
+    removeToast,
+    showToast,
+    cartBump,
+    wishlistIds,
+    wishlistCount: wishlistIds.length,
+    isWishlisted: (id: string) => wishlistIds.includes(id),
+    toggleWishlist,
+  };
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 };
 
 export function useCart() {
   const context = useContext(CartContext);
-  if (!context) {
-    throw new Error("useCart must be used within a CartProvider");
-  }
+  if (!context) throw new Error("useCart must be used within a CartProvider");
   return context;
 }

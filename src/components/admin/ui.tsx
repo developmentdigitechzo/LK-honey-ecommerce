@@ -1,189 +1,249 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import React, { useCallback } from "react";
+import { Card as AxCard } from "@astryxdesign/core/Card";
+import { Badge as AxBadge } from "@astryxdesign/core/Badge";
+import { StatusDot as AxStatusDot } from "@astryxdesign/core/StatusDot";
+import { Switch } from "@astryxdesign/core/Switch";
+import { TabList, Tab } from "@astryxdesign/core/TabList";
+import { Drawer as AxDrawer, DrawerHeader } from "@astryxdesign/core/Drawer";
+import { useToast } from "@astryxdesign/core/Toast";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { HStack } from "@astryxdesign/core/HStack";
+import { VStack } from "@astryxdesign/core/VStack";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { AlertTriangle, Loader2 } from "lucide-react";
 
-/** Shared building blocks for the Super Admin screens (same look as the existing admin pages). */
+/**
+ * Shared building blocks for the LK admin. Built on Astryx + lk-honey tokens.
+ * The older names (Card, Badge, Btn, Field, Toggle, Tabs, PageHead, Drawer, useApi) keep their props so
+ * every admin page shares one look.
+ */
 
-export const Card: React.FC<{ children: React.ReactNode; className?: string; title?: React.ReactNode; action?: React.ReactNode }> = ({ children, className = "", title, action }) => (
-  <section className={`min-w-0 bg-white rounded-2xl border border-stone-200 shadow-sm p-4 sm:p-5 ${className}`}>
-    {(title || action) && (
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        {title && <h2 className="text-sm font-bold text-[#2d1238]">{title}</h2>}
-        {action}
-      </div>
-    )}
-    {children}
-  </section>
-);
+/* ------------------------------------------------------------------ money / dates */
 
-const BADGE: Record<string, string> = {
-  green: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  amber: "bg-amber-50 text-amber-800 border-amber-200",
-  red: "bg-red-50 text-red-700 border-red-200",
-  blue: "bg-blue-50 text-blue-800 border-blue-200",
-  plum: "bg-[#f8edf5] text-[#7b2d8e] border-[#efd9ea]",
-  grey: "bg-stone-100 text-stone-600 border-stone-200",
+const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const inr2 = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+/** ₹1,234 (whole rupees) or ₹1,234.50 when there are paise. */
+export const money = (n?: number | null) => {
+  const v = Number(n) || 0;
+  return Number.isInteger(v) ? inr.format(v) : inr2.format(v);
 };
-export const Badge: React.FC<{ tone?: keyof typeof BADGE; children: React.ReactNode }> = ({ tone = "grey", children }) => (
-  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${BADGE[tone]}`}>{children}</span>
+
+export const fmtDate = (s?: string | number) =>
+  s ? new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+export const fmtDay = (s?: string | number) =>
+  s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+/** datetime-local value ⇄ ISO */
+export const toLocalInput = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+export const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : undefined);
+
+/** Digits-only Indian WhatsApp number for wa.me (adds 91 to a 10-digit number). */
+export const waNumber = (phone?: string) => {
+  const d = String(phone || "").replace(/\D/g, "");
+  if (d.length === 10) return `91${d}`;
+  return d;
+};
+export const waLink = (phone: string | undefined, text: string) => `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`;
+
+/* ------------------------------------------------------------------ layout pieces */
+
+export const Card: React.FC<{ children: React.ReactNode; className?: string; title?: React.ReactNode; action?: React.ReactNode; padding?: 0 | 2 | 3 | 4 | 5 }> = ({
+  children,
+  className = "",
+  title,
+  action,
+  padding = 4,
+}) => (
+  <AxCard padding={padding} className={`min-w-0 ${className}`}>
+    <VStack gap={3}>
+      {(title || action) && (
+        <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+          {title && (
+            <Heading level={2} className="text-base">
+              {title}
+            </Heading>
+          )}
+          {action}
+        </HStack>
+      )}
+      {children}
+    </VStack>
+  </AxCard>
 );
 
-/** Nielsen #1 – visibility of system status: green = working, red = needs action, amber = test mode. */
+const BADGE_VARIANT = {
+  green: "success",
+  amber: "warning",
+  red: "error",
+  blue: "info",
+  plum: "yellow",
+  honey: "yellow",
+  grey: "neutral",
+} as const;
+export type BadgeTone = keyof typeof BADGE_VARIANT;
+export const Badge: React.FC<{ tone?: BadgeTone; children: React.ReactNode }> = ({ tone = "grey", children }) => (
+  <AxBadge variant={BADGE_VARIANT[tone]} label={children} />
+);
+
+/** Working / test mode / not set up, with a short hint. */
 export const StatusDot: React.FC<{ state: "ok" | "off" | "warn"; label: string; hint?: string }> = ({ state, label, hint }) => (
-  <div className="flex items-start gap-2.5 py-2">
-    <span
-      aria-hidden
-      className={`mt-1 w-2.5 h-2.5 rounded-full shrink-0 ${state === "ok" ? "bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,.18)]" : state === "warn" ? "bg-amber-400 shadow-[0_0_0_3px_rgba(251,191,36,.2)]" : "bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,.15)]"}`}
-    />
-    <div className="min-w-0">
-      <p className="text-sm font-semibold text-[#2d1238]">
-        {label} <span className="sr-only">{state === "ok" ? "(working)" : state === "warn" ? "(test mode)" : "(not set up)"}</span>
-      </p>
-      {hint && <p className="text-xs text-stone-500 leading-relaxed">{hint}</p>}
-    </div>
-  </div>
+  <HStack gap={2} vAlign="start" className="py-1.5">
+    <span className="pt-1.5">
+      <AxStatusDot
+        variant={state === "ok" ? "success" : state === "warn" ? "warning" : "error"}
+        label={state === "ok" ? "Working" : state === "warn" ? "Test mode" : "Not set up"}
+      />
+    </span>
+    <VStack gap={0} className="min-w-0">
+      <Text type="label">{label}</Text>
+      {hint && <Text type="supporting" color="secondary">{hint}</Text>}
+    </VStack>
+  </HStack>
 );
 
+/** Native button styled with theme tokens (for older pages that pass icons + text as children). */
 export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "soft"; busy?: boolean }> = ({
   variant = "primary",
   busy,
   className = "",
   children,
   disabled,
+  type = "button",
   ...rest
 }) => {
   const v =
     variant === "primary"
-      ? "bg-[#7b2d8e] hover:bg-[#5e2170] text-white border-[#7b2d8e]"
+      ? "bg-ink text-cream border-ink hover:bg-ink-soft"
       : variant === "danger"
-      ? "bg-white hover:bg-red-50 text-red-600 border-red-200"
+      ? "bg-surface text-error-text border-border hover:bg-error-muted"
       : variant === "soft"
-      ? "bg-[#f8edf5] hover:bg-[#f1dcec] text-[#7b2d8e] border-transparent"
-      : "bg-white hover:bg-stone-50 text-stone-700 border-stone-200";
+      ? "bg-honey-tint text-honey-deep border-transparent hover:bg-honey-100"
+      : "bg-surface text-primary border-border hover:bg-muted";
   return (
     <button
+      type={type}
       {...rest}
       disabled={disabled || busy}
-      className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 rounded-xl border text-xs sm:text-[13px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${v} ${className}`}
+      className={`inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-element border px-3.5 text-sm font-semibold transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50 ${v} ${className}`}
     >
-      {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+      {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
       {children}
     </button>
   );
 };
 
+/** Class for native inputs on older pages (Astryx TextInput is preferred in new code). */
 export const inputCls =
-  "w-full min-h-[40px] px-3 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15";
+  "w-full min-h-[40px] px-3 rounded-element border border-border-control bg-surface text-sm text-primary focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/30";
 
 export const Field: React.FC<{ label: React.ReactNode; hint?: string; children: React.ReactNode; className?: string }> = ({ label, hint, children, className = "" }) => (
   <label className={`block ${className}`}>
-    <span className="block text-xs font-semibold text-stone-600 mb-1.5">{label}</span>
+    <span className="mb-1.5 block text-xs font-semibold text-secondary">{label}</span>
     {children}
-    {hint && <span className="block text-[11px] text-stone-400 mt-1">{hint}</span>}
+    {hint && <span className="mt-1 block text-xs text-secondary">{hint}</span>}
   </label>
 );
 
 export const Toggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }> = ({ on, onChange, label, disabled }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={on}
-    aria-label={label}
-    disabled={disabled}
-    onClick={() => onChange(!on)}
-    className={`relative w-11 h-6 rounded-full transition-colors shrink-0 disabled:opacity-50 ${on ? "bg-[#7b2d8e]" : "bg-stone-300"}`}
-  >
-    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
-  </button>
+  <Switch label={label} isLabelHidden value={on} onChange={(v) => onChange(v)} isDisabled={disabled} />
 );
 
 export const Tabs: React.FC<{ tabs: { key: string; label: string; count?: number }[]; value: string; onChange: (k: string) => void }> = ({ tabs, value, onChange }) => (
-  <div role="tablist" className="flex gap-1 overflow-x-auto bg-white border border-stone-200 rounded-2xl p-1 no-scrollbar">
+  <TabList value={value} onChange={onChange} hasDivider overflow="auto">
     {tabs.map((t) => (
-      <button
-        key={t.key}
-        role="tab"
-        aria-selected={value === t.key}
-        onClick={() => onChange(t.key)}
-        className={`shrink-0 px-3.5 py-2 rounded-xl text-[13px] font-semibold transition-colors ${value === t.key ? "bg-[#7b2d8e] text-white" : "text-stone-600 hover:bg-[#f8edf5]"}`}
-      >
-        {t.label}
-        {t.count != null && <span className={`ml-1.5 text-[11px] ${value === t.key ? "text-white/80" : "text-stone-400"}`}>{t.count}</span>}
-      </button>
+      <Tab key={t.key} value={t.key} label={t.label} endContent={t.count != null ? <AxBadge label={String(t.count)} /> : undefined} />
     ))}
-  </div>
+  </TabList>
 );
 
-export const PageHead: React.FC<{ title: string; sub: string; action?: React.ReactNode }> = ({ title, sub, action }) => (
-  <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-    <div>
-      <h1 className="text-xl sm:text-2xl font-bold text-[#2d1238]">{title}</h1>
-      <p className="text-sm text-stone-500 mt-1 max-w-2xl">{sub}</p>
-    </div>
-    {action}
-  </div>
+export const PageHead: React.FC<{ title: string; sub?: string; action?: React.ReactNode }> = ({ title, sub, action }) => (
+  <HStack gap={3} hAlign="between" vAlign="end" wrap="wrap">
+    <VStack gap={1} className="min-w-0">
+      <Heading level={1} className="text-2xl">{title}</Heading>
+      {sub && <Text color="secondary">{sub}</Text>}
+    </VStack>
+    {action && <HStack gap={2} wrap="wrap">{action}</HStack>}
+  </HStack>
 );
 
-/** Fetch helper + toast for admin actions. */
+/* ------------------------------------------------------------------ states */
+
+export const LoadingState: React.FC<{ label?: string; rows?: number }> = ({ label = "Loading", rows = 4 }) => (
+  <VStack gap={2} aria-busy="true" aria-label={label}>
+    {Array.from({ length: rows }).map((_, i) => (
+      <Skeleton key={i} height={56} />
+    ))}
+  </VStack>
+);
+
+export const ErrorState: React.FC<{ message?: string; onRetry?: () => void }> = ({ message, onRetry }) => (
+  <EmptyState
+    icon={<Icon icon={AlertTriangle} size="lg" color="error" />}
+    title="Could not load this"
+    description={message || "Check your connection and try again."}
+    actions={onRetry ? <Button label="Try again" onClick={onRetry} /> : undefined}
+  />
+);
+
+export const InlineSpinner = () => <Spinner size="sm" />;
+
+/* ------------------------------------------------------------------ data + toasts */
+
+export type ApiInit = { method?: string; body?: any };
+
+/**
+ * Fetch helper with toasts. Returns the JSON body, or null after showing the error.
+ * `ToastView` is kept for older pages; toasts render in the frame's ToastViewport.
+ */
 export function useApi() {
-  const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const say = useCallback((tone: "ok" | "err", text: string) => {
-    setToast({ tone, text });
-    setTimeout(() => setToast(null), 3500);
-  }, []);
-  const call = useCallback(async (url: string, init?: { method?: string; body?: any }) => {
-    try {
-      const res = await fetch(url, {
-        method: init?.method || (init?.body ? "POST" : "GET"),
-        headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-        body: init?.body ? JSON.stringify(init.body) : undefined,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === false) throw new Error(data.error || `Request failed (${res.status})`);
-      return data;
-    } catch (e: any) {
-      say("err", e.message || "Something went wrong");
-      return null;
-    }
-  }, [say]);
-  const ToastView = toast ? (
-    <div role="status" className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-5 left-4 right-4 lg:left-auto lg:right-5 z-[80] lg:max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${toast.tone === "ok" ? "bg-[#2d1238] text-white" : "bg-red-600 text-white"}`}>
-      {toast.text}
-    </div>
-  ) : null;
+  const show = useToast();
+  const say = useCallback(
+    (tone: "ok" | "err", text: string) => show({ body: text, type: tone === "err" ? "error" : "info", isAutoHide: true, autoHideDuration: tone === "err" ? 6000 : 3500 }),
+    [show]
+  );
+  const call = useCallback(
+    async (url: string, init?: ApiInit) => {
+      try {
+        const res = await fetch(url, {
+          method: init?.method || (init?.body ? "POST" : "GET"),
+          headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+          body: init?.body ? JSON.stringify(init.body) : undefined,
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) throw new Error(data.error || `Request failed (${res.status})`);
+        return data;
+      } catch (e: any) {
+        say("err", e.message || "Something went wrong");
+        return null;
+      }
+    },
+    [say]
+  );
+  const ToastView = null as React.ReactNode;
   return { call, say, ToastView };
 }
 
-export const fmtDate = (s?: string) =>
-  s ? new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+/* ------------------------------------------------------------------ drawer */
 
-/** datetime-local value ⇄ ISO */
-export const toLocalInput = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-export const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : undefined);
-
-/* ---------------- Drawer ---------------- */
-export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+export function Drawer({ title, subtitle, onClose, children, width = 480 }: { title: string; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
-      <button aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative w-full max-w-md h-full bg-[#faf7fb] shadow-2xl overflow-y-auto p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-bold text-[#2d1238]">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg hover:bg-stone-100"><X className="w-4 h-4" /></button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <AxDrawer isOpen onOpenChange={(o) => !o && onClose()} label={title} width={width} experimental={{ isFullWidthOnMobile: true }} padding={0}>
+      <DrawerHeader title={title} subtitle={subtitle} onOpenChange={(o) => !o && onClose()} hasDivider />
+      <VStack gap={4} padding={4}>{children}</VStack>
+    </AxDrawer>
   );
 }

@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { TopNav } from "@astryxdesign/core/TopNav";
-import { LinkProvider } from "@astryxdesign/core/LinkProvider";
 import { ToastViewport } from "@astryxdesign/core/Toast";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -67,6 +66,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
           key={item.href}
           label={item.label}
           href={item.href}
+          as={Link}
           icon={<Icon icon={item.icon} />}
           isSelected={isActive(item.href, pathname)}
         />
@@ -86,7 +86,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <LinkProvider component={Link}>
+    <>
       <ToastViewport position="bottomEnd" inset={{ bottom: 88 }}>
         <AppShell
           variant="section"
@@ -148,7 +148,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
           </li>
         </ul>
       </nav>
-    </LinkProvider>
+    </>
   );
 }
 

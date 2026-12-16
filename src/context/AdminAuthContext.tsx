@@ -1,84 +1,104 @@
 "use client";
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 
-interface AdminUser { email: string; name: string; role?: string; roleLabel?: string; sections?: string[]; }
+export interface AdminUser {
+  email: string;
+  name: string;
+  role?: string;
+  roleLabel?: string;
+  sections?: string[];
+}
+
+export type AdminLoginResult = { ok: true } | { ok: false; error: string; notConfigured?: boolean };
+
 interface AdminAuthContextType {
   user: AdminUser | null;
-  login: (email: string, password: string) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<AdminLoginResult>;
   logout: () => void;
-  updateAdminUser: (email: string) => void;
+  /** Re-reads the session (after the owner changes their login email). */
+  refresh: () => Promise<void>;
   loading: boolean;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextType | null>(null);
 
+async function readSession(): Promise<AdminUser | null> {
+  try {
+    const res = await fetch("/api/admin/auth", { cache: "no-store" });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return d?.success ? { email: d.email, name: d.name || "Admin", role: d.role, roleLabel: d.roleLabel, sections: d.sections } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The real admin session is an httpOnly cookie set by /api/admin/login and checked on the server.
- * This context only mirrors it for the UI (name/email in the sidebar).
+ * The real admin session is an httpOnly cookie set by /api/admin/login and checked by the middleware and
+ * every admin API. This context only mirrors it for the UI (name, role, which menu items to show).
  */
 export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const pathname = usePathname() || "";
+  const onLogin = pathname.startsWith("/admin/login");
 
   useEffect(() => {
+    // The login page needs no session lookup (it would only answer 401).
+    if (onLogin || user) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
-    fetch("/api/admin/auth")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled) return;
-        if (data?.success) setUser({ email: data.email, name: data.name || "Admin", role: data.role, roleLabel: data.roleLabel, sections: data.sections });
-        else setUser(null);
-      })
-      .catch(() => {
-        if (!cancelled) setUser(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    setLoading(true);
+    readSession().then((u) => {
+      if (cancelled) return;
+      setUser(u);
+      setLoading(false);
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+    // only on first load of the panel and when coming back from the login page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onLogin]);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+  const login = useCallback(async (email: string, password: string): Promise<AdminLoginResult> => {
     try {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
       });
-      const data = await res.json();
-      if (res.ok && data.success && data.user) {
-        // Pull role + allowed sections for the sidebar
-        const me = await fetch("/api/admin/auth").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-        setUser(me?.success ? { email: me.email, name: me.name, role: me.role, roleLabel: me.roleLabel, sections: me.sections } : data.user);
-        return true;
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const me = await readSession();
+        setUser(me || { email: email.trim(), name: data.user?.name || "Admin" });
+        return { ok: true };
       }
-      return false;
-    } catch (err) {
-      console.error("Admin login error:", err);
-      return false;
+      if (res.status === 429) return { ok: false, error: data.error || "Too many attempts. Please wait 15 minutes and try again." };
+      return { ok: false, error: data.error || "Could not sign in. Please try again.", notConfigured: res.status === 503 };
+    } catch {
+      return { ok: false, error: "No connection. Check your internet and try again." };
     }
-  };
+  }, []);
 
-  const updateAdminUser = (email: string) => {
-    setUser({ email: email.trim(), name: "Admin" });
-  };
+  const refresh = useCallback(async () => {
+    setUser(await readSession());
+  }, []);
 
-  const logout = () => {
-    setUser(null);
-    fetch("/api/admin/logout", { method: "POST" }).finally(() => {
-      router.push("/admin/login");
-    });
-  };
+  const logout = useCallback(() => {
+    fetch("/api/admin/logout", { method: "POST" })
+      .catch(() => {})
+      .finally(() => {
+        setUser(null);
+        router.replace("/admin/login");
+      });
+  }, [router]);
 
-  return (
-    <AdminAuthContext.Provider value={{ user, login, logout, updateAdminUser, loading }}>
-      {children}
-    </AdminAuthContext.Provider>
-  );
+  return <AdminAuthContext.Provider value={{ user, login, logout, refresh, loading }}>{children}</AdminAuthContext.Provider>;
 };
 
 export const useAdminAuth = () => {

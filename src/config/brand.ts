@@ -4,7 +4,7 @@
  * Everything marked CONFIRMED came from the client (WhatsApp group, 11–15 Dec 2026).
  * Everything marked PENDING is still missing: keep it null/empty and never invent it.
  * Store-wide operational settings (delivery fees, SMTP, etc.) live in Admin → Settings,
- * which falls back to the defaults in src/config/store.ts.
+ * which falls back to the defaults in src/lib/store-settings.ts.
  */
 export const BRAND = {
   name: "LK Honey Products", // CONFIRMED

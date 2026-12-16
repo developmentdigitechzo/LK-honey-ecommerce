@@ -11,7 +11,6 @@ const MIME_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".gif": "image/gif",
-  ".svg": "image/svg+xml",
   ".avif": "image/avif",
 };
 
@@ -24,8 +23,12 @@ export async function GET(
     const filename = slug.join("/");
     
     // Path traversal safety
+    const uploadsDir = path.join(process.cwd(), "public", "uploads");
     const safeFilename = path.normalize(filename).replace(/^(\.\.[\/\\])+/, "");
-    const filePath = path.join(process.cwd(), "public", "uploads", safeFilename);
+    const filePath = path.resolve(uploadsDir, safeFilename);
+    if (!filePath.startsWith(uploadsDir + path.sep)) {
+      return new NextResponse("File Not Found", { status: 404 });
+    }
 
     const ext = path.extname(filePath).toLowerCase();
     let contentType = MIME_TYPES[ext] || "application/octet-stream";
@@ -42,12 +45,16 @@ export async function GET(
       fileBuffer = stored.data;
       contentType = stored.mime || contentType;
     }
+    if (!/^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm))$/.test(contentType)) {
+      contentType = "application/octet-stream";
+    }
 
     return new NextResponse(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         "Content-Type": contentType,
         "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err: any) {
