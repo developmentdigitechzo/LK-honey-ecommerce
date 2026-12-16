@@ -25,3 +25,5 @@ export { Skeleton, ProductCardSkeleton, type SkeletonProps } from "./Skeleton";
 /** Motion helpers for custom components. */
 export { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 export { useInView } from "./useInView";
+/** Illustrated SVG product placeholder (jar / nuts bowl) tinted per product slug; use when a photo is missing. */
+export { ProductVisual, type ProductVisualProps } from "./ProductVisual";

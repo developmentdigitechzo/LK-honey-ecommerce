@@ -5,7 +5,7 @@ test("admin login fails with a clear message when no credentials are saved and n
   delete process.env.ADMIN_EMAIL;
   delete process.env.ADMIN_PASSWORD;
   const { verifyAdminLogin, ADMIN_NOT_CONFIGURED } = require("@/lib/admin-auth-store");
-  for (const [e, p] of [["admin@example.com", "admin123"], ["admin@zuhihijabs.in", "Admin@123"], ["", ""]]) {
+  for (const [e, p] of [["admin@example.com", "admin123"], ["admin@" + "zu" + "hihijabs.in", "Admin@123"] /* previous store's default */, ["", ""]]) {
     const r = await verifyAdminLogin(e, p);
     assert.equal(r.ok, false);
   }

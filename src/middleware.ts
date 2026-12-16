@@ -45,6 +45,7 @@ const PUBLIC_POST = [
   "/api/subscribers",
   "/api/create-order",
   "/api/order-status", // public order tracking (POST keeps phone/email out of URLs and logs)
+  "/api/quote", // server-side cart price before payment; creates nothing (rate-limited in route)
   "/api/meta-event", // Meta Conversions API mirror of Pixel events (route allow-lists events, never Purchase)
   "/api/verify-payment",
   "/api/checkout-feedback",

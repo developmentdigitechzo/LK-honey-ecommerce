@@ -3,7 +3,6 @@
  *  - transpiles src/**\/*.ts with the project's own `typescript` package (CommonJS output),
  *  - resolves the "@/..." path alias to src/,
  *  - gives every test run its own empty data folder (LK_DATA_DIR) so no real file is touched,
- *  - stubs "next/server" type-only helpers are not needed: library code under test avoids Next runtime APIs.
  * Usage: node --require ./tests/setup/register.cjs --test tests/*.test.cjs
  */
 const fs = require("fs");
@@ -15,7 +14,9 @@ const ts = require("typescript");
 const ROOT = path.resolve(__dirname, "..", "..");
 const SRC = path.join(ROOT, "src");
 
-if (!process.env.LK_DATA_DIR) {
+// Each test file runs in its own child process (NODE_TEST_CONTEXT is set there): give each its own folder.
+if (!process.env.LK_DATA_DIR || (process.env.NODE_TEST_CONTEXT && !process.env.LK_TEST_DATA_DIR_OWNED)) {
+  process.env.LK_TEST_DATA_DIR_OWNED = "1";
   process.env.LK_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lk-test-data-"));
 }
 // Never talk to a real database or send real messages from tests.

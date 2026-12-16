@@ -1,213 +1,182 @@
 "use client";
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  LayoutDashboard, Package, Tag, ShoppingCart,
-  Users, Settings, LogOut, Leaf,
-  Menu, X, MessageSquare, Sparkles, Star, Mail, Flame, Boxes, Image as ImageIcon, Film,
-  MessageCircle, Megaphone, PenLine, ShieldCheck, MoreHorizontal, Gift,
-} from "lucide-react";
+import { AppShell } from "@astryxdesign/core/AppShell";
+import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
+import { TopNav } from "@astryxdesign/core/TopNav";
+import { LinkProvider } from "@astryxdesign/core/LinkProvider";
+import { ToastViewport } from "@astryxdesign/core/Toast";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
+import { HStack } from "@astryxdesign/core/HStack";
+import { VStack } from "@astryxdesign/core/VStack";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Center } from "@astryxdesign/core/Center";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { LogOut, Menu } from "lucide-react";
+import { Logo } from "@/components/brand";
 import { useAdminAuth } from "@/context/AdminAuthContext";
+import { ADMIN_NAV, ALL_NAV_ITEMS, MOBILE_TAB_HREFS, canSee, isActive } from "./nav";
 
-// `section` must match lib/permissions.ts so each role only sees what it can open
-const NAV = [
-  { label: "Dashboard", icon: LayoutDashboard, href: "/admin/dashboard", section: "dashboard" },
-  { label: "WhatsApp & Automations", icon: MessageCircle, href: "/admin/whatsapp", section: "marketing" },
-  { label: "AI Copilot", icon: Sparkles, href: "/admin/copilot", section: "marketing" },
-  { label: "Zuhi Petals", icon: Gift, href: "/admin/loyalty", section: "marketing" },
-  { label: "Popups & Bar", icon: Megaphone, href: "/admin/popups", section: "marketing" },
-  { label: "Blog", icon: PenLine, href: "/admin/blog", section: "blog" },
-  { label: "Products", icon: Package, href: "/admin/products", section: "catalog" },
-  { label: "Combos", icon: Boxes, href: "/admin/combos", section: "catalog" },
-  { label: "Hijab Bundles", icon: Gift, href: "/admin/bundles", section: "catalog" },
-  { label: "Signature Spotlight", icon: Sparkles, href: "/admin/spotlight", section: "catalog" },
-  { label: "Top Collection", icon: Film, href: "/admin/top-collection", section: "catalog" },
-  { label: "Everyday Needs", icon: Flame, href: "/admin/everyday-needs", section: "catalog" },
-  { label: "Banners & Images", icon: ImageIcon, href: "/admin/banners", section: "catalog" },
-  { label: "Reviews", icon: Star, href: "/admin/reviews", section: "inbox" },
-  { label: "Categories", icon: Tag, href: "/admin/categories", section: "catalog" },
-  { label: "Orders", icon: ShoppingCart, href: "/admin/orders", section: "orders" },
-  { label: "Customers", icon: Users, href: "/admin/customers", section: "orders" },
-  { label: "Subscribers", icon: Mail, href: "/admin/subscribers", section: "marketing" },
-  { label: "Inquiries", icon: MessageSquare, href: "/admin/messages", section: "inbox" },
-  { label: "Audit Log", icon: ShieldCheck, href: "/admin/audit", section: "team" },
-  { label: "Settings", icon: Settings, href: "/admin/settings", section: "settings" },
-];
-
-interface AdminShellProps { children: React.ReactNode; title?: string; }
-
-// Every admin page renders its own AdminShell, so the sidebar is rebuilt on each navigation.
-// Remember how far the menu was scrolled so clicking a lower item (Settings) does not jump it back to the top.
-let savedNavScroll = 0;
-
-export const AdminShell: React.FC<AdminShellProps> = ({ children, title }) => {
-  const pathname = usePathname();
+/**
+ * The admin frame (rendered once by src/app/admin/layout.tsx so it does not remount on navigation):
+ *  - desktop (≥ md): Astryx AppShell with a SideNav.
+ *  - phone: top bar with the logo + a bottom tab bar (Home, Orders, Products, … , More). "More" opens the
+ *    AppShell mobile drawer with every section the role can open.
+ * The login page renders bare.
+ */
+export function AdminFrame({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || "";
   const router = useRouter();
   const { user, logout, loading } = useAdminAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [denied, setDenied] = useState(false);
-  const navRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("denied") === "1") setDenied(true);
-  }, []);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const isLogin = pathname === "/admin/login" || pathname === "/admin/login/";
 
   useEffect(() => {
-    if (!loading && !user) router.push("/admin/login");
-  }, [user, loading, router]);
+    if (!isLogin && !loading && !user) router.replace("/admin/login");
+  }, [isLogin, loading, user, router]);
 
-  const allowedNav = user ? NAV.filter((n) => !user.sections || user.sections.includes(n.section)) : [];
-  const SHORT: Record<string, string> = { "/admin/dashboard": "Home", "/admin/orders": "Orders", "/admin/whatsapp": "WhatsApp", "/admin/products": "Products", "/admin/blog": "Blog", "/admin/messages": "Inbox" };
-  const mobileTabs = ["/admin/dashboard", "/admin/orders", "/admin/whatsapp", "/admin/products", "/admin/blog", "/admin/messages"]
-    .map((h) => allowedNav.find((n) => n.href === h))
-    .filter(Boolean)
-    .slice(0, 4)
-    .map((n) => ({ ...(n as (typeof NAV)[number]), short: SHORT[(n as any).href] }));
-  const currentLabel = allowedNav.find((n) => pathname === n.href || (n.href !== "/admin/dashboard" && pathname.startsWith(n.href)))?.label || "Zuhi Admin";
+  // close the phone menu after navigating
+  useEffect(() => setMenuOpen(false), [pathname]);
 
-  const navReady = !loading && !!user;
-  useLayoutEffect(() => {
-    const el = navRef.current;
-    if (!el) return;
-    el.scrollTop = savedNavScroll;
-    // make sure the current page's menu item is visible (e.g. after a full reload)
-    const active = el.querySelector<HTMLElement>('[aria-current="page"]');
-    if (active) {
-      const top = active.offsetTop;
-      const bottom = top + active.offsetHeight;
-      if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight) {
-        el.scrollTop = Math.max(0, top - (el.clientHeight - active.offsetHeight) / 2);
-      }
-    }
-    savedNavScroll = el.scrollTop;
-  }, [navReady, pathname]);
+  if (isLogin) return <>{children}</>;
 
-  if (loading || !user) return (
-    <div className="min-h-screen bg-[#1c0a22] flex items-center justify-center">
-      <div className="w-8 h-8 border-2 border-[#7b2d8e] border-t-transparent rounded-full animate-spin" />
-    </div>
+  if (loading || !user) {
+    return (
+      <Center className="min-h-screen bg-body">
+        <Spinner size="lg" aria-label="Loading admin" />
+      </Center>
+    );
+  }
+
+  const sections = user.sections;
+  const groups = ADMIN_NAV.map((g) => ({ ...g, items: g.items.filter((i) => canSee(i, sections)) })).filter((g) => g.items.length);
+  const tabs = MOBILE_TAB_HREFS.map((h) => ALL_NAV_ITEMS.find((n) => n.href === h))
+    .filter((n): n is (typeof ALL_NAV_ITEMS)[number] => !!n && canSee(n, sections))
+    .slice(0, 4);
+
+  const navSections = groups.map((g) => (
+    <SideNavSection key={g.title} title={g.title}>
+      {g.items.map((item) => (
+        <SideNavItem
+          key={item.href}
+          label={item.label}
+          href={item.href}
+          icon={<Icon icon={item.icon} />}
+          isSelected={isActive(item.href, pathname)}
+        />
+      ))}
+    </SideNavSection>
+  ));
+
+  const userChip = (
+    <HStack gap={2} vAlign="center">
+      <Avatar name={user.name || "Admin"} size="sm" tooltip={user.email} />
+      <VStack gap={0} className="hidden min-w-0 sm:flex">
+        <Text type="label" maxLines={1}>{user.name || "Admin"}</Text>
+        <Text type="supporting" color="secondary" maxLines={1}>{user.roleLabel || "Admin"}</Text>
+      </VStack>
+      <IconButton label="Sign out" tooltip="Sign out" variant="ghost" icon={<Icon icon={LogOut} />} onClick={logout} />
+    </HStack>
   );
 
   return (
-    <div className="h-screen bg-[#f6f2f7] flex overflow-hidden">
-      {/* ── Mobile overlay ── */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={() => setSidebarOpen(false)} />
-      )}
+    <LinkProvider component={Link}>
+      <ToastViewport position="bottomEnd" inset={{ bottom: 88 }}>
+        <AppShell
+          variant="section"
+          topNav={
+            <TopNav
+              label="Admin"
+              heading={
+                <Link href="/admin/dashboard" className="flex items-center gap-2 no-underline text-primary">
+                  <Logo size="xs" />
+                  <Text type="label" weight="semibold">LK Honey Admin</Text>
+                </Link>
+              }
+              endContent={userChip}
+            />
+          }
+          sideNav={<SideNav>{navSections}</SideNav>}
+          mobileNav={{ hasToggle: false, isOpen: menuOpen, onOpenChange: setMenuOpen, breakpoint: "md" }}
+        >
+          <VStack className="admin-page min-h-full bg-body px-4 pb-28 pt-4 sm:px-6 md:pb-10 md:pt-6">{children}</VStack>
+        </AppShell>
+      </ToastViewport>
 
-      {/* ── Fixed Sidebar (Does NOT scroll with page; fits 100vh) ── */}
-      <aside className={`fixed inset-y-0 left-0 z-40 w-56 h-screen bg-[#1c0a22] flex flex-col justify-between shrink-0 transition-transform duration-300 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0 lg:static lg:h-screen lg:z-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}>
-        {/* Logo (Top) */}
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-[#341a3a] shrink-0">
-          <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shrink-0 overflow-hidden p-0.5 shadow-sm">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/favicon-192x192.png" alt="Zuhi Hijabs" className="w-full h-full object-contain" />
-          </div>
-          <div>
-            <p className="text-white text-sm font-bold leading-tight">Zuhi Hijabs</p>
-            <p className="text-[#7d4e8a] text-[10px]">Premium Hijab Boutique</p>
-          </div>
-          <button className="lg:hidden ml-auto text-[#7d4e8a]" onClick={() => setSidebarOpen(false)}>
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Navigation Items (Middle) */}
-        <nav ref={navRef} onScroll={(e) => { savedNavScroll = e.currentTarget.scrollTop; }} className="relative flex-1 px-3 py-4 space-y-0.5 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          {NAV.filter((n) => !user.sections || user.sections.includes(n.section)).map(({ label, icon: Icon, href }) => {
-            const active = pathname === href || (href !== "/admin/dashboard" && pathname.startsWith(href));
+      {/* Phone tab bar: the most used sections within thumb reach */}
+      <nav
+        aria-label="Admin quick navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-med md:hidden"
+      >
+        <ul className="m-0 grid h-16 list-none grid-cols-5 p-0">
+          {tabs.map((t) => {
+            const active = isActive(t.href, pathname);
             return (
-              <Link key={href} href={href}
-                aria-current={active ? "page" : undefined}
-                onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 group ${
-                  active
-                    ? "bg-[#7b2d8e] text-white shadow-[0_2px_8px_rgba(123,45,142,0.4)]"
-                    : "text-[#a07fa8] hover:bg-[#26162a] hover:text-white"
-                }`}>
-                <Icon className={`w-4 h-4 shrink-0 ${active ? "text-white" : "text-[#7d4e8a] group-hover:text-[#d58fc0]"}`} />
-                {label}
-              </Link>
+              <li key={t.href} className="flex">
+                <Link
+                  href={t.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex flex-1 flex-col items-center justify-center gap-0.5 no-underline ${active ? "text-accent" : "text-secondary"}`}
+                >
+                  <span className={`flex h-7 w-12 items-center justify-center rounded-full ${active ? "bg-honey-tint" : ""}`}>
+                    <Icon icon={t.icon} size="md" />
+                  </span>
+                  <Text type="supporting" size="2xs" weight={active ? "semibold" : "medium"} color="inherit">{t.short || t.label}</Text>
+                </Link>
+              </li>
             );
           })}
-        </nav>
-
-        {/* User Card + Inline Logout Icon (Always Fixed at Bottom) */}
-        <div className="p-3 border-t border-[#341a3a] shrink-0 bg-[#1c0a22]">
-          <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-[#241328] border border-[#371f3d]">
-            {/* Avatar */}
-            <div className="w-8 h-8 rounded-lg bg-[#7b2d8e] flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm">
-              {user.name ? user.name[0].toUpperCase() : "A"}
-            </div>
-
-            {/* User Name & Email */}
-            <div className="min-w-0 flex-1">
-              <p className="text-white text-xs font-bold truncate leading-tight">{user.name}</p>
-              <p className="text-[#9c6ea8] text-[10px] truncate leading-tight mt-0.5">{user.roleLabel ? `${user.roleLabel} · ` : ""}{user.email}</p>
-            </div>
-
-            {/* Logout Icon Button (Circular Red) */}
+          <li className="flex">
             <button
-              onClick={logout}
-              title="Sign Out"
-              aria-label="Sign Out"
-              className="w-8 h-8 rounded-full bg-red-500/15 hover:bg-red-500/25 active:scale-95 text-red-400 hover:text-red-300 flex items-center justify-center transition-all shrink-0 cursor-pointer border border-red-500/25 shadow-xs"
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="All sections"
+              aria-expanded={menuOpen}
+              className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 border-0 bg-transparent text-secondary"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <span className="flex h-7 w-12 items-center justify-center rounded-full">
+                <Icon icon={Menu} size="md" />
+              </span>
+              <Text type="supporting" size="2xs" weight="medium" color="inherit">More</Text>
             </button>
-          </div>
-        </div>
-      </aside>
+          </li>
+        </ul>
+      </nav>
+    </LinkProvider>
+  );
+}
 
-      {/* ── Main Content Area (Independent Scroll) ── */}
-      <div className="flex-1 flex flex-col h-screen min-w-0 overflow-hidden">
-        {/* Mobile app bar */}
-        <div className="lg:hidden bg-white/90 backdrop-blur-xl border-b border-stone-200 px-2 pt-[env(safe-area-inset-top)] flex items-center gap-2 shrink-0 z-20 h-14">
-          <button
-            className="w-11 h-11 rounded-xl text-stone-600 hover:bg-stone-100 active:scale-95 flex items-center justify-center cursor-pointer transition-transform"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <span className="flex-1 min-w-0 text-[15px] font-bold text-[#2d1238] truncate">{currentLabel}</span>
-          <span className="w-9 h-9 rounded-full bg-[#7b2d8e] text-white text-xs font-bold flex items-center justify-center mr-1.5" title={user.email}>
-            {user.name ? user.name[0].toUpperCase() : "A"}
-          </span>
-        </div>
-
-        {/* Page content - SCROLLS INDEPENDENTLY */}
-        <main className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 admin-safe-bottom">
-          {denied && (
-            <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <span>Your role ({user.roleLabel || "Staff"}) cannot open that section. Ask the Super Admin if you need access.</span>
-              <button onClick={() => setDenied(false)} aria-label="Dismiss" className="p-1 rounded hover:bg-amber-100"><X className="w-4 h-4" /></button>
-            </div>
-          )}
-          {children}
-        </main>
-
-        {/* Mobile bottom tab bar – the most-used sections within thumb reach */}
-        <nav aria-label="Admin quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-stone-200 shadow-[0_-8px_24px_-12px_rgba(28,10,34,0.25)] pb-[env(safe-area-inset-bottom)]">
-          <div className="grid grid-cols-5 h-16">
-            {mobileTabs.map(({ label, short, icon: Icon, href }) => {
-              const active = pathname === href || (href !== "/admin/dashboard" && pathname.startsWith(href));
-              return (
-                <Link key={href} href={href} aria-current={active ? "page" : undefined} className="flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform">
-                  <span className={`w-11 h-7 rounded-full flex items-center justify-center ${active ? "bg-[#f8edf5] text-[#7b2d8e]" : "text-stone-500"}`}>
-                    <Icon className="w-5 h-5" strokeWidth={active ? 2.3 : 1.8} />
-                  </span>
-                  <span className={`text-[10px] ${active ? "font-bold text-[#7b2d8e]" : "font-medium text-stone-500"}`}>{short || label}</span>
-                </Link>
-              );
-            })}
-            <button onClick={() => setSidebarOpen(true)} className="flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform" aria-label="More sections">
-              <span className="w-11 h-7 rounded-full flex items-center justify-center text-stone-500"><MoreHorizontal className="w-5 h-5" /></span>
-              <span className="text-[10px] font-medium text-stone-500">More</span>
-            </button>
-          </div>
-        </nav>
-      </div>
-    </div>
+/**
+ * Page wrapper kept for every admin page. The frame (nav, auth gate) lives in the admin layout;
+ * this adds the page title to the tab and the "no access" notice after a role redirect.
+ */
+export const AdminShell: React.FC<{ children: React.ReactNode; title?: string }> = ({ children, title }) => {
+  const { user } = useAdminAuth();
+  const [denied, setDenied] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("denied") === "1") setDenied(true);
+  }, []);
+  useEffect(() => {
+    if (title) document.title = `${title} | LK Honey Admin`;
+  }, [title]);
+  return (
+    <VStack gap={4} className="mx-auto w-full max-w-6xl min-w-0">
+      {denied && (
+        <Banner
+          status="warning"
+          title={`Your role (${user?.roleLabel || "Staff"}) cannot open that section.`}
+          description="Ask the store owner if you need access."
+          isDismissable
+          onDismiss={() => setDenied(false)}
+        />
+      )}
+      {children}
+    </VStack>
   );
 };

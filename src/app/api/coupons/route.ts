@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
         success: result.valid,
         valid: result.valid,
         discount: result.discount,
-        coupon: result.coupon,
+        coupon: publicCoupon(result.coupon),
         error: result.error,
       });
     }
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
         success: result.valid,
         valid: result.valid,
         discount: result.discount,
-        coupon: result.coupon,
+        coupon: publicCoupon(result.coupon),
         error: result.error,
       });
     }
@@ -195,4 +195,18 @@ export async function DELETE(req: NextRequest) {
     console.error("DELETE /api/coupons error:", error);
     return NextResponse.json({ success: false, error: "Coupon request failed." }, { status: 500 });
   }
+}
+
+/** What a shopper may see about a coupon (no usage counts or limits). */
+function publicCoupon(c?: { code: string; description?: string; discountType: string; discountValue: number; minOrderValue?: number; maxDiscount?: number; expiresAt?: string }) {
+  if (!c) return undefined;
+  return {
+    code: c.code,
+    description: c.description,
+    discountType: c.discountType,
+    discountValue: c.discountValue,
+    minOrderValue: c.minOrderValue,
+    maxDiscount: c.maxDiscount,
+    expiresAt: c.expiresAt,
+  };
 }
