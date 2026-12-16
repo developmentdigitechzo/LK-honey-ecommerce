@@ -11,7 +11,7 @@ import { getCategoriesFromDb } from "@/lib/categories-store";
 import { getProductsFromDb } from "@/lib/products-store";
 import { BRAND } from "@/config/brand";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Shop by category",

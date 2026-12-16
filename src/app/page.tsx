@@ -16,7 +16,7 @@ import { getSiteImagesFromDb } from "@/lib/site-images-store";
 import { getStoreSettingsFromDb } from "@/lib/store-settings";
 import type { Product } from "@/types";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 /** Purchasable products first (by sortOrder), enquiry-only (e.g. Honey Mixed Nuts) last. */
 function orderProducts(list: Product[]): Product[] {

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { StorePage, PageContainer } from "@/components/shop/StorePage";
-import { CatalogBrowser } from "@/components/shop/CatalogBrowser";
+import { ShopCatalog } from "@/components/shop/ShopCatalog";
 import { getProductsFromDb } from "@/lib/products-store";
 import { getCategoriesFromDb } from "@/lib/categories-store";
 import { BRAND } from "@/config/brand";
@@ -11,7 +11,7 @@ import type { Product } from "@/types";
 import { withUsableImages } from "@/lib/product-images";
 import { WelcomeStrip } from "@/components/shop/WelcomeStrip";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 /** Built from the live catalogue (names and pack sizes), so it never goes stale when products change. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,11 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-type SP = Promise<Record<string, string | string[] | undefined>>;
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
-
-export default async function ShopPage({ searchParams }: { searchParams: SP }) {
-  const sp = await searchParams;
+export default async function ShopPage() {
   const [rawProducts, categories] = await Promise.all([
     getProductsFromDb("published").catch(() => [] as Product[]),
     getCategoriesFromDb("published").catch(() => []),
@@ -46,11 +42,10 @@ export default async function ShopPage({ searchParams }: { searchParams: SP }) {
           </Text>
           <Heading level={1}>Shop</Heading>
         </header>
-        <CatalogBrowser
+        <ShopCatalog
           products={products}
           categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
           basePath="/shop"
-          initial={{ q: one(sp.q), category: one(sp.category), size: one(sp.size), availability: one(sp.availability) as any, sort: one(sp.sort) as any }}
         />
       </PageContainer>
     </StorePage>

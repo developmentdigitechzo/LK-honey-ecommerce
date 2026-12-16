@@ -13,7 +13,12 @@ import { withUsableImages } from "@/lib/product-images";
 import { pairsFor } from "@/lib/pairs";
 import type { Product } from "@/types";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+export const dynamicParams = true;
+/** No pages are built ahead of time; each product page is rendered on first visit, then cached for 60 s. */
+export function generateStaticParams() {
+  return [];
+}
 
 const siteUrl = BRAND.siteUrl.replace(/\/$/, "");
 

@@ -129,7 +129,7 @@ function SignedIn({ me, onLogout, onSaved }: { me: Me; onLogout: () => void; onS
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <Heading level={1}>{`Hello, ${me.name?.split(" ")[0] || "there"}`}</Heading>
+          <div className="min-w-0 max-w-full [overflow-wrap:anywhere]"><Heading level={1}>{`Hello, ${(me.name?.split(" ")[0] || "there").slice(0, 40)}`}</Heading></div>
           <Text color="secondary">{me.email}</Text>
         </div>
         <Button label="Sign out" variant="ghost" icon={<LogOut size={16} />} onClick={onLogout} />

@@ -6,13 +6,13 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
 import { StorePage, PageContainer } from "@/components/shop/StorePage";
-import { CatalogBrowser } from "@/components/shop/CatalogBrowser";
+import { ShopCatalog } from "@/components/shop/ShopCatalog";
 import { getProductsFromDb } from "@/lib/products-store";
 import { getCategoryBySlugFromDb } from "@/lib/categories-store";
 import { BRAND } from "@/config/brand";
 import { withUsableImages } from "@/lib/product-images";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 type Params = Promise<{ slug: string }>;
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -35,9 +35,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   };
 }
 
-export default async function CategoryPage({ params, searchParams }: { params: Params; searchParams: SP }) {
+export default async function CategoryPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const sp = await searchParams;
   const category = await loadCategory(slug);
   if (!category) notFound();
   const products = (await getProductsFromDb("published").catch(() => [])).filter((p) => p.categorySlug === category.slug).map((p) => withUsableImages(p));
@@ -54,12 +53,11 @@ export default async function CategoryPage({ params, searchParams }: { params: P
           <Heading level={1}>{category.name}</Heading>
           {category.description && <Text color="secondary">{category.description}</Text>}
         </header>
-        <CatalogBrowser
+        <ShopCatalog
           products={products}
           categories={[{ slug: category.slug, name: category.name }]}
           lockedCategory={category.slug}
           basePath={`/category/${category.slug}`}
-          initial={{ q: one(sp.q), size: one(sp.size), availability: one(sp.availability) as any, sort: one(sp.sort) as any }}
         />
       </PageContainer>
     </StorePage>

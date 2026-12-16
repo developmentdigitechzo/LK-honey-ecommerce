@@ -164,7 +164,7 @@ async function run(width) {
   check(/\d+ characters · about \d+ once filled in/.test(await ed.getByTestId("char-count").innerText()), "character count is shown");
   // unknown variable is rejected
   await body.fill(`${next} {{foo}}`);
-  await ed.getByText(/Unknown variable.*\{\{foo\}\}/).waitFor();
+  await ed.getByText(/Unknown variable.*\{\{foo\}\}/).first().waitFor();
   check(await ed.getByRole("button", { name: "Save message" }).getAttribute("aria-disabled") === "true", "save is blocked for an unknown variable");
   await shot("template-error");
   await body.fill(next);
