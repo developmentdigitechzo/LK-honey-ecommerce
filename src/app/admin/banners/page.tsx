@@ -129,14 +129,14 @@ export default function SiteImagesPage() {
                       startContent={
                         url ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={url} alt="" className="h-14 w-20 shrink-0 rounded-element border border-border object-cover" />
+                          <img src={url} alt="" className="h-12 w-14 shrink-0 rounded-element border sm:h-14 sm:w-20 border-border object-cover" />
                         ) : (
-                          <span aria-hidden className="flex h-14 w-20 shrink-0 items-center justify-center rounded-element bg-muted text-secondary">
+                          <span aria-hidden className="flex h-12 w-14 shrink-0 items-center sm:h-14 sm:w-20 justify-center rounded-element bg-muted text-secondary">
                             <Icon icon={ImageIcon} />
                           </span>
                         )
                       }
-                      label={pretty(key)}
+                      label={<Text weight="semibold" maxLines={2}>{pretty(key)}</Text>}
                       description={
                         <HStack gap={1} wrap="wrap" vAlign="center">
                           {url ? <Badge variant="success" label="Set" /> : <Badge label="Placeholder" />}

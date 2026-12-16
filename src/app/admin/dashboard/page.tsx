@@ -100,7 +100,7 @@ export default function DashboardPage() {
             <SegmentedControlItem value="30d" label="30 days" />
           </SegmentedControl>
 
-          <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={3}>
+          <Grid columns={{ minWidth: 150, repeat: "fit" }} gap={3}>
             <KpiTile icon={IndianRupee} label="Revenue" value={money(kpi.sel.revenue)} hint={rangeLabel} />
             <KpiTile icon={ShoppingBag} label="Orders" value={kpi.sel.orders} hint={rangeLabel} />
             <KpiTile icon={Receipt} label="Average order" value={money(Math.round(kpi.sel.aov))} hint={rangeLabel} />
@@ -178,7 +178,7 @@ export default function DashboardPage() {
                 <HStack gap={2} vAlign="start">
                   <Icon icon={AlertTriangle} color="warning" />
                   <Text color="secondary">
-                    {enquiryOnly} published product{enquiryOnly === 1 ? "" : "s"} show &quot;Ask on WhatsApp&quot; until you add a price.
+                    {enquiryOnly} {enquiryOnly === 1 ? "published product shows" : "published products show"} &quot;Ask on WhatsApp&quot; until you add a price.
                   </Text>
                 </HStack>
                 <Button label="Review products" size="sm" href="/admin/products?filter=enquiry" as={Link} />

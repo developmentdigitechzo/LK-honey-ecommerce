@@ -8,6 +8,7 @@
  *   ADMIN_EMAIL    required (the server's ADMIN_EMAIL)
  *   ADMIN_PASSWORD required (the server's ADMIN_PASSWORD)
  *   SHOTS_DIR      where screenshots go (default test-results/admin)
+ *   VIEWPORTS      comma list, default "375,1280" ("" + ORDER_FIXTURE=1 runs only the fixture)
  *   ORDER_FIXTURE  "1" = also enable COD, place one COD test order, open the order drawer,
  *                  move it New -> Processing -> Packed, then switch COD back off.
  *                  This writes a real order, so only use it against a throwaway data dir
@@ -312,9 +313,9 @@ async function orderFixture() {
   }
 }
 
+const VIEWPORTS = (process.env.VIEWPORTS || "375,1280").split(",").map((x) => Number(x.trim())).filter(Boolean);
 try {
-  await run(375);
-  await run(1280);
+  for (const w of VIEWPORTS) await run(w);
   if (ORDER_FIXTURE) await orderFixture();
 } catch (e) {
   fail(`crashed: ${e.stack || e.message}`);
