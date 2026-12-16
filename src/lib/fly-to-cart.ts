@@ -139,10 +139,12 @@ export function flyToCart(
       document.getElementById("shopCartCount") ||
       document.querySelector("#header-cart-btn span.rounded-full");
     if (badge) {
+      // LK honey token (resolved here: keyframe values do not reliably resolve var())
+      const honey = getComputedStyle(document.documentElement).getPropertyValue("--lk-honey").trim() || "#D9A441";
       badge.animate(
         [
           { transform: "scale(1)" },
-          { transform: "scale(1.55)", color: "#8a26a3", offset: 0.5 },
+          { transform: "scale(1.55)", color: honey, offset: 0.5 },
           { transform: "scale(1)" },
         ],
         { duration: 320 }

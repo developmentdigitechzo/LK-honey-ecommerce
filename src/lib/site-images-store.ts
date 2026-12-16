@@ -10,27 +10,15 @@ import { dataDir } from "./data-dir";
  */
 export const DEFAULT_SITE_IMAGES: Record<string, string> = Object.fromEntries(
   [
-    "home_hero_blush",
-    "home_hero_plum",
-    "home_hero_navy",
-    "home_hero_mauve",
-    "home_bundle_box",
+    "home_hero_desktop",
+    "home_hero_mobile",
     "home_story_image",
-    "home_brand_promise",
-    "home_lifestyle_family",
-    "home_community_bg",
-    "story_banner",
-    "story_chapter_1",
-    "story_chapter_2",
-    "story_chapter_3",
+    "home_gifting_image",
     "shop_banner",
     "category_banner",
     "category_bottom_banner",
     "blog_banner",
     "contact_banner",
-    "contact_products_card",
-    "login_card_image",
-    "login_bg_banner",
   ].map((k) => [k, ""])
 );
 

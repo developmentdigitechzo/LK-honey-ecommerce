@@ -20,7 +20,7 @@ const delayLabel = (m: number) => { if (m === 0) return "Instantly"; if (m < 60)
 export default function WhatsAppAdmin() {
   const { call, say, ToastView } = useApi();
   const [tab, setTab] = useState("overview");
-  // deep links from the AI Copilot: /admin/whatsapp?tab=broadcasts&segment=at_risk&name=…&coupon=…
+  // deep links: /admin/whatsapp?tab=broadcasts&segment=at_risk&name=…&coupon=…
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
     if (t) setTab(t);

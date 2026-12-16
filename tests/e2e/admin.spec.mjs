@@ -84,6 +84,8 @@ async function run(width) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 812 : 900 } });
   const page = await ctx.newPage();
+  page.setDefaultNavigationTimeout(180_000); // next dev compiles each page on first visit
+  page.setDefaultTimeout(60_000);
   const problems = [];
   page.on("console", (m) => {
     const t = m.text();
