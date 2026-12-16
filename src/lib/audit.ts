@@ -46,7 +46,7 @@ export function moduleOf(action: string, role?: string): string {
   if (/popup|announcement/.test(a)) return "Popups & Bar";
   if (/whatsapp|template|automation|broadcast|queue|meta|push|opted|re-subscribed|worker/.test(a)) return "WhatsApp & Automations";
   if (/order/.test(a)) return "Orders";
-  if (/product|categor|banner|coupon|setting/.test(a)) return "Catalog";
+  if (/product|categor|banner|coupon|setting|site image|upload/.test(a)) return "Catalog";
   if (role === "customer") return "WhatsApp & Automations";
   return "System";
 }

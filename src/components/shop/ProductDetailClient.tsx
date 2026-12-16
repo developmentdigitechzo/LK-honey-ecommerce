@@ -59,7 +59,8 @@ function deliveryLine(settings: Record<string, any> | null): string {
   else if (mode === "flat" && Number(settings.flatFee) > 0) parts.push(`Delivery ${formatINR(Number(settings.flatFee))}`);
   if (Number(settings.freeShippingAbove) > 0 && mode !== "free") parts.push(`free above ${formatINR(Number(settings.freeShippingAbove))}`);
   if (est) parts.push(est);
-  return parts.length ? parts.join(" · ") : "Delivery charges shown at checkout.";
+  const line = parts.join(" · ");
+  return line ? line.charAt(0).toUpperCase() + line.slice(1) : "Delivery charges shown at checkout.";
 }
 
 export function ProductDetailClient({ product, reviews, pairs, productUrl }: ProductDetailClientProps) {

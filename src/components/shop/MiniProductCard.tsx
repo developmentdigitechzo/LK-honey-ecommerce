@@ -49,7 +49,7 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
               }
             }}
           >
-            {added ? "Added" : `Add ${size}`}
+            {added ? "Added" : "Add"}
           </Button>
         )}
       </div>

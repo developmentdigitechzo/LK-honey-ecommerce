@@ -1,5 +1,9 @@
 import { ProductCardSkeleton, Skeleton } from "@/components/brand";
 
+/**
+ * Loading state for /shop only. There is deliberately NO root loading.tsx: it wraps every page in a streaming boundary, which sends HTTP 200
+ * before notFound() runs, so unknown /product/x and /category/x URLs became soft 404s (bug hunt BH-19).
+ */
 /** Route loading state: a honey-toned skeleton of a page header and product grid. */
 export default function Loading() {
   return (

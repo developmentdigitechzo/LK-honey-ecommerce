@@ -118,12 +118,12 @@ export function CouponBox({ cart, applied, onChange, discount, contact }: Coupon
   if (applied) {
     return (
       <div className="flex items-center justify-between gap-2 rounded-element border border-success/40 bg-success-muted px-3 py-2" role="status">
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
           <Tag size={16} aria-hidden className="shrink-0 text-success-text" />
-          <span className="min-w-0 truncate"><Text size="sm" weight="semibold">{`${applied} applied`}</Text></span>
-          {discount ? <Text size="sm" color="secondary">{`(−₹${discount.toLocaleString("en-IN")})`}</Text> : null}
+          <span className="min-w-0 [overflow-wrap:anywhere]"><Text size="sm" weight="semibold">{`${applied} applied`}</Text></span>
+          {discount ? <span className="shrink-0"><Text size="sm" color="secondary">{`(−₹${discount.toLocaleString("en-IN")})`}</Text></span> : null}
         </span>
-        <Button size="sm" variant="ghost" label="Remove" icon={<X size={14} />} onClick={() => onChange("")} />
+        <span className="shrink-0"><Button size="sm" variant="ghost" label="Remove" icon={<X size={14} />} onClick={() => onChange("")} /></span>
       </div>
     );
   }

@@ -24,6 +24,8 @@ import { readSavedCoupon, saveCoupon, useQuote } from "@/components/shop/useShop
 export function CartClient() {
   const { cart, isHydrated, subtotal, totalItems, unavailableItems, syncWithCatalogue, showToast } = useCart();
   const [coupon, setCoupon] = useState("");
+  /** Why a coupon was dropped: stays on screen (a toast alone is easy to miss). Cleared when another code is applied. */
+  const [couponNote, setCouponNote] = useState("");
   useEffect(() => setCoupon(readSavedCoupon()), []);
   // Opening the cart re-checks it against the live catalogue (removed products, new stock limits).
   useEffect(() => {
@@ -37,6 +39,7 @@ export function CartClient() {
   useEffect(() => {
     if (state.status === "error" && state.error.code === "coupon" && coupon) {
       showToast("Coupon removed", `${coupon} was removed. ${state.error.error || "It no longer applies to this cart."}`.slice(0, 200), undefined, "info");
+      setCouponNote(`${coupon} was removed. ${state.error.error || "It no longer applies to this cart."}`.slice(0, 200));
       setCoupon("");
       saveCoupon("");
     }
@@ -104,8 +107,14 @@ export function CartClient() {
               onChange={(c) => {
                 setCoupon(c);
                 saveCoupon(c);
+                setCouponNote("");
               }}
             />
+            {couponNote && !coupon && (
+              <p role="status" className="m-0 rounded-element bg-honey-tint px-3 py-2 text-sm text-secondary [overflow-wrap:anywhere]">
+                {couponNote}
+              </p>
+            )}
             <OrderTotals state={state} onRetry={refresh} estimateSubtotal={subtotal} />
             <Button
               label="Checkout"
@@ -124,7 +133,7 @@ export function CartClient() {
               </Text>
             </span>
           </div>
-          <HelpChoosing compact context={`I have this in my cart:\n${cart.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight}) x ${i.quantity}`).join("\n")}`} />
+          <HelpChoosing context={`I have this in my cart:\n${cart.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight}) x ${i.quantity}`).join("\n")}`} />
         </aside>
       </div>
       <div className="mt-12 flex flex-col gap-10">

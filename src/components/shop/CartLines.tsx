@@ -95,7 +95,7 @@ export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => 
                     itemLabel={label}
                     isDisabled={!a.purchasable}
                   />
-                  <Button size="sm" variant="ghost" label="Remove" onClick={() => remove(item)} />
+                  <span className="shrink-0"><Button size="sm" variant="ghost" label="Remove" onClick={() => remove(item)} /></span>
                 </div>
                 {a.purchasable && !compact && <SizeNudge item={item} size={size} onSwitch={(to) => changeLineSize(item.product.id, size, to)} />}
                 {a.purchasable && item.quantity > max && (

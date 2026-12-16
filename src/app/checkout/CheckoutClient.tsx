@@ -904,7 +904,11 @@ export function CheckoutClient() {
               icon={<Lock size={18} />}
             />
             <Text size="sm" color="secondary" justify="center">
-              {quote ? "The total above is confirmed by our server." : "Your total is confirmed before payment."}
+              {unavailableItems.length > 0
+                ? "Some items can no longer be bought. Remove them (see the notice at the top) to place your order."
+                : quote
+                  ? "The total above is confirmed by our server."
+                  : "Your total is confirmed before payment."}
             </Text>
           </SectionCard>
         </form>
