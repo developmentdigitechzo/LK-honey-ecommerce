@@ -133,7 +133,6 @@ export async function POST(req: NextRequest) {
       productId: product.id,
       productName: product.name,
       productSlug: product.slug,
-      shade: variantSize || "Standard",
       variantSize,
       method,
       consent: true,

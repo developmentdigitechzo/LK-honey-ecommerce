@@ -6,7 +6,6 @@ export interface PixelItem {
   name?: string;
   price: number;
   quantity: number;
-  shade?: string;
 }
 
 type Fbq = (...args: unknown[]) => void;

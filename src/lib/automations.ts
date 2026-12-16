@@ -904,8 +904,6 @@ export interface NotifyRequestInput {
   productId: string;
   productName: string;
   productSlug: string;
-  shade?: string;
-  shadeHex?: string;
   variantSize?: string;
   method?: "whatsapp" | "email" | "both";
   consent?: boolean;
@@ -927,15 +925,14 @@ export async function addNotifyRequest(
       productName: productName || "",
       productSlug: productSlug || "",
       method: "whatsapp",
-      shade: "Standard",
     };
   }
 
   const phone = item.phone ? normalizeIndianNumber(item.phone) || item.phone : undefined;
   const email = item.email ? String(item.email).trim().toLowerCase() : undefined;
-  const shadeKey = (item.shade || "all").toLowerCase().replace(/[^a-z0-9_-]/gi, "-");
+  const packKey = (item.variantSize || "all").toLowerCase().replace(/[^a-z0-9_-]/gi, "-");
   const identifier = phone || email?.replace(/[^a-z0-9]/g, "_") || newId();
-  const id = `${item.productId}__${shadeKey}__${identifier}`;
+  const id = `${item.productId}__${packKey}__${identifier}`;
 
   const record = {
     id,
@@ -945,7 +942,6 @@ export async function addNotifyRequest(
     productId: item.productId,
     productName: item.productName,
     productSlug: item.productSlug,
-    shade: item.shade || "Standard",
     variantSize: item.variantSize || "Standard",
     method: item.method || (phone && email ? "both" : email ? "email" : "whatsapp"),
     consent: item.consent === true,
@@ -976,7 +972,7 @@ export async function fireBackInStock(
   const reqs = allReqs.filter((r) => {
     if (r.productId !== targetId && r.productSlug !== targetId) return false;
     if (!restockedVariant) return true; // full product restock
-    const wanted = String(r.variantSize || r.shade || "").trim().toLowerCase();
+    const wanted = String(r.variantSize || "").trim().toLowerCase();
     if (!wanted || wanted === "standard" || wanted === "all") return true;
     return wanted === String(restockedVariant).trim().toLowerCase();
   });
