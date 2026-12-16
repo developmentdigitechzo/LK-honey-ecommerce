@@ -29,7 +29,7 @@ const coupon = await (await j("/api/coupons", "POST", { code: "WELCOME10", disco
 const phone = "98" + String(Date.now()).slice(-8);
 const giftPhone = "97" + String(Date.now()).slice(-8);
 const customer = { fullName: "Priya Test", phone, email: "priya.conv@example.com", address: "12 Main Street, KTC Nagar", city: "Tirunelveli", state: "Tamil Nadu", pincode: "627011" };
-const placed = await (await j("/api/orders", "POST", { paymentMethod: "Cash on Delivery", customer, items: [{ id: "lk-wild-forest-honey", quantity: 2, weight: "500 g" }], idempotencyKey: "seed-order-aaaa-0001" })).json();
+const placed = await (await j("/api/orders", "POST", { paymentMethod: "Cash on Delivery", customer, items: [{ id: "lk-wild-forest-honey", quantity: 2, weight: "500 g" }], idempotencyKey: `seed-${Date.now()}-aaaa` })).json();
 const orderId = placed.order?.id;
 check("seed: a COD order exists", !!orderId, orderId);
 await j("/api/orders", "PUT", { id: orderId, status: "Delivered" }, cookie);
