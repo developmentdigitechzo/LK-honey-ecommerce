@@ -25,6 +25,13 @@ import { AlertTriangle, Loader2 } from "lucide-react";
  * every admin page shares one look.
  */
 
+/**
+ * Touch targets: on a phone every button, tab and switch row in the admin is at least 44 x 44 px
+ * (WCAG 2.5.5 / Apple HIG). Applied once on the page wrapper, the top bar and the drawer body, so single pages do not repeat it.
+ */
+export const TOUCH_44 =
+  "max-md:[&_button:not([data-no-touch])]:min-h-11 max-md:[&_button:not([data-no-touch])]:min-w-11 max-md:[&_[role=tab]]:min-h-11 max-md:[&_[role=switch]]:min-h-11 max-md:[&_.astryx-button]:min-h-11 max-md:[&_.astryx-button]:min-w-11";
+
 /* ------------------------------------------------------------------ money / dates */
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
@@ -242,7 +249,7 @@ export function useApi() {
 export function Drawer({ title, subtitle, onClose, children, width = 480 }: { title: string; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
     <AxDrawer isOpen onOpenChange={(o) => !o && onClose()} label={title} width={width} experimental={{ isFullWidthOnMobile: true }} padding={0}>
-      <div className="px-4 pt-3 sm:px-5">
+      <div className={`px-4 pt-3 sm:px-5 ${TOUCH_44}`}>
         <DrawerHeader
           title={<span className="block break-words font-sans text-lg font-bold leading-snug text-primary">{title}</span>}
           subtitle={subtitle}
@@ -250,7 +257,7 @@ export function Drawer({ title, subtitle, onClose, children, width = 480 }: { ti
           hasDivider
         />
       </div>
-      <VStack gap={4} padding={4}>{children}</VStack>
+      <VStack gap={4} padding={4} className={TOUCH_44}>{children}</VStack>
     </AxDrawer>
   );
 }

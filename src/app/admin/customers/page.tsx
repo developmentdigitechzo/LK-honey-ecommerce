@@ -18,6 +18,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, Drawer, PageHead, Tabs, LoadingState, ErrorState, money, fmtDate, fmtDay, waLink } from "@/components/admin/ui";
 import { OrderStatusBadge } from "@/components/admin/widgets";
 import { csvCell, downloadText, isSale, orderTime } from "@/components/admin/analytics";
+import { NotesPanel } from "@/components/admin/NotesPanel";
 import { BRAND } from "@/config/brand";
 import type { Customer, Order } from "@/types";
 
@@ -34,6 +35,25 @@ interface Row {
 }
 
 const phoneKey = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
+
+/** Key under which a customer's staff notes and tags are stored: the 10-digit phone, else the email, else the row key. */
+const noteKeyOf = (r: { phone: string; email: string; key: string }) =>
+  (phoneKey(r.phone).length === 10 ? phoneKey(r.phone) : r.email || r.key).toLowerCase().replace(/[^a-z0-9:@._+-]/g, "").slice(0, 100);
+
+/** WhatsApp / email consent as the customer record shows it (from the WhatsApp contacts list). */
+interface Consent {
+  optIn: boolean;
+  optedOut?: boolean;
+  optInStatus?: "confirmed" | "unconfirmed";
+  emailOptIn?: boolean;
+  emailOptedOut?: boolean;
+}
+function whatsappLabel(c?: Consent): { label: string; variant: "success" | "warning" | "error" | "neutral" } {
+  if (!c) return { label: "No WhatsApp consent", variant: "neutral" };
+  if (c.optedOut) return { label: "Opted out (STOP)", variant: "error" };
+  if (!c.optIn) return { label: "No WhatsApp consent", variant: "neutral" };
+  return c.optInStatus === "unconfirmed" ? { label: "Opted in, not confirmed", variant: "warning" } : { label: "Opted in", variant: "success" };
+}
 
 /** One row per person: registered accounts plus guest buyers found in orders (matched by phone, then email). */
 function buildRows(customers: Customer[], orders: Order[]): Row[] {
@@ -74,6 +94,9 @@ export default function CustomersPage() {
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<TabKey>("all");
   const [open, setOpen] = useState<Row | null>(null);
+  /** Staff tags per customer note key, and consent per 10-digit phone (both optional: a failed call just hides them). */
+  const [tagMap, setTagMap] = useState<Record<string, { tags: string[]; notes: number }>>({});
+  const [consent, setConsent] = useState<Record<string, Consent>>({});
 
   const load = useCallback(async () => {
     setError("");
@@ -85,6 +108,16 @@ export default function CustomersPage() {
       if (c?.success === false) throw new Error(c.error);
       if (o?.success === false) throw new Error(o.error);
       setRows(buildRows(c.customers || [], o.orders || []));
+      fetch("/api/admin/notes?scope=customer", { cache: "no-store" }).then((r) => r.json()).then((d) => d?.success && setTagMap(d.summary || {})).catch(() => {});
+      fetch("/api/admin/whatsapp?view=contacts", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.success) return;
+          const m: Record<string, Consent> = {};
+          for (const ct of d.contacts || []) m[phoneKey(ct.phone)] = ct;
+          setConsent(m);
+        })
+        .catch(() => {});
     } catch (e: any) {
       setError(e?.message || "Could not load customers.");
     }
@@ -102,13 +135,13 @@ export default function CustomersPage() {
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     const d = term.replace(/\D/g, "");
-    return (rows || []).filter(match[tab]).filter((r) => !term || r.name.toLowerCase().includes(term) || r.email.toLowerCase().includes(term) || (d.length >= 4 && r.phone.replace(/\D/g, "").includes(d)));
+    return (rows || []).filter(match[tab]).filter((r) => !term || r.name.toLowerCase().includes(term) || r.email.toLowerCase().includes(term) || (tagMap[noteKeyOf(r)]?.tags || []).some((t) => t.includes(term)) || (d.length >= 4 && r.phone.replace(/\D/g, "").includes(d)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, q, tab]);
+  }, [rows, q, tab, tagMap]);
 
   const exportCsv = () => {
-    const head = ["Name", "Phone", "Email", "Account", "Orders", "Spent", "Last order"];
-    const lines = shown.map((r) => [r.name, r.phone, r.email, r.account ? "yes" : "guest", r.orders.length, r.spent, r.lastOrder ? new Date(r.lastOrder).toISOString() : ""]);
+    const head = ["Name", "Phone", "Email", "Account", "Orders", "Spent", "Last order", "WhatsApp consent", "Tags"];
+    const lines = shown.map((r) => [r.name, r.phone, r.email, r.account ? "yes" : "guest", r.orders.length, r.spent, r.lastOrder ? new Date(r.lastOrder).toISOString() : "", whatsappLabel(consent[phoneKey(r.phone)]).label, (tagMap[noteKeyOf(r)]?.tags || []).join("; ")]);
     downloadText(`lk-customers-${new Date().toISOString().slice(0, 10)}.csv`, [head, ...lines].map((l) => l.map(csvCell).join(",")).join("\n"));
   };
 
@@ -119,7 +152,7 @@ export default function CustomersPage() {
         sub={rows ? `${rows.length} people · ${rows.filter((r) => r.orders.length).length} have ordered` : undefined}
         action={rows && rows.length > 0 ? <Button label="Export CSV" variant="ghost" icon={<Icon icon={Download} />} onClick={exportCsv} /> : undefined}
       />
-      <TextInput label="Search customers" isLabelHidden placeholder="Name, phone or email" startIcon="search" value={q} onChange={setQ} hasClear width="100%" />
+      <TextInput label="Search customers" isLabelHidden placeholder="Name, phone, email or tag" startIcon="search" value={q} onChange={setQ} hasClear width="100%" />
       <Tabs
         value={tab}
         onChange={(k) => setTab(k as TabKey)}
@@ -152,7 +185,16 @@ export default function CustomersPage() {
                 onClick={() => setOpen(r)}
                 startContent={<Avatar name={r.name} size="md" tooltip={false} />}
                 label={r.name}
-                description={[r.phone, r.email].filter(Boolean).join(" · ") || "No contact details"}
+                description={
+                  <VStack gap={1}>
+                    <Text type="supporting" color="secondary">{[r.phone, r.email].filter(Boolean).join(" · ") || "No contact details"}</Text>
+                    {(tagMap[noteKeyOf(r)]?.tags || []).length > 0 && (
+                      <HStack gap={1} wrap="wrap">
+                        {tagMap[noteKeyOf(r)].tags.map((t) => <Badge key={t} variant="yellow" label={t} />)}
+                      </HStack>
+                    )}
+                  </VStack>
+                }
                 endContent={
                   <VStack gap={0} hAlign="end">
                     <Text weight="semibold" hasTabularNumbers>{money(r.spent)}</Text>
@@ -184,8 +226,15 @@ export default function CustomersPage() {
               <MetadataListItem label="Email">{open.email || "—"}</MetadataListItem>
               {open.joined ? <MetadataListItem label="Joined">{fmtDay(open.joined)}</MetadataListItem> : null}
               <MetadataListItem label="Total spent">{money(open.spent)}</MetadataListItem>
+              <MetadataListItem label="WhatsApp">
+                <Badge variant={whatsappLabel(consent[phoneKey(open.phone)]).variant} label={whatsappLabel(consent[phoneKey(open.phone)]).label} />
+              </MetadataListItem>
+              <MetadataListItem label="Email offers">
+                {consent[phoneKey(open.phone)]?.emailOptedOut ? "Opted out" : consent[phoneKey(open.phone)]?.emailOptIn ? "Opted in" : "No consent on file"}
+              </MetadataListItem>
             </MetadataList>
           </Card>
+          <NotesPanel scope="customer" keyId={noteKeyOf(open)} title="Notes & tags" withTags />
           <Card padding={3} title={`Orders (${open.orders.length})`}>
             {open.orders.length === 0 ? (
               <Text color="secondary">No orders yet.</Text>

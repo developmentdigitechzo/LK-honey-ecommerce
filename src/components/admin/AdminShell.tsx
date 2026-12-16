@@ -19,7 +19,21 @@ import { Avatar } from "@astryxdesign/core/Avatar";
 import { LogOut, Menu } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { useAdminAuth } from "@/context/AdminAuthContext";
+import { TOUCH_44 } from "./ui";
 import { ADMIN_NAV, ALL_NAV_ITEMS, MOBILE_TAB_HREFS, canSee, isActive } from "./nav";
+
+/** True below the md breakpoint (phones): toasts move to the bottom there so they never cover the drawer's action buttons. */
+function useIsPhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767.98px)");
+    const on = () => setPhone(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
 
 /**
  * The admin frame (rendered once by src/app/admin/layout.tsx so it does not remount on navigation):
@@ -33,6 +47,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, logout, loading } = useAdminAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const isPhone = useIsPhone();
 
   const isLogin = pathname === "/admin/login" || pathname === "/admin/login/";
 
@@ -75,7 +90,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
   ));
 
   const userChip = (
-    <HStack gap={2} vAlign="center">
+    <HStack gap={2} vAlign="center" className={TOUCH_44}>
       <Avatar name={user.name || "Admin"} size="sm" tooltip={user.email} />
       <VStack gap={0} className="hidden min-w-0 sm:flex">
         <Text type="label" maxLines={1}>{user.name || "Admin"}</Text>
@@ -87,14 +102,19 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <ToastViewport position="topEnd" inset={{ top: 68 }}>
+      {/* Phone: toasts sit at the bottom, above the tab bar (and above the sticky save bar on form pages), so the
+          drawer's status buttons at the top are never covered (known issue F-07). Desktop: top right. */}
+      <ToastViewport
+        position={isPhone ? "bottomStart" : "topEnd"}
+        inset={isPhone ? { bottom: /\/(products\/(edit|new)|settings)/.test(pathname) ? 144 : 80, start: 12, end: 12 } : { top: 68 }}
+      >
         <AppShell
           variant="section"
           topNav={
             <TopNav
               label="Admin"
               heading={
-                <Link href="/admin/dashboard" className="flex items-center gap-2 no-underline text-primary">
+                <Link href="/admin/dashboard" className="flex min-h-11 items-center gap-2 no-underline text-primary">
                   <Logo size="xs" />
                   <Text type="label" weight="semibold">LK Honey Admin</Text>
                 </Link>
@@ -105,7 +125,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
           sideNav={<SideNav>{navSections}</SideNav>}
           mobileNav={{ hasToggle: false, isOpen: menuOpen, onOpenChange: setMenuOpen, breakpoint: "md" }}
         >
-          <VStack className="admin-page min-h-full bg-body px-4 pb-28 pt-4 sm:px-6 md:pb-10 md:pt-6">{children}</VStack>
+          <VStack className={`admin-page min-h-full bg-body px-4 pb-28 pt-4 sm:px-6 md:pb-10 md:pt-6 ${TOUCH_44}`}>{children}</VStack>
         </AppShell>
       </ToastViewport>
 
