@@ -162,7 +162,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
                     {product.category}
                   </Text>
                 )}
-                <Heading level={1}>{product.name}</Heading>
+                <Heading level={1} className="lk-display-3">{product.name}</Heading>
                 {reviews.length > 0 && (
                   <a href="#reviews" className="inline-flex items-center gap-1.5 text-sm text-secondary hover:text-primary">
                     <Star size={16} className="fill-honey text-honey-deep" aria-hidden />
@@ -263,7 +263,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
             <Divider />
 
             <section aria-labelledby="pdp-info" className="flex flex-col gap-2">
-              <Heading level={2} id="pdp-info">
+              <Heading level={2} id="pdp-info" className="lk-display-4">
                 Product information
               </Heading>
               <Text as="p" color="secondary">
@@ -357,7 +357,7 @@ function ReviewsBlock({ product, reviews, avg }: { product: Product; reviews: Pr
     <section id="reviews" aria-labelledby="reviews-h" className="mt-14 flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <Heading level={2} id="reviews-h">
+          <Heading level={2} id="reviews-h" className="lk-display-4">
             Reviews
           </Heading>
           {reviews.length > 0 ? (

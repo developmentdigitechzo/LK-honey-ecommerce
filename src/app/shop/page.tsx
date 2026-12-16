@@ -40,7 +40,7 @@ export default async function ShopPage() {
           <Text size="sm" weight="semibold" color="accent">
             {BRAND.name}
           </Text>
-          <Heading level={1}>Shop</Heading>
+          <Heading level={1} className="lk-display-2">Shop</Heading>
         </header>
         <ShopCatalog
           products={products}

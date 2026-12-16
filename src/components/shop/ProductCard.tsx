@@ -73,7 +73,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
       <span className="flex flex-1 flex-col gap-2 p-3 sm:p-4">
         <Link href={href} className="rounded-inner focus-visible:outline-2">
-          <span className="block font-serif text-base font-semibold leading-snug text-primary sm:text-lg">{product.name}</span>
+          <span className="lk-card-title block text-primary">{product.name}</span>
         </Link>
 
         {variants.length > 1 ? (

@@ -30,7 +30,7 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
       <div className="flex flex-1 flex-col gap-1.5 p-3">
         {label && <span className="text-xs font-semibold uppercase tracking-wider text-honey-deep">{label}</span>}
         <Link href={href} className="min-w-0">
-          <span className="block font-serif text-base font-semibold leading-snug text-primary">{product.name}</span>
+          <span className="lk-card-title block !text-xl text-primary">{product.name}</span>
         </Link>
         <Text size="sm" color="secondary">
           {enquiry ? "Price coming soon" : from > 0 ? `From ${formatINR(from)}` : ""}

@@ -80,7 +80,7 @@ export function CartClient() {
   return (
     <PageContainer>
       <ReorderPanel />
-      <Heading level={1}>{`Your cart (${totalItems})`}</Heading>
+      <Heading level={1} className="lk-display-3">{`Your cart (${totalItems})`}</Heading>
       {!sellable && (
         <div role="alert" className="mt-4">
           <Banner
@@ -99,7 +99,7 @@ export function CartClient() {
         </section>
         <aside className="flex flex-col gap-4 lg:sticky lg:top-28 lg:self-start" aria-label="Order summary">
           <div className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6">
-            <Heading level={2}>Summary</Heading>
+            <Heading level={2} className="lk-display-4">Summary</Heading>
             <CouponBox
               cart={cart}
               applied={coupon}

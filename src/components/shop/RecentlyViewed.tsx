@@ -33,7 +33,7 @@ export function RecentlyViewed({ currentId, limit = 4 }: { currentId?: string; l
   if (!items.length) return null;
   return (
     <section aria-labelledby="recent-h" className="flex flex-col gap-4" data-testid="recently-viewed">
-      <Heading level={2} id="recent-h">
+      <Heading level={2} id="recent-h" className="lk-display-4">
         Recently viewed
       </Heading>
       <ProductRail label="Recently viewed">

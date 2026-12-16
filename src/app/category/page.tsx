@@ -49,7 +49,7 @@ export default async function CategoriesPage() {
                       </span>
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="font-serif text-xl font-semibold text-primary">{c.name}</span>
+                      <span className="lk-card-title text-primary">{c.name}</span>
                       {c.description && <Text size="sm" color="secondary" maxLines={2}>{c.description}</Text>}
                       <Text size="sm" weight="semibold" color="accent">{`${items.length} product${items.length === 1 ? "" : "s"}`}</Text>
                     </span>

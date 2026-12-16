@@ -350,10 +350,10 @@
    Long-form content (blog articles, policy pages, rich editor)
    -------------------------------------------------------------------------- */
 .lk-prose { color: var(--color-text-primary); font-size: 1.0625rem; line-height: 1.8; }
-.lk-prose h1, .lk-prose h2, .lk-prose h3 { font-family: var(--font-family-heading); font-weight: 700; line-height: 1.25; color: var(--color-text-primary); }
-.lk-prose h1 { font-size: 2.1rem; margin: 1.6rem 0 0.9rem; }
-.lk-prose h2 { font-size: 1.75rem; margin: 2.2rem 0 0.8rem; }
-.lk-prose h3 { font-size: 1.3rem; margin: 1.8rem 0 0.6rem; }
+.lk-prose h1, .lk-prose h2, .lk-prose h3 { font-family: var(--font-family-heading); font-weight: 600; line-height: 1.12; letter-spacing: -0.01em; color: var(--color-text-primary); }
+.lk-prose h1 { font-size: 2.5rem; margin: 1.6rem 0 0.9rem; }
+.lk-prose h2 { font-size: 2.1rem; margin: 2.2rem 0 0.8rem; }
+.lk-prose h3 { font-size: 1.6rem; margin: 1.8rem 0 0.6rem; }
 .lk-prose h4 { font-weight: 700; margin: 1.2rem 0 0.5rem; }
 .lk-prose p { margin: 0 0 1.1rem; }
 .lk-prose ul, .lk-prose ol { margin: 0 0 1.2rem; padding-left: 1.4rem; }
@@ -453,6 +453,7 @@
 @layer components {
   .lk-display-2,
   .lk-display-3,
+  .lk-display-4,
   .lk-card-title {
     font-family: var(--font-playfair), "Cormorant Garamond", Georgia, serif;
     font-weight: 600;
@@ -461,6 +462,7 @@
   }
   .lk-display-2 { font-size: clamp(2.5rem, 1.9rem + 2.6vw, 3.75rem); line-height: 1; letter-spacing: -0.015em; }
   .lk-display-3 { font-size: clamp(2rem, 1.6rem + 1.8vw, 3rem); line-height: 1.04; letter-spacing: -0.012em; }
+  .lk-display-4 { font-size: clamp(1.75rem, 1.5rem + 0.9vw, 2.25rem); line-height: 1.08; letter-spacing: -0.01em; }
   .lk-card-title { font-size: 1.5rem; line-height: 1.08; letter-spacing: -0.005em; }
   .lk-display-2 em,
   .lk-display-3 em { font-style: italic; font-weight: 600; @apply text-honey-deep; }
