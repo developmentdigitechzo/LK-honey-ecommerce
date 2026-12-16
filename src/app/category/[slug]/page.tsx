@@ -15,8 +15,6 @@ import { withUsableImages } from "@/lib/product-images";
 export const revalidate = 60;
 
 type Params = Promise<{ slug: string }>;
-type SP = Promise<Record<string, string | string[] | undefined>>;
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
 
 async function loadCategory(slug: string) {
   const c = await getCategoryBySlugFromDb(slug).catch(() => null);

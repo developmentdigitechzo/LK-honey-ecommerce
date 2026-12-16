@@ -105,8 +105,8 @@ export function QueueTab({ data, onChanged }: { data: Overview; onChanged: () =>
       <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={3}>
         <Selector label="Status" value={status} onChange={(v) => { setLimit(50); setStatus(v || "all"); }} options={STATUS_OPTIONS} width="100%" />
         <Selector label="Flow" value={flow} onChange={(v) => { setLimit(50); setFlow(v || "all"); }} options={flowOptions} hasSearch width="100%" />
-        <Selector label="Channel" value={channel} onChange={(v) => { setLimit(50); setChannel(v || "all"); }} options={[{ value: "all", label: "WhatsApp and email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "email", label: "Email" }]} width="100%" />
-        <TextInput label="Phone number" isOptional inputMode="numeric" value={search} onChange={(v) => { setLimit(50); setSearch(v.replace(/[^\d+ ]/g, "")); }} width="100%" />
+        <Selector label="Channel" value={channel} onChange={(v) => { setLimit(50); setChannel(v || "all"); }} options={[{ value: "all", label: "All channels" }, { value: "whatsapp", label: "WhatsApp" }, { value: "email", label: "Email" }]} width="100%" />
+        <TextInput label="Phone" inputMode="numeric" value={search} onChange={(v) => { setLimit(50); setSearch(v.replace(/[^\d+ ]/g, "")); }} width="100%" />
       </Grid>
 
       {error ? (

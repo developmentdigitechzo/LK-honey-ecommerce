@@ -187,10 +187,11 @@ async function run(width) {
 
   // ---- Queue tab: send the waiting reminder now -> Simulated with text + wa.me link
   await goTab("Queue");
-  await page.getByText("Abandoned cart: 1 hour").first().waitFor();
+  const row = page.locator("li", { hasText: "Abandoned cart: 1 hour" }).filter({ hasText: "Test Priya" }).first();
+  await row.waitFor();
   await shot("queue");
   await overflow("Queue tab");
-  await page.getByText("Abandoned cart: 1 hour").first().click();
+  await row.click();
   const q = page.getByRole("dialog");
   await q.getByRole("button", { name: "Send now" }).click();
   await q.getByText("Simulated").first().waitFor({ timeout: 30_000 });

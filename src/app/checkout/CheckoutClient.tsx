@@ -94,6 +94,7 @@ type PayState =
 
 type PaymentResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 const PENDING_VERIFY_KEY = "lk_pending_verify";
+const DRAFT_KEY = "lk_checkout_draft";
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const isTransient = (e: ApiError) => e.status === 0 || e.status >= 500 || e.status === 429;
 
@@ -199,6 +200,14 @@ export function CheckoutClient() {
   const attempt = useRef<{ key: string; sig: string } | null>(null);
   const paidResp = useRef<PaymentResponse | null>(null);
   const beganCheckout = useRef(false);
+  const draftLoaded = useRef(false);
+
+  useEffect(() => {
+    if (!draftLoaded.current || done.current) return;
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ form, giftNote: isGift ? giftNote : "" }));
+    } catch {}
+  }, [form, giftNote, isGift]);
 
   const codEnabled = settings?.codEnabled === true;
   useEffect(() => {
@@ -212,6 +221,18 @@ export function CheckoutClient() {
       const last = JSON.parse(localStorage.getItem(STORAGE_KEYS.checkoutContact) || "null");
       if (last && typeof last === "object") setForm((f) => ({ ...f, ...pick(last) }));
     } catch {}
+    // A refresh must not lose what was typed: the unfinished form is kept for this tab only (sessionStorage).
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
+      if (draft && typeof draft === "object") {
+        setForm((f) => ({ ...f, ...pick(draft.form || {}) }));
+        if (typeof draft.giftNote === "string" && draft.giftNote) {
+          setIsGift(true);
+          setGiftNote(draft.giftNote.slice(0, 300));
+        }
+      }
+    } catch {}
+    draftLoaded.current = true;
     // Only ask the server when this browser has signed in before (avoids a 401 round-trip for guests).
     let signedIn = false;
     try {
@@ -330,6 +351,9 @@ export function CheckoutClient() {
 
   const succeed = (orderId: string, total: number, paymentMethod: string, pixelOrderId: string = orderId) => {
     done.current = true;
+    try {
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {}
     attempt.current = null; // the next checkout gets a fresh id
     paidResp.current = null;
     try {

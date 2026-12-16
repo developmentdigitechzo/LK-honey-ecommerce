@@ -19,7 +19,7 @@ export function TrackOrderClient() {
   const [orderId, setOrderId] = useState(sp.get("order") || "");
   const [contact, setContact] = useState("");
   const [errors, setErrors] = useState<{ orderId?: string; contact?: string }>({});
-  const [state, setState] = useState<{ kind: "idle" | "loading" } | { kind: "error"; message: string } | { kind: "found"; order: PublicOrder }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" | "loading" } | { kind: "error"; message: string; title: string; notFound: boolean } | { kind: "found"; order: PublicOrder }>({ kind: "idle" });
 
   const submit = async () => {
     const e: typeof errors = {};
@@ -31,7 +31,10 @@ export function TrackOrderClient() {
     if (Object.keys(e).length) return;
     setState({ kind: "loading" });
     const r = await trackOrder(id, c);
-    setState(r.ok ? { kind: "found", order: r.order } : { kind: "error", message: r.error });
+    if (r.ok) return setState({ kind: "found", order: r.order });
+    const st = (r as { status?: number }).status ?? 0;
+    const title = st === 404 || st === 400 ? "Order not found" : st === 0 ? "You seem to be offline" : st === 429 ? "Too many tries" : "We could not check this order";
+    setState({ kind: "error", message: r.error, title, notFound: st === 404 || st === 400 });
   };
 
   return (
@@ -81,8 +84,12 @@ export function TrackOrderClient() {
         )}
         {state.kind === "error" && (
           <div className="flex flex-col gap-3" role="alert" data-testid="track-error">
-            <Banner status="error" title="Order not found" description={state.message} icon={<PackageSearch size={18} />} collapsible={false} />
-            <WhatsAppButton message={`Hi, I need help tracking my order ${orderId.trim()}.`} label="Ask us on WhatsApp" variant="secondary" />
+            <Banner status="error" title={state.title} description={state.message} icon={<PackageSearch size={18} />} collapsible={false} />
+            {state.notFound ? (
+              <WhatsAppButton message={`Hi, I need help tracking my order ${orderId.trim()}.`} label="Ask us on WhatsApp" variant="secondary" />
+            ) : (
+              <Button label="Try again" variant="secondary" onClick={submit} />
+            )}
           </div>
         )}
         {state.kind === "found" && (

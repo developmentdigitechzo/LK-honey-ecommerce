@@ -230,21 +230,28 @@ await check("B08", "Medium", "category create has no duplicate-slug check and id
   const b = await api(own, "POST", "/api/categories", { name });
   expect(!(a.s === 201 && b.s === 201 && a.j.category.slug === b.j.category.slug), `two categories now share slug "${a.j.category?.slug}"`);
 });
-await check("B09", "Medium", "five concurrent category creates produce duplicate ids", async () => {
-  const rs = await Promise.all([1, 2, 3, 4, 5].map((i) => api(own, "POST", "/api/categories", { name: `Conc${RUN}${i}` })));
+await check("B09", "Medium", "twelve concurrent category creates can produce duplicate ids (id = cat-<Date.now()>; timing dependent)", async () => {
+  const rs = await Promise.all(Array.from({ length: 12 }, (_, i) => api(own, "POST", "/api/categories", { name: `Conc${RUN}${i}` })));
   const ids = rs.map((r) => r.j.category?.id);
   expect(new Set(ids).size === ids.length, `ids: ${ids.join(" ")}`);
 });
 
-await check("B10", "Medium", "a team member created with the OWNER's email can sign the owner out (shared token version)", async () => {
+await check("B10", "Medium", "a team member can be created with the OWNER's email, and deactivating it signs the OWNER out (shared token version)", async () => {
+  const shadowOf = async () => ((await api(own, "GET", "/api/admin/team")).j.team || []).find((t) => t.email === EMAIL.toLowerCase());
+  const left = await shadowOf(); // leftover from an earlier run
+  if (left) {
+    await api(own, "DELETE", `/api/admin/team?id=${left.id}`);
+    own = (await login(EMAIL, PASSWORD)).ck;
+  }
   const ownerSession = (await login(EMAIL, PASSWORD)).ck;
   const r = await api(own, "POST", "/api/admin/team", { email: EMAIL, name: "shadow", role: "staff", password: PW });
-  expect(r.s !== 200, `team member with the owner's own email was created (${r.s})`);
-  // (if it was created, removing/deactivating it revokes the owner's sessions)
-  await api(own, "DELETE", `/api/admin/team?id=${r.j.member?.id}`);
-  const stillOk = (await api(ownerSession, "GET", "/api/orders")).s === 200;
-  own = (await login(EMAIL, PASSWORD)).ck; // keep the rest of the run going whatever happened above
-  expect(stillOk, "owner session revoked after the shadow member was removed");
+  if (r.s !== 200) return; // creation refused: nothing more to prove
+  await api(own, "PUT", "/api/admin/team", { id: r.j.member.id, active: false });
+  const alive = (await api(ownerSession, "GET", "/api/orders")).s === 200;
+  own = (await login(EMAIL, PASSWORD)).ck;
+  await api(own, "DELETE", `/api/admin/team?id=${r.j.member.id}`);
+  own = (await login(EMAIL, PASSWORD)).ck;
+  expect(false, `a team member with the owner's own email was created, and deactivating it ${alive ? "left" : "REVOKED"} the owner's live session (${alive ? "ok" : "401"})`);
 });
 
 await check("B11", "Medium", "anyone can lock any admin account for 15 minutes with 10 wrong passwords (per-account limiter)", async () => {
@@ -384,7 +391,8 @@ if (!SKIP_UI) {
       await go(A.page, `/admin/products/edit/${PID}`);
       await A.page.getByLabel("Name").first().fill("Unsaved edit " + RUN);
       await A.page.getByRole("link", { name: "Back" }).click();
-      await A.page.waitForTimeout(2500);
+      await A.page.waitForURL((u) => !/\/admin\/products\/edit\//.test(u.pathname), { timeout: 15000 }).catch(() => {});
+      await A.page.waitForTimeout(1000);
       expect(/\/admin\/products\/edit\//.test(A.page.url()) || dialogs > 0, `left the editor (${A.page.url()}) with no confirmation; the edit is lost (beforeunload only covers refresh/close)`);
     } finally {
       await A.ctx.close();

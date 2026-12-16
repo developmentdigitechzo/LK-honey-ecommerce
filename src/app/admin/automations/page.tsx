@@ -14,6 +14,9 @@ import { QueueTab } from "@/components/admin/automations/QueueTab";
 import { ResultsTab } from "@/components/admin/automations/ResultsTab";
 import { API, type Flow, type Overview } from "@/components/admin/automations/shared";
 
+/** The worker checked for due messages in the last 15 minutes (so something is running the schedule). */
+const workerRecent = (at?: string) => !!at && Date.now() - new Date(at).getTime() < 15 * 60_000;
+
 /** Admin → Automations: repeat-purchase and notification messages the owner can switch on and edit without code. */
 export default function AutomationsPage() {
   const { call, say } = useApi();
@@ -71,7 +74,12 @@ export default function AutomationsPage() {
           ) : (
             <Banner status="success" title="WhatsApp and email are connected" description="Messages go out automatically." collapsible={false} />
           )}
-          {!data.status.cronSecret ? <Banner status="warning" title="Scheduled sending is not set up" description="Set CRON_SECRET and a 5-minute cron job on hosts that sleep when idle. See the deployment guide." collapsible={false} /> : null}
+          {!data.status.cronSecret && !workerRecent(data.status.worker?.lastRunAt) ? (
+            <Banner status="warning" title="Automatic sending is not running" description="Messages wait until the scheduled job is set up. Ask your developer to follow the Automations section of the deployment guide." collapsible={false} />
+          ) : null}
+          {/localhost|127\.0\.0\.1/.test(data.status.siteUrl) ? (
+            <Banner status="warning" title="Links in messages point to a test address" description="Set the real website address (NEXT_PUBLIC_APP_URL) before going live, so customers get working links." collapsible={false} />
+          ) : null}
           <Tabs
             value={tab}
             onChange={setTab}

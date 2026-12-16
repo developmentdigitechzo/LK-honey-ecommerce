@@ -260,3 +260,79 @@ test("gift note: an online (Razorpay) checkout carries the note to the order whe
     restore();
   }
 });
+
+/* ------------------------------------------------------------ bug-hunt regressions */
+
+test("BH-12: cart line prices use the same pack-specific tier rules as the server", () => {
+  const { tieredLineUnitPrice } = require("@/lib/bulk-pricing");
+  const product = {
+    variants: [{ size: "500 g", price: 850 }, { size: "1 kg", price: 1700 }],
+    priceTiers: [{ minQty: 2, price: 700, size: "500 g" }],
+  };
+  assert.equal(tieredLineUnitPrice(product, "500 g", 850, 2, 3), 700);
+  assert.equal(tieredLineUnitPrice(product, "500 g", 850, 1, 3), 850, "below the tier");
+  assert.equal(tieredLineUnitPrice(product, "1 kg", 1700, 1, 3), 1700, "a 500 g tier never prices the 1 kg pack");
+  assert.equal(tieredLineUnitPrice({ variants: [{ size: "500 g", price: 850 }], priceTiers: [{ minQty: 2, price: 900, size: "500 g" }] }, "500 g", 850, 5, 5), 850, "a tier never raises the price");
+});
+
+test("BH-13: with no idempotency key, the same cart to a DIFFERENT address is a second order; the same address is a duplicate", async () => {
+  const restore = quiet();
+  try {
+    await updateStoreSettingsInDb({ codEnabled: true });
+    const base = { phone: "9000010021", email: "bh13@example.com" };
+    const a = await cod({ customer: customer({ ...base, address: "1 Main St" }) });
+    const same = await cod({ customer: customer({ ...base, address: "1 Main St" }) });
+    const other = await cod({ customer: customer({ ...base, address: "22 Other Road" }) });
+    assert.equal(a.status, 201, JSON.stringify(a.json));
+    assert.equal(same.status, 200);
+    assert.equal(same.json.duplicate, true);
+    assert.equal(other.status, 201, JSON.stringify(other.json));
+    assert.notEqual(other.json.order.id, a.json.order.id);
+  } finally {
+    restore();
+  }
+});
+
+test("BH-20: the customer sees delivery and the COD fee as two lines; the sum and the total are unchanged", async () => {
+  const { splitDelivery } = require("@/lib/order-views");
+  assert.deepEqual(splitDelivery({ deliveryCharge: 100, notes: "COD fee ₹40 | Gift note: hi" }), { deliveryCharge: 60, codFee: 40 });
+  assert.deepEqual(splitDelivery({ deliveryCharge: 60, notes: undefined }), { deliveryCharge: 60 });
+  assert.deepEqual(splitDelivery({ deliveryCharge: 20, notes: "COD fee ₹40" }), { deliveryCharge: 0, codFee: 20 }, "never negative");
+  const restore = quiet();
+  try {
+    await updateStoreSettingsInDb({ codEnabled: true, codFee: 40 });
+    const r = await cod({ customer: customer({ phone: "9000010022", email: "bh20@example.com" }) });
+    assert.equal(r.status, 201, JSON.stringify(r.json));
+    const o = r.json.order;
+    assert.equal(o.codFee, 40);
+    assert.equal(Math.round((o.subtotal - o.discount + o.deliveryCharge + o.codFee) * 100) / 100, o.totalAmount);
+  } finally {
+    await updateStoreSettingsInDb({ codFee: 0 });
+    restore();
+  }
+});
+
+test("BH-15: login gives the same error for an unknown email and a wrong password", async () => {
+  const restore = quiet();
+  try {
+    const { POST: signup } = require("@/app/api/customers/route");
+    const { POST: login } = require("@/app/api/customers/login/route");
+    const ip = { "x-forwarded-for": "10.9.9.15" };
+    const s = await call(signup, req("/api/customers", { body: { name: "Known", email: "known15@example.com", phone: "9000010023", password: "secret-pass-1" }, headers: ip }));
+    assert.ok(s.status === 200 || s.status === 201, JSON.stringify(s.json));
+    const wrong = await call(login, req("/api/customers/login", { body: { identifier: "known15@example.com", password: "nope-nope" }, headers: ip }));
+    const unknown = await call(login, req("/api/customers/login", { body: { identifier: "nobody15@example.com", password: "nope-nope" }, headers: ip }));
+    assert.equal(wrong.status, 401);
+    assert.equal(unknown.status, 401);
+    assert.equal(wrong.json.error, unknown.json.error);
+  } finally {
+    restore();
+  }
+});
+
+test("BH-06: an invalid coupon code is not echoed in full", async () => {
+  const { validateCouponInDb } = require("@/lib/coupons-store");
+  const r = await validateCouponInDb("X".repeat(500), 1000);
+  assert.equal(r.valid, false);
+  assert.ok(r.error.length < 80, r.error);
+});

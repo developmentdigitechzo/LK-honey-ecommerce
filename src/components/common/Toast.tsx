@@ -30,7 +30,7 @@ export function ToastContainer() {
     <div
       aria-live="polite"
       className={`pointer-events-none fixed z-50 flex w-auto flex-col gap-2 sm:w-full sm:max-w-sm ${
-        isCartOpen ? "left-3 right-3 top-4 sm:left-6 sm:right-auto" : "bottom-24 left-3 right-3 sm:left-auto sm:right-6 lg:bottom-6"
+        isCartOpen ? "left-3 right-3 top-4 sm:left-6 sm:right-auto" : "top-[calc(env(safe-area-inset-top)+4.5rem)] left-3 right-3 sm:bottom-6 sm:left-auto sm:right-6 sm:top-auto"
       }`}
     >
       {toasts.map((toast) => (
