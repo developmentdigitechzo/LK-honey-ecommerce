@@ -30,9 +30,12 @@ export function HomeHero({ desktopImage, mobileImage }: HomeHeroProps) {
       </span>
       <h1
         id="home-hero-title"
-        className="m-0 font-serif text-4xl font-bold leading-none tracking-tight text-ink [text-wrap:balance] sm:text-6xl lg:text-7xl"
+        className="m-0 font-serif text-5xl font-semibold leading-[0.95] tracking-[-0.015em] text-ink sm:text-7xl lg:text-[clamp(4rem,7vw,5.75rem)]"
       >
-        Honey, the way it <em className="font-serif italic text-honey-deep">should</em> taste.
+        <span className="block">Honey, the way</span>
+        <span className="block">
+          it <em className="font-serif font-semibold italic text-honey-deep">should</em> taste.
+        </span>
       </h1>
       <p className="m-0 max-w-md text-base leading-relaxed text-secondary sm:text-lg">
         Eucalyptus, Wild Forest and Kashmir Saffron honey, packed in {BRAND.contact.city} and sent to your door.

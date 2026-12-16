@@ -315,3 +315,6 @@ New: `lk-page-in`, `lk-reveal` (with `<Reveal>`), `lk-drip-drop`, `lk-flow-sheen
 - Layers: `public/images/hero/*.webp`. Jar is split into body (empty/full) and lid so the lid can lift off and seal.
 - Artwork is illustrative: the hero carries an "Illustrative artwork" note. An admin-uploaded hero image
   (Site images) replaces the scroll hero.
+
+## Typography (updated)
+Display serif: **Cormorant Garamond** (500/600/700, 600+700 italic), self-hosted via the existing `--font-playfair` variable (name kept so theme and Tailwind need no change). Body and UI: Inter. Compared against DM Serif Display, Instrument Serif and Playfair on the real headline: Cormorant is the most editorial and warm; Playfair was too heavy, DM Serif the same, Instrument Serif too narrow for phones. Hero and Honey Mixed Nuts headlines: semibold, `leading-[0.95]`, tight tracking, italic honey-gold highlight word.

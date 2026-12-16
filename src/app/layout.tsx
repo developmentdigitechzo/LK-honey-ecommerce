@@ -32,11 +32,15 @@ export const viewport: Viewport = {
 };
 
 // Self-hosted fonts (no Google Fonts round-trip). The lk-honey theme reads
-// --font-playfair (headings, display) and --font-inter (body).
+// --font-playfair (headings, display) and --font-inter (body). The variable name is kept so the
+// theme and Tailwind need no change; it now carries Cormorant Garamond, the editorial display serif.
 const playfair = localFont({
   src: [
-    { path: "./fonts/playfair-display-latin-wght-normal.woff2", weight: "400 900", style: "normal" },
-    { path: "./fonts/playfair-display-latin-wght-italic.woff2", weight: "400 900", style: "italic" },
+    { path: "./fonts/cormorant-garamond-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/cormorant-garamond-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/cormorant-garamond-latin-700-normal.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/cormorant-garamond-latin-600-italic.woff2", weight: "600", style: "italic" },
+    { path: "./fonts/cormorant-garamond-latin-700-italic.woff2", weight: "700", style: "italic" },
   ],
   variable: "--font-playfair",
   display: "swap",

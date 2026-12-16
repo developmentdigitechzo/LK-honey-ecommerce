@@ -12,9 +12,10 @@ export function HoneyNutsStory() {
       <span className="text-xs font-semibold uppercase tracking-widest text-honey-deep">From the {BRAND.shortName} range</span>
       <h2
         id="nuts-story-title"
-        className="m-0 font-serif text-4xl font-bold leading-none tracking-tight text-ink [text-wrap:balance] sm:text-5xl lg:text-6xl"
+        className="m-0 font-serif text-5xl font-semibold leading-[0.95] tracking-[-0.015em] text-ink sm:text-7xl lg:text-[clamp(4rem,7vw,5.75rem)]"
       >
-        Honey Mixed <em className="font-serif italic text-honey-deep">Nuts</em>
+        <span className="block">Honey Mixed</span>
+        <em className="block font-serif font-semibold italic text-honey-deep">Nuts</em>
       </h2>
       <p className="m-0 max-w-md text-base leading-relaxed text-secondary sm:text-lg">
         Nuts and dry fruits set in honey, sealed in a jar. Message us on WhatsApp to enquire.
