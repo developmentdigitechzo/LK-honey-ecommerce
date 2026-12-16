@@ -27,7 +27,9 @@ function ensureTable(pool: any): Promise<boolean> {
            updated_at TIMESTAMPTZ DEFAULT NOW(),
            PRIMARY KEY (collection, id)
          );
-         CREATE INDEX IF NOT EXISTS idx_lk_kv_collection ON lk_kv(collection);`
+         CREATE INDEX IF NOT EXISTS idx_lk_kv_collection ON lk_kv(collection);
+         CREATE INDEX IF NOT EXISTS idx_lk_kv_status ON lk_kv(collection, (data->>'status'));
+         CREATE INDEX IF NOT EXISTS idx_lk_kv_phone ON lk_kv(collection, (data->>'phone'));`
       )
       .then(() => true)
       .catch((e: any) => {
@@ -167,4 +169,65 @@ export async function kvInsertIfAbsent<T extends Doc>(collection: string, doc: T
   all[doc.id] = doc;
   writeFile(collection, all);
   return true;
+}
+
+const FIELD = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+/**
+ * Atomic partial update: merges `patch` into the stored document (one statement in Postgres), so a worker that
+ * only wants to change one field cannot overwrite what another process changed meanwhile. Returns the new doc.
+ */
+export async function kvPatch<T extends Doc>(collection: string, id: string, patch: Record<string, any>): Promise<T | null> {
+  const pool = await db();
+  if (pool) {
+    const r = await pool.query(
+      `UPDATE lk_kv SET data = data || $3::jsonb, updated_at = NOW() WHERE collection = $1 AND id = $2 RETURNING data`,
+      [collection, id, JSON.stringify(patch)]
+    );
+    return (r.rows[0]?.data as T) || null;
+  }
+  const all = readFile(collection);
+  if (!all[id]) return null;
+  all[id] = { ...all[id], ...patch };
+  writeFile(collection, all);
+  return all[id] as T;
+}
+
+/**
+ * Indexed lookup by text fields (`eq`), optionally "field <= value" (ISO dates compare as text), oldest first by that
+ * field. Keeps hot paths from reading a whole collection.
+ */
+export async function kvFind<T extends Doc = Doc>(
+  collection: string,
+  opts: { eq?: Record<string, string>; lte?: { field: string; value: string }; limit?: number } = {}
+): Promise<T[]> {
+  const eq = Object.entries(opts.eq || {});
+  for (const [k] of eq) if (!FIELD.test(k)) throw new Error("Bad field");
+  if (opts.lte && !FIELD.test(opts.lte.field)) throw new Error("Bad field");
+  const limit = Math.max(1, Math.min(10_000, opts.limit || 10_000));
+  const pool = await db();
+  if (pool) {
+    const params: any[] = [collection];
+    const where = ["collection = $1"];
+    for (const [k, v] of eq) {
+      params.push(v);
+      where.push(`data->>'${k}' = $${params.length}`);
+    }
+    let order = "";
+    if (opts.lte) {
+      params.push(opts.lte.value);
+      where.push(`data->>'${opts.lte.field}' <= $${params.length}`);
+      order = ` ORDER BY data->>'${opts.lte.field}' ASC`;
+    }
+    params.push(limit);
+    const r = await pool.query(`SELECT data FROM lk_kv WHERE ${where.join(" AND ")}${order} LIMIT $${params.length}`, params);
+    return r.rows.map((x: any) => x.data as T);
+  }
+  let rows = Object.values(readFile(collection)) as Doc[];
+  for (const [k, v] of eq) rows = rows.filter((d) => String(d[k]) === v);
+  if (opts.lte) {
+    const { field, value } = opts.lte;
+    rows = rows.filter((d) => typeof d[field] === "string" && d[field] <= value).sort((a, b) => String(a[field]).localeCompare(String(b[field])));
+  }
+  return rows.slice(0, limit) as T[];
 }

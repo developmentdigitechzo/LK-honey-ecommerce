@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
       }
       case "add_contact": {
         if (b.consentConfirmed !== true) return fail("Confirm the customer agreed to receive WhatsApp messages.");
-        const c = await upsertContact({ phone: String(b.phone || ""), name: b.name, email: b.email, optIn: true, source: "added by admin", confirmed: true });
+        const c = await upsertContact({ phone: String(b.phone || ""), name: b.name, email: b.email, optIn: true, source: "added by admin", confirmed: true, overwrite: true });
         if (!c) return fail("Enter a valid 10-digit mobile number");
         await logAudit(req, "Added WhatsApp contact", `+${c.phone}`);
         return ok({ contact: c });

@@ -22,6 +22,9 @@ export interface Contact {
   optInStatus?: "confirmed" | "unconfirmed";
   optedOut?: boolean;
   optedOutAt?: string;
+  /** Email marketing consent is separate from WhatsApp consent. Order updates do not need it. */
+  emailOptIn?: boolean;
+  emailOptedOut?: boolean;
   lastOrderAt?: string;
   orderCount?: number;
   totalSpent?: number;
@@ -29,7 +32,6 @@ export interface Contact {
   lastInboundAt?: string; // customer's last message (opens Meta's 24h service window)
   categories?: string[]; // category slugs she has bought from (for broadcast segments)
   interests?: string[]; // category slugs she browsed while logged in (new-arrival alerts)
-  tone?: { depth: "light" | "medium" | "deep"; undertone: "warm" | "cool" | "neutral"; at: string }; // from Shade Mirror (no image kept)
   createdAt: string;
   updatedAt: string;
 }
@@ -55,6 +57,11 @@ export async function upsertContact(input: {
   force?: boolean;
   /** The opt-in is verified (admin-confirmed, WhatsApp reply, paid order). Default: unconfirmed web opt-in. */
   confirmed?: boolean;
+  /** Record email marketing consent (separate from WhatsApp). */
+  emailOptIn?: boolean;
+  /** Trusted callers (the admin) may replace an existing name/email. Everyone else only fills what is empty,
+   *  so a stranger typing someone else's number cannot change who that number belongs to. */
+  overwrite?: boolean;
 }): Promise<Contact | null> {
   const phone = normalizeIndianNumber(input.phone);
   if (!phone) return null;
@@ -67,8 +74,10 @@ export async function upsertContact(input: {
     updatedAt: now,
   };
   const c: Contact = { ...existing, updatedAt: now };
-  if (input.name && input.name.trim()) c.name = input.name.trim().slice(0, 80);
-  if (input.email && /\S+@\S+\.\S+/.test(input.email)) c.email = input.email.trim().slice(0, 120);
+  const cleanName = String(input.name || "").replace(/https?:\/\/\S+|[\r\n]+/gi, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (cleanName && (input.overwrite || !c.name)) c.name = cleanName;
+  if (input.email && /\S+@\S+\.\S+/.test(input.email) && (input.overwrite || !c.email)) c.email = input.email.trim().toLowerCase().slice(0, 120);
+  if (input.emailOptIn) c.emailOptIn = true;
   if (input.optIn && (!c.optedOut || input.force)) {
     if (!c.optIn) {
       c.optInAt = now;

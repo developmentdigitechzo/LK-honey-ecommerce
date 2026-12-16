@@ -75,7 +75,22 @@ export function stripWebsiteLinks(text: string): string {
     .trim();
 }
 
-export type SendResult = { ok: boolean; error?: string; messageId?: string };
+/**
+ * `ambiguous`: the request timed out or the connection dropped, so the message MAY have been accepted. Never resend those.
+ * `retryable`: the provider says "try later" (5xx, 429): safe to retry, honour `retryAfterMs`.
+ * Neither: a permanent refusal (bad number, template paused...): do not retry.
+ */
+export type SendResult = { ok: boolean; error?: string; messageId?: string; ambiguous?: boolean; retryable?: boolean; retryAfterMs?: number };
+
+function httpFailure(res: Response, text: string): SendResult {
+  const ra = Number(res.headers.get("retry-after"));
+  return {
+    ok: false,
+    error: `${res.status} ${text.slice(0, 400)}`,
+    retryable: res.status >= 500 || res.status === 429,
+    retryAfterMs: Number.isFinite(ra) && ra > 0 ? Math.min(ra, 3600) * 1000 : undefined,
+  };
+}
 
 async function send(payload: Record<string, any>): Promise<SendResult> {
   if (isDryRun()) {
@@ -96,11 +111,11 @@ async function send(payload: Record<string, any>): Promise<SendResult> {
       body: JSON.stringify({ messaging_product: "whatsapp", ...payload }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) return { ok: false, error: `${res.status} ${(await res.text()).slice(0, 400)}` };
+    if (!res.ok) return httpFailure(res, await res.text());
     const data = await res.json().catch(() => ({}));
     return { ok: true, messageId: data?.messages?.[0]?.id };
   } catch (e: any) {
-    return { ok: false, error: e?.message };
+    return { ok: false, error: e?.message, ambiguous: true }; // timeout / dropped connection: it may have gone out
   }
 }
 
@@ -116,7 +131,10 @@ async function sendViaDigitechzo(to: string, content: Record<string, any>, timeo
       signal: AbortSignal.timeout(timeoutMs),
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data?.ok) return { ok: false, error: `${res.status} ${data?.message || data?.error || "Digitechzo did not accept the message"}` };
+    if (!res.ok || !data?.ok) {
+      const f = httpFailure(res, String(data?.message || data?.error || "Digitechzo did not accept the message"));
+      return res.ok ? { ...f, retryable: false } : f;
+    }
     const m = data.messages?.[0];
     // A photo the gateway cannot download stays "queued" with an error and holds back every later message:
     // take it out of the queue and report failure, so the caller can send the same information as text.
@@ -128,7 +146,7 @@ async function sendViaDigitechzo(to: string, content: Record<string, any>, timeo
     if (m?.status === "failed" || m?.status === "skipped") return { ok: false, error: m.error || `Message ${m.status} by Digitechzo` };
     return { ok: true, messageId: m?.id != null ? String(m.id) : undefined };
   } catch (e: any) {
-    return { ok: false, error: e?.message };
+    return { ok: false, error: e?.message, ambiguous: true };
   }
 }
 

@@ -17,6 +17,7 @@ export interface Rendered {
   text: string; // WhatsApp message, or the plain-text version of the email
   subject?: string;
   html?: string; // email only
+  unsubscribeUrl?: string; // email only: personal one-click link (also sent as List-Unsubscribe)
 }
 
 /** True when messages will really go out through the WhatsApp provider. */
@@ -81,19 +82,24 @@ export function textToEmailHtml(text: string): string {
 }
 
 /** Final text of a template for one customer. WhatsApp always ends with the opt-out line. */
-export function renderTemplate(tpl: Pick<WaTemplate, "body" | "subject" | "footer" | "channel">, rawVars: Record<string, string>): Rendered {
+export function renderTemplate(
+  tpl: Pick<WaTemplate, "body" | "subject" | "footer" | "channel">,
+  rawVars: Record<string, string>,
+  opts: { unsubscribeUrl?: string } = {}
+): Rendered {
   const vars = resolveVars(rawVars);
   const body = renderText(tpl.body, vars);
   const footer = renderText(tpl.footer || "", vars);
   if (tpl.channel === "email") {
-    const subject = renderText(tpl.subject || "", vars);
-    const foot = hasOptOut(footer) ? footer : `${footer} ${renderText("To stop these messages, send STOP on WhatsApp to {{store_phone}}.", vars)}`.trim();
+    const subject = renderText(tpl.subject || "", vars).replace(/[\r\n]+/g, " ").trim();
+    let foot = hasOptOut(footer) ? footer : `${footer} ${renderText("To stop these messages, send STOP on WhatsApp to {{store_phone}}.", vars)}`.trim();
+    foot = `${foot}\nUnsubscribe from emails: ${opts.unsubscribeUrl || "(your personal unsubscribe link is added here)"}`;
     const text = `${body}\n\n${foot}`;
     const html = emailShell({
       title: subject,
-      bodyHtml: `${textToEmailHtml(body)}<p style="margin:18px 0 0 0;font-size:12px;color:#6b5a45;">${esc(foot)}</p>`,
+      bodyHtml: `${textToEmailHtml(body)}<p style="margin:18px 0 0 0;font-size:12px;color:#6b5a45;">${esc(foot).replace(/\n/g, "<br />")}</p>`,
     });
-    return { text, subject, html };
+    return { text, subject, html, unsubscribeUrl: opts.unsubscribeUrl };
   }
   let text = footer ? `${body}\n\n${footer}` : body;
   if (!hasOptOut(text)) text = `${text}\n\n${DEFAULT_FOOTER}`;
@@ -109,7 +115,14 @@ export async function deliverWhatsApp(phone: string, tpl: WaTemplate, rawVars: R
 }
 
 export async function deliverEmail(to: string, rendered: Rendered): Promise<SendResult> {
-  const r = await sendMail({ to, subject: rendered.subject || BRAND.name, html: rendered.html || textToEmailHtml(rendered.text) });
+  const u = rendered.unsubscribeUrl;
+  const r = await sendMail({
+    to,
+    subject: rendered.subject || BRAND.name,
+    html: rendered.html || textToEmailHtml(rendered.text),
+    text: rendered.text,
+    ...(u ? { headers: { "List-Unsubscribe": `<${u}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
+  });
   return r.success ? { ok: true } : { ok: false, error: r.error };
 }
 

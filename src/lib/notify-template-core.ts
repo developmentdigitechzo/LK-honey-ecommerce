@@ -100,5 +100,6 @@ export function checkTemplateText(t: { body?: string; subject?: string; footer?:
   if (t.footer && !hasOptOut(t.footer)) return "The footer must tell customers how to opt out (include the word STOP).";
   if (channel === "whatsapp" && t.footer && t.footer.length > 60) return "The footer must be 60 characters or less.";
   if (t.metaName && !/^[a-z0-9_]{1,200}$/.test(t.metaName)) return "Meta template name: lowercase letters, numbers and underscores only.";
+  if (t.metaName && t.channel !== "email" && !hasOptOut(t.footer || "")) return "A message with a Meta template name needs the STOP line in its footer, and the template approved in Meta must carry the same footer.";
   return null;
 }

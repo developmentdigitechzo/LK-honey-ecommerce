@@ -65,6 +65,11 @@ function getSecret(): string {
 }
 
 /** For tests: forget the cached secret. */
+/** Secret for signing short links (e.g. email unsubscribe). Same source as the session cookies. */
+export function signingSecret(): string {
+  return getSecret();
+}
+
 export function _resetSessionSecretCache() {
   cachedSecret = null;
 }

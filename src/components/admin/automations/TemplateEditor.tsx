@@ -163,7 +163,7 @@ export function TemplateEditor({
           <TextInput
             label="Meta template name"
             isOptional
-            description="Only if the template was approved in Meta WhatsApp Manager under a different name. Empty = same as this message's name."
+            description="Only if the template was approved in Meta WhatsApp Manager under a different name. Empty = same as this message's name. The approved Meta template must carry the same STOP footer, because Meta sends its own approved text."
             value={metaName}
             onChange={(v) => setMetaName(v.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
             placeholder={tplKey}
@@ -175,7 +175,7 @@ export function TemplateEditor({
               value={category}
               onChange={(v) => setCategory((v as "UTILITY" | "MARKETING") || "MARKETING")}
               options={[{ value: "UTILITY", label: "Order update (utility)" }, { value: "MARKETING", label: "Promotional (marketing)" }]}
-              description="Promotional messages only go to confirmed opt-ins."
+              description="Only the Meta label. Promotional flows always follow the promotional rules (confirmed opt-in, quiet hours, weekly limit), whatever you pick here."
               width="100%"
             />
           </Grid>

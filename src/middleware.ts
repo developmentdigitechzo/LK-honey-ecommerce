@@ -29,6 +29,7 @@ const PUBLIC_GET = [
   "/api/popups", // active storefront popups only
   "/api/announcements", // active announcement bar messages only
   "/api/blog", // published posts only
+  "/api/unsubscribe", // email unsubscribe page (signed token checked in route)
   "/api/cron/whatsapp", // automation worker (CRON_SECRET checked in route)
   "/api/push/key", // VAPID public key
   "/api/order-status", // public order tracking: needs order id + matching phone/email (rate-limited in route)
@@ -65,6 +66,7 @@ const PUBLIC_POST = [
   "/api/popups", // anonymous popup view/convert counters (rate-limited in route)
   "/api/cron/whatsapp", // automation worker (CRON_SECRET checked in route)
   "/api/push/subscribe", // browser push subscription (rate-limited in route)
+  "/api/unsubscribe", // signed email unsubscribe link (token checked in route)
   "/api/track", // wishlist sync, signed-in customers only (checked + rate-limited in route)
 ];
 

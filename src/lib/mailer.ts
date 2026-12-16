@@ -10,6 +10,10 @@ export async function sendMail(opts: {
   to: string;
   subject: string;
   html: string;
+  /** Plain-text alternative. */
+  text?: string;
+  /** Extra headers, e.g. List-Unsubscribe. */
+  headers?: Record<string, string>;
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const settings = await getStoreSettingsFromDb();
@@ -35,6 +39,8 @@ export async function sendMail(opts: {
       to: opts.to,
       subject: opts.subject,
       html: opts.html,
+      ...(opts.text ? { text: opts.text } : {}),
+      ...(opts.headers ? { headers: opts.headers } : {}),
     });
     return { success: true };
   } catch (err: any) {

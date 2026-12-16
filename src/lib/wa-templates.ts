@@ -160,6 +160,13 @@ export async function saveTemplate(input: Partial<WaTemplate>): Promise<WaTempla
   const candidate = { ...input, channel, language, footer: footerIn || undefined };
   const err = validateTemplate(candidate);
   if (err) throw new Error(err);
+  if (input.category === "UTILITY") {
+    // Whether a message is promotional is decided by the FLOW using it, never by this label: a promotional flow
+    // cannot use a template marked as an order update (it would dodge quiet hours and frequency limits).
+    const { listRules } = await import("./automations");
+    const promo = (await listRules()).find((r) => r.templateKey === input.key && r.kind !== "transactional");
+    if (promo) throw new Error(`“${promo.name}” is a promotional flow, so this message must stay “Marketing”.`);
+  }
   const id = templateId(input.key!, language, channel);
   const existing = await kvGet<WaTemplate>(C, id);
   const body = String(input.body || "").trim();
