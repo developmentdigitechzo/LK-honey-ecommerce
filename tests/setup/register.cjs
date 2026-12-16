@@ -15,8 +15,8 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const SRC = path.join(ROOT, "src");
 
 // Each test file runs in its own child process (NODE_TEST_CONTEXT is set there): give each its own folder.
-if (!process.env.LK_DATA_DIR || (process.env.NODE_TEST_CONTEXT && !process.env.LK_TEST_DATA_DIR_OWNED)) {
-  process.env.LK_TEST_DATA_DIR_OWNED = "1";
+// (The runner process also loads this file and exports LK_DATA_DIR, which children inherit: always make a fresh folder in a child.)
+if (!process.env.LK_DATA_DIR || process.env.NODE_TEST_CONTEXT) {
   process.env.LK_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lk-test-data-"));
 }
 // Never talk to a real database or send real messages from tests.

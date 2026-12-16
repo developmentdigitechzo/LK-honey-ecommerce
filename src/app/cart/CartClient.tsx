@@ -36,7 +36,7 @@ export function CartClient() {
   // A coupon that stops applying (cart changed) is dropped so checkout never fails on it.
   useEffect(() => {
     if (state.status === "error" && state.error.code === "coupon" && coupon) {
-      showToast("Coupon removed", `${coupon} no longer applies to this cart, so it was removed.`, undefined, "info");
+      showToast("Coupon removed", `${coupon} was removed. ${state.error.error || "It no longer applies to this cart."}`.slice(0, 200), undefined, "info");
       setCoupon("");
       saveCoupon("");
     }
@@ -88,7 +88,7 @@ export function CartClient() {
           />
         </div>
       )}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_24rem] lg:gap-10">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-10">
         <section className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6" aria-label="Items">
           <FreeShippingProgress />
           <CartLines />

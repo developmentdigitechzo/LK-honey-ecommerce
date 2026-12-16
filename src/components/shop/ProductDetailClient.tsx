@@ -112,9 +112,17 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
     return ok;
   };
 
+  // A second tap before the page changes must not add a second unit.
+  const buyingRef = useRef(false);
   const buyNow = () => {
-    if (add()) router.push("/checkout");
-    else if (inCart > 0) router.push("/checkout");
+    if (buyingRef.current) return;
+    buyingRef.current = true;
+    if (add() || inCart > 0) {
+      router.push("/checkout");
+      window.setTimeout(() => (buyingRef.current = false), 4000);
+    } else {
+      buyingRef.current = false;
+    }
   };
 
   const highlights = (product.highlights?.length ? product.highlights : product.benefits || []).filter(Boolean);

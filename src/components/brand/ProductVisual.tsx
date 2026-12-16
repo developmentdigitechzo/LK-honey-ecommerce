@@ -28,8 +28,8 @@ export interface ProductVisualProps {
 
 type Kind = "eucalyptus" | "forest" | "saffron" | "nuts" | "classic";
 
-function kindOf(slug: string): Kind {
-  const s = slug.toLowerCase();
+function kindOf(slug?: string | null): Kind {
+  const s = String(slug || "").toLowerCase();
   if (s.includes("nut")) return "nuts";
   if (s.includes("eucalyptus")) return "eucalyptus";
   if (s.includes("forest") || s.includes("wild")) return "forest";

@@ -73,7 +73,8 @@ async function run(width) {
     return res.json().catch(() => ({}));
   };
   const goTab = async (name) => {
-    await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+    const value = { Messages: "templates", Queue: "queue", Results: "results", Flows: "flows" }[name];
+    await page.locator(`[data-tab-value="${value}"]`).click();
     await settle();
   };
 
@@ -137,9 +138,9 @@ async function run(width) {
   await page.getByTestId("flow-r_refill").getByRole("button", { name: "Edit" }).click();
   const refill = page.getByRole("dialog");
   await refill.getByText("How long does a pack typically last?").waitFor();
-  check(await refill.getByLabel("500 g (days)").isVisible(), "refill flow lists the 500 g pack");
-  check((await refill.getByLabel("500 g (days)").inputValue()) === "30", "500 g defaults to 30 days");
-  check((await refill.getByLabel("1 kg (days)").inputValue()) === "60", "1 kg defaults to 60 days");
+  check(await refill.getByLabel("500 g (days)", { exact: true }).isVisible(), "refill flow lists the 500 g pack");
+  check((await refill.getByLabel("500 g (days)", { exact: true }).inputValue()) === "30", "500 g defaults to 30 days");
+  check((await refill.getByLabel("1 kg (days)", { exact: true }).inputValue()) === "60", "1 kg defaults to 60 days");
   await shot("refill-drawer");
   await overflow("refill drawer");
   await page.keyboard.press("Escape");

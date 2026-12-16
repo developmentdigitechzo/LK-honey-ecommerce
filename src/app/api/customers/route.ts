@@ -107,11 +107,14 @@ export async function POST(req: NextRequest) {
     if (body.email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())) {
       return NextResponse.json({ success: false, error: "Please enter a valid email address (e.g. name@example.com)." }, { status: 400 });
     }
-    if (!body.password || typeof body.password !== "string" || body.password.length < 6 || body.password.length > 200) {
+    if (!body.password || typeof body.password !== "string" || body.password.length < 6) {
       return NextResponse.json(
         { success: false, error: "Password must be at least 6 characters long." },
         { status: 400 }
       );
+    }
+    if (body.password.length > 200) {
+      return NextResponse.json({ success: false, error: "Password must be 200 characters or fewer." }, { status: 400 });
     }
 
     const result = await addCustomerToDb({

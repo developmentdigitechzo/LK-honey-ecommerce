@@ -2,7 +2,7 @@ import type { Product } from "@/types";
 import { getProductsFromDb } from "./products-store";
 import { getStoreSettingsFromDb, type StoreSettings } from "./store-settings";
 import { calculateShipping, canonicalState } from "./shipping";
-import { getTieredUnitPrice, tiersForPack } from "./bulk-pricing";
+import { tieredLineUnitPrice } from "./bulk-pricing";
 import { validateCouponInDb, type CouponCheck } from "./coupons-store";
 import { getAvailability, MAX_QTY_PER_LINE } from "./catalog";
 
@@ -133,21 +133,23 @@ export function resolveLinesAgainst(
   for (const item of items) {
     const prod = products.find((p) => p.id === item.id);
     if (!prod) continue;
-    const tiers = tiersForPack(prod, item.weight);
-    if (tiers.length) {
-      const qty = prod.variants?.length ? packQty[`${prod.id}::${item.weight}`] || item.quantity : productQty[prod.id] || item.quantity;
-      const unit = getTieredUnitPrice(item.price, qty, tiers);
-      if (unit > 0 && unit < item.price) {
-        item.price = unit;
-        item.lineTotal = round2(unit * item.quantity);
-      }
+    const unit = tieredLineUnitPrice(
+      prod,
+      item.weight,
+      item.price,
+      packQty[`${prod.id}::${item.weight}`] || item.quantity,
+      productQty[prod.id] || item.quantity
+    );
+    if (unit < item.price) {
+      item.price = unit;
+      item.lineTotal = round2(unit * item.quantity);
     }
   }
   return { ok: true, items };
 }
 
 export async function resolveLines(lines: CartLineInput[]) {
-  return resolveLinesAgainst(await getProductsFromDb("published"), lines);
+  return resolveLinesAgainst(await getProductsFromDb("published", { fresh: true }), lines);
 }
 
 export interface PriceContext {

@@ -16,7 +16,7 @@ const WILD = "lk-wild-forest-honey";
 const setWildStock = (n) =>
   updateProductInDb(WILD, { variants: [{ size: "500 g", price: 850, sku: "LK-WIL-500", stock: n }, { size: "1 kg", price: 1700, sku: "LK-WIL-1KG" }] });
 const wildStock = async () => (await getProductByIdFromDb(WILD)).variants[0].stock;
-const owner = () => ({ [session.ADMIN_COOKIE]: session.createToken("admin", "owner@example.com", "owner@example.com") });
+const owner = () => ({ [session.ADMIN_COOKIE]: session.createToken("admin", "owner@example.com", "owner@example.com", { adminRole: "super_admin" }) });
 const asRole = (role, email = `${role}@example.com`) => ({ [session.ADMIN_COOKIE]: session.createToken("admin", email, email, { adminRole: role }) });
 const custCookie = (res) => ({ [session.CUSTOMER_COOKIE]: res.cookies.get(session.CUSTOMER_COOKIE)?.value });
 const baseOrder = (over = {}) => ({

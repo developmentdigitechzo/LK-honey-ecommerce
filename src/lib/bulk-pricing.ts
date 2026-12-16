@@ -79,3 +79,23 @@ export function tiersForPack(
   if (!want) return [];
   return tiers.filter((t) => typeof t?.size === "string" && t.size.trim().toLowerCase() === want);
 }
+
+/**
+ * The unit price one cart line pays, using the SAME rules as the server (resolveLinesAgainst):
+ * products without packs: tiers by total units of the product; products with packs: only tiers naming
+ * that pack, by units of that pack. A tier never raises the price above the base price.
+ * `qtyOfPack` / `qtyOfProduct` are the units in the cart for this pack / this whole product.
+ */
+export function tieredLineUnitPrice(
+  product: Pick<Product, "priceTiers" | "variants">,
+  size: string | null | undefined,
+  basePrice: number,
+  qtyOfPack: number,
+  qtyOfProduct: number
+): number {
+  const tiers = tiersForPack(product, size);
+  if (!tiers.length) return basePrice;
+  const qty = product.variants?.length ? qtyOfPack : qtyOfProduct;
+  const unit = getTieredUnitPrice(basePrice, qty, tiers);
+  return unit > 0 && unit < basePrice ? unit : basePrice;
+}

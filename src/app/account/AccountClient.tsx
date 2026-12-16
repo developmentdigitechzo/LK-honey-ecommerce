@@ -32,7 +32,7 @@ interface Me {
 
 type Session = { kind: "loading" } | { kind: "guest" } | { kind: "error" } | { kind: "ok"; me: Me };
 
-const toPublic = (o: Order): PublicOrder => ({
+const toPublic = (o: Order & { codFee?: number }): PublicOrder => ({
   id: o.id,
   date: o.date,
   status: o.status,
@@ -41,6 +41,7 @@ const toPublic = (o: Order): PublicOrder => ({
   items: (o.items || []).map((i) => ({ name: i.name, weight: i.weight, quantity: i.quantity, price: i.price })),
   subtotal: o.subtotal,
   deliveryCharge: o.deliveryCharge,
+  codFee: o.codFee,
   discount: o.discount,
   totalAmount: o.totalAmount,
   trackingId: o.trackingId,

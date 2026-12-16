@@ -74,7 +74,7 @@ test("BH-15 coupons: a cancelled order keeps consuming the coupon's usage limit"
     const placed = await call(orders.POST, req("/api/orders", { body: { customer: customer({ phone: "9000000033", email: "c1@example.com" }), items: [{ id: EUC, quantity: 1, weight: "500 g" }], couponCode: "SOLO", paymentMethod: "Cash on Delivery" } }));
     assert.equal(placed.status, 201, JSON.stringify(placed.json));
     const session = require("@/lib/session");
-    const admin = session.createToken("admin", "owner@example.com", "owner@example.com");
+    const admin = session.createToken("admin", "owner@example.com", "owner@example.com", { adminRole: "super_admin" });
     const cancel = await call(orders.PUT, req("/api/orders", { method: "PUT", body: { id: placed.json.order.id, status: "Cancelled" }, cookies: { [session.ADMIN_COOKIE]: admin } }));
     assert.equal(cancel.status, 200, JSON.stringify(cancel.json));
     const after = await validateCouponInDb("SOLO", 1000, [], { phone: "9000000044" });

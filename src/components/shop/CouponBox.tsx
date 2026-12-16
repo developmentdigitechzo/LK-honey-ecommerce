@@ -120,7 +120,7 @@ export function CouponBox({ cart, applied, onChange, discount, contact }: Coupon
       <div className="flex items-center justify-between gap-2 rounded-element border border-success/40 bg-success-muted px-3 py-2" role="status">
         <span className="flex min-w-0 items-center gap-2">
           <Tag size={16} aria-hidden className="shrink-0 text-success-text" />
-          <Text size="sm" weight="semibold">{`${applied} applied`}</Text>
+          <span className="min-w-0 truncate"><Text size="sm" weight="semibold">{`${applied} applied`}</Text></span>
           {discount ? <Text size="sm" color="secondary">{`(−₹${discount.toLocaleString("en-IN")})`}</Text> : null}
         </span>
         <Button size="sm" variant="ghost" label="Remove" icon={<X size={14} />} onClick={() => onChange("")} />
@@ -129,7 +129,7 @@ export function CouponBox({ cart, applied, onChange, discount, contact }: Coupon
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 max-w-full flex-col gap-3 [overflow-wrap:anywhere]">
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
         <TextInput
@@ -138,13 +138,13 @@ export function CouponBox({ cart, applied, onChange, discount, contact }: Coupon
           placeholder="Coupon code"
           value={code}
           onChange={(v) => {
-            setCode(v);
+            setCode(v.slice(0, 40));
             if (error) setError("");
           }}
           onEnter={apply}
           autoCapitalize="characters"
           startIcon={<Tag size={16} />}
-          status={error ? { type: "error", message: error } : undefined}
+          status={error ? { type: "error", message: error.length > 120 ? `${error.slice(0, 120)}…` : error } : undefined}
           width="100%"
         />
       </div>

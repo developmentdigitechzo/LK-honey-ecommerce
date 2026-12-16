@@ -17,7 +17,7 @@ const WILD = "lk-wild-forest-honey";
 const setWildStock = (n) =>
   updateProductInDb(WILD, { variants: [{ size: "500 g", price: 850, sku: "LK-WIL-500", stock: n }, { size: "1 kg", price: 1700, sku: "LK-WIL-1KG" }] });
 const wildStock = async () => (await getProductByIdFromDb(WILD)).variants[0].stock;
-const adminCookie = () => ({ [session.ADMIN_COOKIE]: session.createToken("admin", "owner@example.com", "owner@example.com") });
+const adminCookie = () => ({ [session.ADMIN_COOKIE]: session.createToken("admin", "owner@example.com", "owner@example.com", { adminRole: "super_admin" }) });
 
 test("BH-30 double submit: the same COD checkout posted twice (double click) creates two orders and takes stock twice", async () => {
   const restore = quiet();

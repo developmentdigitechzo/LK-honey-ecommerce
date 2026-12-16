@@ -42,7 +42,8 @@ export async function POST(req: NextRequest) {
 
     if (!verification.success || !verification.customer) {
       return NextResponse.json(
-        { success: false, error: verification.error },
+        // One message for "no such account" and "wrong password": the response must not reveal which emails are registered.
+        { success: false, error: "Incorrect email, mobile number or password. Please check and try again." },
         { status: 401 }
       );
     }

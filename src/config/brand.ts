@@ -6,13 +6,32 @@
  * Store-wide operational settings (delivery fees, SMTP, etc.) live in Admin → Settings,
  * which falls back to the defaults in src/lib/store-settings.ts.
  */
+/**
+ * Public site URL. Production must set NEXT_PUBLIC_APP_URL: without it canonical links, the sitemap, robots and WhatsApp
+ * share links would all silently point at localhost. In production the server refuses to start (the build only warns,
+ * because the variable may be injected at runtime); localhost is a development-only default.
+ */
+function resolveSiteUrl(): string {
+  const fromEnv = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+  if (fromEnv) return fromEnv;
+  if (process.env.NODE_ENV === "production" && typeof window === "undefined") {
+    const msg = "NEXT_PUBLIC_APP_URL is not set. Set it to the public https URL of the store (for example https://yourdomain.in) before running in production.";
+    if (process.env.NEXT_PHASE === "phase-production-build") {
+      console.error(`[config] WARNING: ${msg}`);
+    } else if (process.env.ALLOW_LOCALHOST_SITE_URL !== "1") {
+      throw new Error(msg);
+    }
+  }
+  return "http://localhost:3000";
+}
+
 export const BRAND = {
   name: "LK Honey Products", // CONFIRMED
   shortName: "LK Honey",
   logoWording: "LK - Honey & Honey Mixed Nuts", // CONFIRMED
   tagline: "Honey & Honey Mixed Nuts", // from the logo
   /** Public site URL. PENDING: the client has not chosen a domain yet. */
-  siteUrl: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  siteUrl: resolveSiteUrl(),
 
   contact: {
     person: "Kishore", // CONFIRMED

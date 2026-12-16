@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { CartItem, Product } from "@/types";
 import { fetchPublicSettings } from "@/lib/public-settings";
 import { calculateShipping, type ShippingCalculationResult, type ShippingConfig } from "@/lib/shipping";
-import { getTieredUnitPrice } from "@/lib/bulk-pricing";
+import { tieredLineUnitPrice } from "@/lib/bulk-pricing";
 import { getAvailability, MAX_QTY_PER_LINE, resolveVariant, unitPriceOf } from "@/lib/catalog";
 import { flyToCart } from "@/lib/fly-to-cart";
 import { trackAddToCart } from "@/lib/meta-pixel";
@@ -133,6 +133,24 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/** A saved cart line is kept only if it has everything the storefront renders (id, name, slug) and a sane quantity. */
+function sanitizeCart(raw: unknown): CartItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CartItem[] = [];
+  for (const i of raw as any[]) {
+    const p = i?.product;
+    if (!p || typeof p !== "object") continue;
+    if (typeof p.id !== "string" || !p.id || typeof p.name !== "string" || !p.name || typeof p.slug !== "string" || !p.slug) continue;
+    if (!Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > MAX_QTY_PER_LINE) continue;
+    out.push(i as CartItem);
+  }
+  return out;
+}
+
+function sanitizeIds(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+}
+
 /** Plain-language reason a reordered pack could not be added. */
 function skipReason(reason?: string): string {
   switch (reason) {
@@ -235,13 +253,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let alive = true;
     fetchPublicSettings().then((s) => alive && setSettings((s as PublicStoreSettings) || null));
 
-    const saved = readJson<CartItem[]>(STORAGE_KEYS.cart, []);
-    const valid = Array.isArray(saved)
-      ? saved.filter((i) => i?.product?.id && Number.isInteger(i.quantity) && i.quantity > 0)
-      : [];
+    const valid = sanitizeCart(readJson<unknown>(STORAGE_KEYS.cart, []));
     cartRef.current = valid;
     setCartState(valid);
-    const wl = readJson<string[]>(STORAGE_KEYS.wishlist, []).filter((x) => typeof x === "string");
+    const wl = sanitizeIds(readJson<unknown>(STORAGE_KEYS.wishlist, []));
     wishlistRef.current = wl;
     wishlistReady.current = true;
     setWishlistIds(wl);
@@ -256,16 +271,41 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!isHydrated) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
+      const json = JSON.stringify(cart);
+      if (localStorage.getItem(STORAGE_KEYS.cart) !== json) localStorage.setItem(STORAGE_KEYS.cart, json);
     } catch {}
   }, [cart, isHydrated]);
 
   useEffect(() => {
     if (!wishlistReady.current) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlistIds));
+      const json = JSON.stringify(wishlistIds);
+      if (localStorage.getItem(STORAGE_KEYS.wishlist) !== json) localStorage.setItem(STORAGE_KEYS.wishlist, json);
     } catch {}
   }, [wishlistIds]);
+
+  /* ---------- another tab changed the cart / wishlist: follow it, so a stale tab never overwrites newer data
+     (and a cart cleared after an order in one tab does not come back from another) */
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEYS.cart || e.key === null) {
+        const next = e.key === null ? [] : sanitizeCart(readJson<unknown>(STORAGE_KEYS.cart, []));
+        if (JSON.stringify(next) !== JSON.stringify(cartRef.current)) {
+          cartRef.current = next;
+          setCartState(next);
+        }
+      }
+      if (e.key === STORAGE_KEYS.wishlist || e.key === null) {
+        const next = e.key === null ? [] : sanitizeIds(readJson<unknown>(STORAGE_KEYS.wishlist, []));
+        if (JSON.stringify(next) !== JSON.stringify(wishlistRef.current)) {
+          wishlistRef.current = next;
+          setWishlistIds(next);
+        }
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   /* ---------- sync to a signed-in customer's record (only when this browser has signed in; the marker is just a flag) */
   useEffect(() => {
@@ -492,13 +532,26 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     for (const i of cart) m[i.product.id] = (m[i.product.id] || 0) + i.quantity;
     return m;
   }, [cart]);
+  const packQty = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const i of cart) m[`${i.product.id}::${sizeOf(i)}`] = (m[`${i.product.id}::${sizeOf(i)}`] || 0) + i.quantity;
+    return m;
+  }, [cart]);
 
+  /** Same tier rules as the server (shared helper), so line prices add up to the quoted subtotal. */
   const getItemUnitPrice = useCallback(
     (item: CartItem) => {
-      const base = unitPriceOf(item.product, resolveVariant(item.product, sizeOf(item)));
-      return getTieredUnitPrice(base, productQty[item.product.id] || item.quantity, item.product.priceTiers);
+      const size = sizeOf(item);
+      const base = unitPriceOf(item.product, resolveVariant(item.product, size));
+      return tieredLineUnitPrice(
+        item.product,
+        size,
+        base,
+        packQty[`${item.product.id}::${size}`] || item.quantity,
+        productQty[item.product.id] || item.quantity
+      );
     },
-    [productQty]
+    [productQty, packQty]
   );
   const getLineMax = useCallback((item: CartItem) => lineMaxFor(cart, item.product, sizeOf(item)), [cart]);
 

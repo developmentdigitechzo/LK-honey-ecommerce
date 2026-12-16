@@ -69,7 +69,7 @@ test("CLEAN-04 COD is refused (403) while codEnabled is false (default)", async 
 
 test("CLEAN-05 admin APIs: no cookie, forged signature, expired token, customer token -> 401", async () => {
   const { middleware } = require("@/middleware");
-  const good = session.createToken("admin", "o@example.com", "o@example.com");
+  const good = session.createToken("admin", "o@example.com", "o@example.com", { adminRole: "super_admin" });
   const [body] = good.split(".");
   const expiredBody = Buffer.from(JSON.stringify({ role: "admin", sub: "o@example.com", exp: 1 })).toString("base64url");
   const expired = `${expiredBody}.${crypto.createHmac("sha256", "wrong").update(expiredBody).digest("base64url")}`;

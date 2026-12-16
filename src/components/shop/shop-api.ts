@@ -167,6 +167,7 @@ export interface PublicOrder {
   items: { name: string; weight?: string; quantity: number; price: number }[];
   subtotal: number;
   deliveryCharge: number;
+  codFee?: number;
   discount: number;
   totalAmount: number;
   trackingId?: string;

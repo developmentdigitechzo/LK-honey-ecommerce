@@ -250,7 +250,7 @@ export async function validateCouponInDb(
   const normalized = String(code || "").trim().toUpperCase();
   if (!normalized) return { valid: false, discount: 0, error: "Please enter a coupon code." };
   const coupon = await getCouponByCode(normalized);
-  if (!coupon) return { valid: false, discount: 0, error: `Invalid coupon code '${normalized}'.` };
+  if (!coupon) return { valid: false, discount: 0, error: `Invalid coupon code '${normalized.length > 24 ? `${normalized.slice(0, 24)}…` : normalized}'.` };
   const usage = await usageOf(coupon.code, customerKeys(customer?.phone, customer?.email));
   return evaluateCoupon(coupon, subtotal, lines, usage);
 }

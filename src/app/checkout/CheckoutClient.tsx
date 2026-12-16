@@ -27,6 +27,7 @@ import { formatINR } from "@/components/brand/PriceTag";
 import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
 import { PageContainer } from "@/components/shop/StorePage";
 import { ProductImage } from "@/components/shop/ProductImage";
+import { getAvailability } from "@/lib/catalog";
 import { CouponBox } from "@/components/shop/CouponBox";
 import { OrderTotals } from "@/components/shop/OrderTotals";
 import { readSavedCoupon, saveCoupon, useQuote } from "@/components/shop/useShop";
@@ -161,9 +162,15 @@ function SummaryItems({ cart, unit }: { cart: CartItem[]; unit: (i: CartItem) =>
               {i.selectedWeight || i.product.weight}
             </Text>
           </span>
-          <Text size="sm" weight="semibold" hasTabularNumbers>
-            {formatINR(unit(i) * i.quantity)}
-          </Text>
+          {getAvailability(i.product, i.selectedWeight || i.product.weight || null).purchasable ? (
+            <Text size="sm" weight="semibold" hasTabularNumbers>
+              {formatINR(unit(i) * i.quantity)}
+            </Text>
+          ) : (
+            <Text size="sm" color="secondary">
+              Not available
+            </Text>
+          )}
         </li>
       ))}
     </ul>
@@ -172,7 +179,7 @@ function SummaryItems({ cart, unit }: { cart: CartItem[]; unit: (i: CartItem) =>
 
 export function CheckoutClient() {
   const router = useRouter();
-  const { cart, isHydrated, subtotal, getItemUnitPrice, unavailableItems, settings, clearCart, showToast, syncWithCatalogue } = useCart();
+  const { cart, isHydrated, subtotal, getItemUnitPrice, unavailableItems, settings, clearCart, removeFromCart, showToast, syncWithCatalogue } = useCart();
   const [form, setForm] = useState<Form>(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -255,7 +262,7 @@ export function CheckoutClient() {
   // A coupon that stops applying is dropped, and the shopper is told (the total changes when it goes).
   useEffect(() => {
     if (quoteState.status === "error" && quoteState.error.code === "coupon" && coupon) {
-      showToast("Coupon removed", `${coupon} no longer applies to this order, so it was removed.`, undefined, "info");
+      showToast("Coupon removed", `${coupon} was removed. ${quoteState.error.error || "It no longer applies to this order."}`.slice(0, 200), undefined, "info");
       setCoupon("");
       saveCoupon("");
     }
@@ -572,8 +579,18 @@ export function CheckoutClient() {
           <Banner
             status="warning"
             title="Some items in your cart can no longer be bought"
-            description={`${unavailableItems.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight})`).join(", ")}. Remove them in your cart to continue.`}
-            endContent={<Button label="Fix in cart" variant="secondary" size="sm" href="/cart" as={Link} />}
+            description={`${unavailableItems.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight})`).join(", ")}. ${unavailableItems.some((i) => getAvailability(i.product, i.selectedWeight || i.product.weight || null).reason === "enquiry_only") ? "Its price is not set yet, so it cannot be ordered online; ask us on WhatsApp. " : ""}Remove ${unavailableItems.length === 1 ? "it" : "them"} to continue with the rest of your order.`}
+            endContent={
+              <span className="flex gap-2">
+                <Button
+                  label={unavailableItems.length === 1 ? "Remove item" : "Remove items"}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => unavailableItems.forEach((i) => removeFromCart(i.product.id, i.selectedWeight || i.product.weight || undefined))}
+                />
+                <Button label="Fix in cart" variant="ghost" size="sm" href="/cart" as={Link} />
+              </span>
+            }
             collapsible={false}
           />
         </div>

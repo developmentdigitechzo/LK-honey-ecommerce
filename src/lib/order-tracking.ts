@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import type { Order } from "@/types";
 import { getCourierTrackingUrl } from "./shipping";
+import { splitDelivery } from "./order-views";
 
 /**
  * Public order tracking. A visitor must know BOTH the order id and the phone number or email used on the
@@ -15,6 +16,8 @@ export interface PublicOrderView {
   items: { name: string; weight?: string; quantity: number; price: number }[];
   subtotal: number;
   deliveryCharge: number;
+  /** Cash-on-delivery fee, shown on its own line (already included in the total, not in `deliveryCharge`). */
+  codFee?: number;
   discount: number;
   totalAmount: number;
   trackingId?: string;
@@ -52,7 +55,7 @@ export function toPublicOrderView(o: Order): PublicOrderView {
     paymentMethod: o.paymentMethod,
     items: (o.items || []).map((i) => ({ name: i.name, weight: i.weight, quantity: i.quantity, price: i.price })),
     subtotal: o.subtotal,
-    deliveryCharge: o.deliveryCharge,
+    ...splitDelivery(o),
     discount: o.discount,
     totalAmount: o.totalAmount,
     trackingId: o.trackingId,

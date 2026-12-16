@@ -92,12 +92,10 @@ function match(rules: [string, Section][], pathname: string): Section | null {
 }
 
 /**
- * Fails closed: a role that is present but not one of the known roles (typo, future role, tampered value)
- * gets NO access. Only a token with no role at all (issued before roles existed) is treated as the owner;
- * every token created today carries an explicit role.
+ * Fails closed: any role that is missing or not one of the known roles (typo, future role, tampered or
+ * legacy token) gets NO access. Every token created today carries an explicit role.
  */
 export function roleOf(role?: string | null): AdminRole {
-  if (role === undefined || role === null || role === "") return "super_admin";
   return role === "super_admin" || role === "manager" || role === "staff" ? role : NO_ACCESS_ROLE;
 }
 

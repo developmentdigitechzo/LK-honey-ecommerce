@@ -28,13 +28,16 @@ const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,100}$/;
 const DEDUPE_WINDOW_MS = 2 * 60_000;
 const MAX_OPEN_COD_PER_PHONE = 3;
 
-/** Same phone + same cart + same coupon within ~2 minutes = the same checkout (double click / retry). */
-function cartFingerprint(phone: string, lines: CartLineInput[], coupon: string): string {
+/**
+ * Fallback for clients that send no idempotency key: same phone + same cart + same coupon + same delivery address
+ * within ~2 minutes = the same checkout (double click / retry). A different address or gift note is a different order.
+ */
+function cartFingerprint(phone: string, lines: CartLineInput[], coupon: string, extra = ""): string {
   const cart = lines
     .map((l) => `${l.id}|${(l.weight || "").toLowerCase()}|${l.quantity}`)
     .sort()
     .join(",");
-  return crypto.createHash("sha256").update(`${phone}#${cart}#${coupon.toUpperCase()}`).digest("hex").slice(0, 40);
+  return crypto.createHash("sha256").update(`${phone}#${cart}#${coupon.toUpperCase()}#${extra}`).digest("hex").slice(0, 40);
 }
 
 export const dynamic = "force-dynamic";
@@ -167,7 +170,13 @@ export async function POST(req: NextRequest) {
     // Double-submit protection: the client's idempotency key, else a fingerprint of phone + cart + coupon
     // in 2-minute windows (the previous window is checked too, so a click at a window edge is caught).
     const now = Date.now();
-    const fp = cartFingerprint(details.customer.phone, lines, couponCode);
+    const c = details.customer;
+    const fp = cartFingerprint(
+      c.phone,
+      lines,
+      couponCode,
+      [c.fullName, c.address, c.city, c.pincode, c.state, gift.note || ""].map((x) => String(x || "").trim().toLowerCase().replace(/\s+/g, " ")).join("|")
+    );
     const bucket = Math.floor(now / DEDUPE_WINDOW_MS);
     const idempotencyKey = body.idempotencyKey ? `k:${body.idempotencyKey}` : `f:${fp}:${bucket}`;
     const earlier =

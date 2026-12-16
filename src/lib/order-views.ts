@@ -1,5 +1,15 @@
 import type { CustomerOrderView, Order, OrderStatus } from "@/types";
 
+/**
+ * Orders store delivery + cash-on-delivery fee in one `deliveryCharge` (the fee is also written in the notes as
+ * "COD fee ₹40"). Customers see them as two lines; the sum, and so the order total, is unchanged.
+ */
+export function splitDelivery(o: Pick<Order, "deliveryCharge" | "notes">): { deliveryCharge: number; codFee?: number } {
+  const m = /COD fee ₹(\d+(?:\.\d+)?)/.exec(o.notes || "");
+  const fee = m ? Math.min(Number(m[1]), Math.max(0, o.deliveryCharge)) : 0;
+  return fee > 0 ? { deliveryCharge: Math.round((o.deliveryCharge - fee) * 100) / 100, codFee: fee } : { deliveryCharge: o.deliveryCharge };
+}
+
 /** What a customer may see about their own order: no payment-gateway ids, internal notes or review flags. */
 export function toCustomerOrderView(o: Order): CustomerOrderView {
   return {
@@ -9,7 +19,7 @@ export function toCustomerOrderView(o: Order): CustomerOrderView {
     customer: o.customer,
     items: o.items,
     subtotal: o.subtotal,
-    deliveryCharge: o.deliveryCharge,
+    ...splitDelivery(o),
     discount: o.discount,
     totalAmount: o.totalAmount,
     paymentMethod: o.paymentMethod,

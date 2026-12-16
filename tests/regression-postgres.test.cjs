@@ -117,7 +117,7 @@ test("CLEAN-43 PG: concurrent admin cancels restock exactly once", opts, async (
       customer: customer({ email: "c43@example.com" }), items: [{ id: "lk-eucalyptus-honey", name: "Eucalyptus Honey", weight: "500 g", price: 750, quantity: 2 }],
       subtotal: 1500, deliveryCharge: 0, discount: 0, totalAmount: 1500, paymentMethod: "Cash on Delivery", paymentStatus: "Pending", status: "Placed",
     });
-    const cookies = { [session.ADMIN_COOKIE]: session.createToken("admin", "o@example.com", "o@example.com") };
+    const cookies = { [session.ADMIN_COOKIE]: session.createToken("admin", "o@example.com", "o@example.com", { adminRole: "super_admin" }) };
     const { PUT } = require("@/app/api/orders/route");
     const rs = await Promise.all(Array.from({ length: 4 }, () => call(PUT, req("/api/orders", { method: "PUT", body: { id: order.id, status: "Cancelled" }, cookies }))));
     assert.ok(rs.every((r) => r.status === 200 || r.status === 409));

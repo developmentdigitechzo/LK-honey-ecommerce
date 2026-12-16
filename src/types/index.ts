@@ -172,6 +172,8 @@ export interface CustomerOrderView {
   items: OrderItem[];
   subtotal: number;
   deliveryCharge: number;
+  /** Cash-on-delivery fee (own line; the total already includes it). */
+  codFee?: number;
   discount: number;
   totalAmount: number;
   paymentMethod: string;

@@ -60,6 +60,7 @@ export function OrderStatusCard({ order, headingLevel = 2, actions }: { order: P
           ["Subtotal", formatINR(order.subtotal)],
           ...(order.discount > 0 ? [["Discount", `−${formatINR(order.discount)}`]] : []),
           ["Delivery", order.deliveryCharge > 0 ? formatINR(order.deliveryCharge) : "—"],
+          ...(order.codFee && order.codFee > 0 ? [["Cash on delivery fee", formatINR(order.codFee)]] : []),
         ].map(([k, v]) => (
           <div key={k} className="flex justify-between">
             <dt>
