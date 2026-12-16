@@ -24,6 +24,8 @@ export function printOrder(order: Order, kind: "slip" | "invoice") {
     BRAND.legal.gstin ? `GSTIN ${esc(BRAND.legal.gstin)}` : "",
   ].filter(Boolean);
   const showPrices = kind === "invoice";
+  // No GST breakup is printed, so it is only called an "Invoice" once a GSTIN is configured; until then it is an order receipt.
+  const docTitle = kind === "slip" ? "Packing slip" : BRAND.legal.gstin ? "Invoice" : "Order receipt";
   const rows = (order.items || [])
     .map(
       (i) => `<tr><td>${esc(i.name)}${i.weight ? ` <span class="muted">· ${esc(i.weight)}</span>` : ""}${i.sku ? `<div class="muted small">${esc(i.sku)}</div>` : ""}</td>
@@ -38,7 +40,7 @@ export function printOrder(order: Order, kind: "slip" | "invoice") {
        <p class="muted small">Payment: ${esc(order.paymentMethod)} · ${esc(order.paymentStatus)}${order.razorpayPaymentId ? ` · ${esc(order.razorpayPaymentId)}` : ""}</p>`
     : "";
 
-  w.document.write(`<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><title>${kind === "invoice" ? "Invoice" : "Packing slip"} ${esc(order.id)}</title>
+  w.document.write(`<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><title>${docTitle} ${esc(order.id)}</title>
 <style>
   *{box-sizing:border-box} body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#151619;margin:0;padding:24px;font-size:14px}
   h1{font-size:20px;margin:0} .muted{color:#5f5b5d} .small{font-size:12px}
@@ -52,7 +54,7 @@ export function printOrder(order: Order, kind: "slip" | "invoice") {
 <header><div><h1>${esc(BRAND.name)}</h1><div class="muted small">${esc(fullAddress())}</div>
 <div class="muted small">${esc(BRAND.contact.phoneDisplay)} · ${esc(BRAND.contact.email)}</div>
 ${legal.length ? `<div class="small">${legal.join(" · ")}</div>` : ""}</div>
-<div style="text-align:right"><strong>${kind === "invoice" ? "Invoice" : "Packing slip"}</strong><div>${esc(order.id)}</div><div class="muted small">${esc(date)}</div></div></header>
+<div style="text-align:right"><strong>${docTitle}</strong><div>${esc(order.id)}</div><div class="muted small">${esc(date)}</div></div></header>
 <div class="cols"><div><div class="muted small">Ship to</div><strong>${esc(c.fullName)}</strong><div>${esc(c.address)}</div>
 <div>${esc([c.city, c.state, c.pincode].filter(Boolean).join(", "))}</div><div>${esc(c.phone)}</div></div>
 ${order.trackingId ? `<div><div class="muted small">Courier</div><div>${esc(order.trackingCourier || "")}</div><div>${esc(order.trackingId)}</div></div>` : ""}</div>

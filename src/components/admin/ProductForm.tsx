@@ -166,7 +166,7 @@ export function ProductForm({ product }: { product?: Product | null }) {
     }
     const body: Record<string, any> = {
       name: f.name.trim(),
-      slug: f.slug.trim() || slugify(f.name),
+      slug: slugify(f.slug) || slugify(f.name),
       category: f.category,
       categorySlug: f.categorySlug,
       description: f.description,
@@ -276,8 +276,8 @@ export function ProductForm({ product }: { product?: Product | null }) {
         {enquiryOnly && (
           <Banner
             status="warning"
-            title="No price yet: customers see “Ask on WhatsApp”"
-            description="Add a price above ₹0 to a pack to make it purchasable."
+            title="Enquiry only: no price yet, so customers see “Ask on WhatsApp”"
+            description="To sell this product: 1) enter a price above ₹0 for at least one pack, 2) switch on “Available to buy” under Visibility, 3) set the status to “Live in store”, then save. Until then it cannot be added to the cart."
             collapsible={false}
           />
         )}
@@ -334,12 +334,14 @@ export function ProductForm({ product }: { product?: Product | null }) {
       <Card title="Search engines (SEO)">
         <TextInput
           label="Page link"
-          description={`/product/${f.slug || "…"}`}
+          description={isNew ? `/product/${f.slug || "…"}` : `/product/${f.slug || "…"} · changing the link of a live product breaks links already shared`}
           value={f.slug}
           onChange={(v) => {
             slugTouched.current = true;
-            set("slug", slugify(v));
+            // keep what is typed (a trailing hyphen is fine mid-word); it is tidied when the field loses focus and on save
+            set("slug", v.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-{2,}/g, "-").slice(0, 100));
           }}
+          onBlur={() => set("slug", slugify(f.slug))}
           width="100%"
         />
         <TextInput label="SEO title" isOptional value={f.metaTitle} onChange={(v) => set("metaTitle", v.slice(0, 160))} description={`${f.metaTitle.length}/60 recommended`} width="100%" />

@@ -16,6 +16,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { TextArea } from "@astryxdesign/core/TextArea";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Card as AxCard } from "@astryxdesign/core/Card";
 import { Download, MessageCircle, PackageCheck, Printer, RefreshCw, ShoppingBag, Trash2, Truck, XCircle } from "lucide-react";
@@ -23,8 +24,9 @@ import { useAdminAuth } from "@/context/AdminAuthContext";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, Drawer, PageHead, Tabs, LoadingState, ErrorState, money, fmtDate, useApi, waLink } from "@/components/admin/ui";
 import { OrderStatusBadge, PaymentBadge, STATUS_LABEL } from "@/components/admin/widgets";
-import { downloadText, orderTime, ordersCsv } from "@/components/admin/analytics";
+import { downloadText, orderTime, ordersCsv, startOfDay } from "@/components/admin/analytics";
 import { printOrder } from "@/components/admin/printOrder";
+import { NotesPanel } from "@/components/admin/NotesPanel";
 import { BRAND } from "@/config/brand";
 import { PAYMENT_STATUSES, type Order, type OrderStatus, type PaymentStatus } from "@/types";
 
@@ -38,6 +40,15 @@ const TAB_MATCH: Record<TabKey, (o: Order) => boolean> = {
   cancelled: (o) => o.status === "Cancelled",
   review: (o) => !!o.needsReview,
   all: () => true,
+};
+
+type PayFilter = "all" | "cod" | "online" | "unpaid";
+type Period = "all" | "today" | "7d" | "30d";
+const PAY_MATCH: Record<PayFilter, (o: Order) => boolean> = {
+  all: () => true,
+  cod: (o) => /cash/i.test(o.paymentMethod || ""),
+  online: (o) => !/cash/i.test(o.paymentMethod || ""),
+  unpaid: (o) => o.paymentStatus === "Pending" || o.paymentStatus === "Failed",
 };
 
 /** Same rules as PUT /api/orders (the server re-checks every move). */
@@ -65,8 +76,13 @@ export default function OrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<TabKey>(((params?.get("tab") as TabKey) in TAB_MATCH ? (params!.get("tab") as TabKey) : "new"));
+  const [tab, setTab] = useState<TabKey>(() => {
+    const t = params?.get("tab") || "";
+    return Object.hasOwn(TAB_MATCH, t) ? (t as TabKey) : "new";
+  });
   const [q, setQ] = useState("");
+  const [pay, setPay] = useState<PayFilter>("all");
+  const [period, setPeriod] = useState<Period>("all");
   const [openId, setOpenId] = useState<string | null>(params?.get("id") || null);
 
   const load = useCallback(async () => {
@@ -94,6 +110,8 @@ export default function OrdersPage() {
     const digits = term.replace(/\D/g, "");
     return (orders || [])
       .filter((o) => (term ? true : TAB_MATCH[tab](o)))
+      .filter(PAY_MATCH[pay])
+      .filter((o) => period === "all" || orderTime(o) >= startOfDay() - (period === "today" ? 0 : period === "7d" ? 6 : 29) * 86_400_000)
       .filter((o) => {
         if (!term) return true;
         const phone = String(o.customer?.phone || "").replace(/\D/g, "");
@@ -105,7 +123,7 @@ export default function OrdersPage() {
         );
       })
       .sort((a, b) => orderTime(b) - orderTime(a));
-  }, [orders, tab, q]);
+  }, [orders, tab, q, pay, period]);
 
   const open = orders?.find((o) => o.id === openId) || null;
   const closeDrawer = () => {
@@ -135,6 +153,32 @@ export default function OrdersPage() {
       />
 
       <TextInput label="Search orders" isLabelHidden placeholder="Order ID, phone or name" startIcon="search" value={q} onChange={setQ} hasClear width="100%" inputMode="search" />
+      <Grid columns={{ minWidth: 160, repeat: "fill" }} gap={2}>
+        <Selector
+          label="Payment"
+          isLabelHidden
+          value={pay}
+          onChange={(v) => setPay((v || "all") as PayFilter)}
+          options={[
+            { value: "all", label: "All payments" },
+            { value: "cod", label: "Cash on delivery" },
+            { value: "online", label: "Online (Razorpay)" },
+            { value: "unpaid", label: "Unpaid / failed" },
+          ]}
+        />
+        <Selector
+          label="Date"
+          isLabelHidden
+          value={period}
+          onChange={(v) => setPeriod((v || "all") as Period)}
+          options={[
+            { value: "all", label: "Any date" },
+            { value: "today", label: "Today" },
+            { value: "7d", label: "Last 7 days" },
+            { value: "30d", label: "Last 30 days" },
+          ]}
+        />
+      </Grid>
       {!q && (
         <Tabs
           value={tab}
@@ -218,6 +262,9 @@ function OrderDrawer({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [err, setErr] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
+  /** Bumped after the cancel reason is saved so the notes panel reloads. */
+  const [notesTick, setNotesTick] = useState(0);
 
   const put = async (body: Record<string, any>, tag: string, okText: string) => {
     setBusy(tag);
@@ -258,6 +305,20 @@ function OrderDrawer({
         <PaymentBadge status={order.paymentStatus} method={order.paymentMethod} />
       </HStack>
 
+      {order.status !== "Cancelled" && (
+        <ol aria-label="Order progress" className="m-0 flex list-none flex-wrap gap-x-1 gap-y-1 p-0">
+          {FLOW.map((st, i) => {
+            const reached = FLOW.indexOf(order.status) >= i;
+            return (
+              <li key={st} className="flex items-center gap-1">
+                <Badge variant={reached ? (st === order.status ? "yellow" : "success") : "neutral"} label={STATUS_LABEL[st]} />
+                {i < FLOW.length - 1 && <span aria-hidden className="text-secondary">›</span>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
       {err && <Banner status="error" title={err} collapsible={false} />}
       {order.needsReview && (
         <Banner
@@ -293,10 +354,38 @@ function OrderDrawer({
         </VStack>
       )}
 
+      {confirmCancel && (
+        <Card title="Cancel this order?" padding={3}>
+          <Text color="secondary">Stock goes back to the shelf. Refund any online payment from your Razorpay dashboard, then add a refund note below.</Text>
+          <TextArea label="Reason (optional, only your team sees it)" value={cancelReason} onChange={(v) => setCancelReason(v.slice(0, 300))} rows={2} width="100%" />
+          <HStack gap={2} wrap="wrap">
+            <Button
+              variant="destructive"
+              label="Yes, cancel order"
+              isLoading={busy === "Cancelled"}
+              onClick={async () => {
+                await put({ status: "Cancelled" }, "Cancelled", "Order cancelled");
+                if (cancelReason.trim()) {
+                  await fetch("/api/admin/notes", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ scope: "order", key: order.id, action: "add_note", kind: "cancel", text: cancelReason }),
+                  }).catch(() => {});
+                  setCancelReason("");
+                  setNotesTick((n) => n + 1);
+                }
+                setConfirmCancel(false);
+              }}
+            />
+            <Button label="Keep order" variant="ghost" isDisabled={busy === "Cancelled"} onClick={() => setConfirmCancel(false)} />
+          </HStack>
+        </Card>
+      )}
+
       <HStack gap={2} wrap="wrap">
         <Button label="WhatsApp customer" icon={<Icon icon={MessageCircle} />} href={waLink(c.phone, waText)} target="_blank" rel="noopener noreferrer" isDisabled={!c.phone} />
         <Button label="Packing slip" variant="ghost" icon={<Icon icon={Printer} />} onClick={() => printOrder(order, "slip")} />
-        <Button label="Invoice" variant="ghost" icon={<Icon icon={Printer} />} onClick={() => printOrder(order, "invoice")} />
+        <Button label="Invoice / receipt" variant="ghost" icon={<Icon icon={Printer} />} onClick={() => printOrder(order, "invoice")} />
       </HStack>
 
       <Card title="Items" padding={3}>
@@ -366,6 +455,8 @@ function OrderDrawer({
         </Card>
       )}
 
+      <NotesPanel scope="order" keyId={order.id} title="Internal notes & refunds" kinds={["note", "refund"]} refreshToken={notesTick} />
+
       {onDeleted && (
         <HStack>
           <Button size="sm" variant="ghost" label="Delete order" icon={<Icon icon={Trash2} />} onClick={() => setConfirmDelete(true)} />
@@ -401,19 +492,6 @@ function OrderDrawer({
         />
       )}
 
-      <AlertDialog
-        isOpen={confirmCancel}
-        onOpenChange={setConfirmCancel}
-        title="Cancel this order?"
-        description="Stock goes back to the shelf. Refund any online payment from your Razorpay dashboard."
-        actionLabel="Cancel order"
-        cancelLabel="Keep order"
-        isActionLoading={busy === "Cancelled"}
-        onAction={async () => {
-          await put({ status: "Cancelled" }, "Cancelled", "Order cancelled");
-          setConfirmCancel(false);
-        }}
-      />
     </Drawer>
   );
 }

@@ -1,4 +1,4 @@
-import type { Order, Product } from "@/types";
+import type { Order, OrderStatus, Product } from "@/types";
 import { hasVariants, stockOf } from "@/lib/catalog";
 
 /** Orders that count as sales: not cancelled, payment not failed/refunded. */
@@ -86,6 +86,13 @@ export function lowStock(products: Product[], threshold = 5): LowStockRow[] {
   return rows.sort((a, b) => a.stock - b.stock);
 }
 
+/** Orders per status (every status present, zero when none). */
+export function statusCounts(orders: Order[]): Record<OrderStatus, number> {
+  const c: Record<OrderStatus, number> = { Placed: 0, Processing: 0, Packed: 0, Shipped: 0, Delivered: 0, Cancelled: 0 };
+  for (const o of orders) if (o.status in c) c[o.status] += 1;
+  return c;
+}
+
 export interface TopProduct {
   name: string;
   units: number;
@@ -110,7 +117,8 @@ export function topProducts(orders: Order[], limit = 10): TopProduct[] {
 /** Spreadsheet-safe CSV cell (stops formulas). */
 export function csvCell(v: unknown): string {
   let s = String(v ?? "");
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
+  // numbers (incl. negatives) are safe as they are; any text that could start a formula gets a leading quote
+  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
 

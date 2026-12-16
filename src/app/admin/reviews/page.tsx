@@ -277,7 +277,7 @@ function AddReview({ onClose, onAdded }: { onClose: () => void; onAdded: (r: Rev
   };
 
   return (
-    <Drawer title="Add a review" subtitle="Only add reviews real customers gave you" onClose={onClose}>
+    <Drawer title="Add a review" subtitle="Only add reviews real customers gave you. Never write one yourself." onClose={onClose}>
       {tried && bad && <Banner status="error" title="Fix the highlighted fields." collapsible={false} />}
       <TextInput label="Customer name" value={name} onChange={setName} status={st("name")} width="100%" />
       <SegmentedControl label="Stars" value={rating} onChange={setRating} layout="fill">
@@ -287,7 +287,7 @@ function AddReview({ onClose, onAdded }: { onClose: () => void; onAdded: (r: Rev
       </SegmentedControl>
       <TextArea label="What they said" value={comment} onChange={setComment} rows={4} maxLength={1000} status={st("comment")} width="100%" />
       <Selector label="Where did this review come from?" isRequired value={source} onChange={(v) => setSource(v || "")} options={SOURCES.map((s) => ({ value: s, label: s }))} status={st("source")} />
-      <TextInput label="Product" isOptional placeholder="e.g. Wild Forest Honey" value={productName} onChange={setProductName} width="100%" />
+      <TextInput label="Product" isOptional placeholder="e.g. Eucalyptus Honey" value={productName} onChange={setProductName} width="100%" />
       <TextInput
         label="Order ID"
         isOptional

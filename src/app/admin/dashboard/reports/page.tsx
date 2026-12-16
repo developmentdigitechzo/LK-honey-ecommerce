@@ -15,7 +15,7 @@ import { ArrowLeft, BarChart3, Download, IndianRupee, Receipt, ShoppingBag, XCir
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, PageHead, LoadingState, ErrorState, money } from "@/components/admin/ui";
 import { KpiTile, SalesBars } from "@/components/admin/widgets";
-import { dailySeries, downloadText, istDayStart, istYmd, orderTime, ordersCsv, startOfDay, summarize, topProducts } from "@/components/admin/analytics";
+import { dailySeries, downloadText, isSale, istDayStart, istYmd, orderTime, ordersCsv, startOfDay, summarize, topProducts } from "@/components/admin/analytics";
 import type { Order } from "@/types";
 
 type DateStr = React.ComponentProps<typeof DateInput>["value"];
@@ -58,6 +58,10 @@ export default function ReportsPage() {
   const days = Math.max(1, Math.min(90, Math.round((Math.min(toMs, startOfDay() + DAY) - fromMs) / DAY)));
   const series = useMemo(() => dailySeries(inRange, days, new Date(Math.min(toMs - 1, Date.now()))), [inRange, days, toMs]);
   const top = useMemo(() => topProducts(inRange, 10), [inRange]);
+  const salesList = useMemo(() => inRange.filter(isSale), [inRange]);
+  const paidRevenue = salesList.filter((o) => o.paymentStatus === "Paid").reduce((n, o) => n + (Number(o.totalAmount) || 0), 0);
+  const toCollect = sum.revenue - paidRevenue;
+  const rangeDays = Math.round((Math.min(toMs, startOfDay() + DAY) - fromMs) / DAY);
 
   return (
     <AdminShell title="Reports">
@@ -93,7 +97,8 @@ export default function ReportsPage() {
       ) : (
         <>
           <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={3}>
-            <KpiTile icon={IndianRupee} label="Revenue" value={money(sum.revenue)} />
+            <KpiTile icon={IndianRupee} label="Sales" value={money(sum.revenue)} hint="Excludes cancelled, failed, refunded" />
+            <KpiTile icon={IndianRupee} label="Paid" value={money(paidRevenue)} hint={`${money(toCollect)} still to collect (COD)`} />
             <KpiTile icon={ShoppingBag} label="Orders" value={sum.orders} />
             <KpiTile icon={Receipt} label="Average order" value={money(Math.round(sum.aov))} />
             <KpiTile icon={XCircle} label="Cancelled" value={cancelled} />
@@ -104,7 +109,8 @@ export default function ReportsPage() {
             </Card>
           ) : (
             <>
-              <Card title="Revenue per day">
+              <Card title="Sales per day">
+                {rangeDays > 90 && <Text type="supporting" color="secondary">The chart shows the last 90 days of this range. The numbers above cover the whole range.</Text>}
                 <SalesBars data={series} />
               </Card>
               <Card title="Top products by revenue" padding={0}>

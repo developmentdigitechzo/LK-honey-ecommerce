@@ -17,10 +17,12 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, PageHead, LoadingState, ErrorState, money, fmtDate } from "@/components/admin/ui";
-import { KpiTile, SalesBars, OrderStatusBadge } from "@/components/admin/widgets";
-import { dailySeries, lowStock, needsAction, orderTime, startOfDay, summarize } from "@/components/admin/analytics";
+import { KpiTile, SalesBars, OrderStatusBadge, STATUS_LABEL } from "@/components/admin/widgets";
+import { dailySeries, lowStock, needsAction, orderTime, startOfDay, statusCounts, summarize, topProducts } from "@/components/admin/analytics";
 import { useAdminAuth } from "@/context/AdminAuthContext";
-import type { Order, Product } from "@/types";
+import type { Order, OrderStatus, Product } from "@/types";
+
+const STATUS_ORDER: OrderStatus[] = ["Placed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled"];
 
 type Range = "today" | "7d" | "30d";
 
@@ -29,18 +31,25 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [error, setError] = useState("");
+  /** The product list is a separate request: when it fails we say so instead of showing "Nothing running low". */
+  const [productsFailed, setProductsFailed] = useState(false);
+  const [threshold, setThreshold] = useState(5);
   const [range, setRange] = useState<Range>("7d");
 
   const load = useCallback(async () => {
     setError("");
     try {
-      const [o, p] = await Promise.all([
+      const [o, p, pref] = await Promise.all([
         fetch("/api/orders", { cache: "no-store" }).then((r) => r.json()),
-        fetch("/api/products", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/products", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
+        fetch("/api/admin/prefs", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
       ]);
       if (o?.success === false) throw new Error(o.error);
       setOrders(Array.isArray(o?.orders) ? o.orders : []);
-      setProducts(Array.isArray(p?.products) ? p.products : []);
+      const okProducts = !!p && p.success !== false && Array.isArray(p.products);
+      setProductsFailed(!okProducts);
+      setProducts(okProducts ? p.products : []);
+      if (pref?.success && Number.isFinite(pref.prefs?.lowStockThreshold)) setThreshold(pref.prefs.lowStockThreshold);
     } catch (e: any) {
       setError(e?.message || "Could not load the dashboard.");
     }
@@ -62,11 +71,15 @@ export default function DashboardPage() {
     };
   }, [orders, range]);
   const series = useMemo(() => (orders ? dailySeries(orders, 14) : []), [orders]);
+  const byStatus = useMemo(() => statusCounts(orders || []), [orders]);
+  const top = useMemo(() => topProducts(orders || [], 5), [orders]);
+  const recent = useMemo(() => [...(orders || [])].sort((a, b) => orderTime(b) - orderTime(a)).slice(0, 5), [orders]);
+  const weekRevenue = useMemo(() => (orders ? summarize(orders, startOfDay() - 6 * 86_400_000).revenue : 0), [orders]);
   const actionList = useMemo(
     () => (orders || []).filter(needsAction).sort((a, b) => orderTime(b) - orderTime(a)).slice(0, 6),
     [orders]
   );
-  const low = useMemo(() => (products ? lowStock(products, 5).slice(0, 8) : []), [products]);
+  const low = useMemo(() => (products ? lowStock(products, threshold).slice(0, 8) : []), [products, threshold]);
   const enquiryOnly = useMemo(
     () => (products || []).filter((p) => p.status === "Published" && !(p.variants?.length ? p.variants.some((v) => Number(v.price) > 0) : Number(p.price) > 0)).length,
     [products]
@@ -104,6 +117,8 @@ export default function DashboardPage() {
             <KpiTile icon={IndianRupee} label="Revenue" value={money(kpi.sel.revenue)} hint={rangeLabel} />
             <KpiTile icon={ShoppingBag} label="Orders" value={kpi.sel.orders} hint={rangeLabel} />
             <KpiTile icon={Receipt} label="Average order" value={money(Math.round(kpi.sel.aov))} hint={rangeLabel} />
+            <KpiTile icon={IndianRupee} label="Today's revenue" value={money(kpi.today.revenue)} hint={`${kpi.today.orders} order${kpi.today.orders === 1 ? "" : "s"} today`} />
+            <KpiTile icon={IndianRupee} label="This week" value={money(weekRevenue)} hint="Last 7 days" />
             <KpiTile icon={PackageOpen} label="To pack" value={kpi.toPack} hint={kpi.review ? `${kpi.review} need review` : "New + processing"} />
           </Grid>
 
@@ -150,14 +165,57 @@ export default function DashboardPage() {
             </Grid>
           )}
 
+          {orders.length > 0 && (
+            <Grid columns={{ minWidth: 300, repeat: "fit" }} gap={4}>
+              <Card title="Orders by status" action={<Button label="All orders" size="sm" variant="ghost" href="/admin/orders?tab=all" as={Link} />}>
+                <List hasDividers edge="flush">
+                  {STATUS_ORDER.map((st) => (
+                    <ListItem
+                      key={st}
+                      href={`/admin/orders?tab=${st === "Placed" || st === "Processing" ? "new" : st.toLowerCase()}`}
+                      label={STATUS_LABEL[st]}
+                      endContent={<Text weight="semibold" hasTabularNumbers>{byStatus[st]}</Text>}
+                    />
+                  ))}
+                </List>
+              </Card>
+              <Card title="Top products" action={<Button label="Reports" size="sm" variant="ghost" href="/admin/dashboard/reports" as={Link} />}>
+                {top.length === 0 ? (
+                  <EmptyState isCompact icon={<Icon icon={Boxes} color="secondary" />} title="No sales yet" description="Best sellers appear here after the first paid or COD order." />
+                ) : (
+                  <List hasDividers edge="flush">
+                    {top.map((t) => (
+                      <ListItem key={t.name} label={t.name} description={`${t.units} sold`} endContent={<Text weight="semibold" hasTabularNumbers>{money(t.revenue)}</Text>} />
+                    ))}
+                  </List>
+                )}
+              </Card>
+              <Card title="Recent orders" action={<Button label="View all" size="sm" variant="ghost" href="/admin/orders?tab=all" as={Link} />}>
+                <List hasDividers edge="flush">
+                  {recent.map((o) => (
+                    <ListItem
+                      key={o.id}
+                      href={`/admin/orders?id=${encodeURIComponent(o.id)}`}
+                      label={`${o.customer?.fullName || "Customer"} · ${money(o.totalAmount)}`}
+                      description={`${o.id} · ${fmtDate(orderTime(o))}`}
+                      endContent={<OrderStatusBadge status={o.status} />}
+                    />
+                  ))}
+                </List>
+              </Card>
+            </Grid>
+          )}
+
           <Grid columns={{ minWidth: 300, repeat: "fit" }} gap={4}>
-            <Card title="Low stock" action={<Button label="Products" size="sm" variant="ghost" href="/admin/products" as={Link} />}>
-              {low.length === 0 ? (
+            <Card title="Low stock" action={<Button label="Inventory" size="sm" variant="ghost" href="/admin/products/inventory" as={Link} />}>
+              {productsFailed ? (
+                <ErrorState message="Could not load the product list, so low stock cannot be checked." onRetry={load} />
+              ) : low.length === 0 ? (
                 <EmptyState
                   isCompact
                   icon={<Icon icon={Boxes} color="secondary" />}
                   title="Nothing running low"
-                  description="Only packs with stock tracking turned on are checked."
+                  description={`Packs with stock tracking on and ${threshold} or fewer left show here. Change the limit under Inventory.`}
                 />
               ) : (
                 <List hasDividers edge="flush">

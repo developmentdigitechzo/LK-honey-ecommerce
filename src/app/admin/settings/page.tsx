@@ -16,7 +16,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Plus, Save, Send, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { Card, PageHead, LoadingState, ErrorState, useApi } from "@/components/admin/ui";
+import { Card, PageHead, LoadingState, ErrorState, StatusDot, useApi } from "@/components/admin/ui";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import { useUnsavedGuard } from "@/components/admin/useUnsavedGuard";
 import { INDIAN_STATES, DEFAULT_PENDING_NOTE, type ShippingMode } from "@/lib/shipping";
@@ -140,6 +140,14 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  /** Razorpay mode reported by the server ("test", "live", "unset"); null while loading or unavailable. */
+  const [rzp, setRzp] = useState<"test" | "live" | "unset" | null>(null);
+  useEffect(() => {
+    fetch("/api/admin/payments-status", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => d?.success && setRzp(d.razorpay))
+      .catch(() => {});
+  }, []);
   /** The settings as last loaded/saved: only fields the person changed are sent (so a stale tab cannot overwrite another admin's change). */
   const baseRef = React.useRef<S | null>(null);
   useUnsavedGuard(dirty);
@@ -287,6 +295,19 @@ export default function SettingsPage() {
           </Card>
 
           <Card title="Payments">
+            <StatusDot
+              state={rzp === "live" ? "ok" : rzp === "test" ? "warn" : "off"}
+              label="Online payment (Razorpay)"
+              hint={
+                rzp === "live"
+                  ? "Live mode: customers are charged for real."
+                  : rzp === "test"
+                  ? "Test mode: payments are simulated, no real money moves. Live keys are added when Razorpay approves the account."
+                  : rzp === "unset"
+                  ? "Not set up yet. Only cash on delivery works until the Razorpay keys are added on the server."
+                  : "Checking..."
+              }
+            />
             <Switch
               label="Cash on delivery"
               description={s.codEnabled ? "Customers can choose COD at checkout" : "Off: online payment only"}

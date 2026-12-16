@@ -17,6 +17,7 @@ import {
   BarChart3,
   Tags,
   Workflow,
+  Boxes,
 } from "lucide-react";
 
 /**
@@ -46,6 +47,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { label: "Dashboard", short: "Home", href: "/admin/dashboard", icon: LayoutDashboard, section: "dashboard" },
       { label: "Orders", short: "Orders", href: "/admin/orders", icon: ShoppingBag, section: "orders" },
       { label: "Products", short: "Products", href: "/admin/products", icon: Package, section: "catalog" },
+      { label: "Inventory", href: "/admin/products/inventory", icon: Boxes, section: "catalog" },
       { label: "Categories", href: "/admin/categories", icon: Tags, section: "catalog" },
       { label: "Customers", short: "Customers", href: "/admin/customers", icon: Users, section: "orders" },
       { label: "Coupons", href: "/admin/coupons", icon: TicketPercent, section: "marketing" },

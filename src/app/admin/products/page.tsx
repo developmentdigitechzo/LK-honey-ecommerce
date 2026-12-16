@@ -15,7 +15,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Card } from "@astryxdesign/core/Card";
-import { Eye, EyeOff, Package, Pencil, Plus, Trash2 } from "lucide-react";
+import { Boxes, Eye, EyeOff, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ProductThumb } from "@/components/admin/widgets";
 import { PageHead, Tabs, LoadingState, ErrorState, money, useApi } from "@/components/admin/ui";
@@ -48,8 +48,9 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<Filter>(((params?.get("filter") as Filter) || "all"));
+  const [filter, setFilter] = useState<Filter>(() => (["all", "published", "hidden", "enquiry", "low"].includes(params?.get("filter") || "") ? (params!.get("filter") as Filter) : "all"));
   const [busyId, setBusyId] = useState("");
+  const [limit, setLimit] = useState(5);
   const [toDelete, setToDelete] = useState<Product | null>(null);
 
   const load = useCallback(async () => {
@@ -58,6 +59,7 @@ export default function ProductsPage() {
       const r = await fetch("/api/products", { cache: "no-store" }).then((x) => x.json());
       if (!r?.success) throw new Error(r?.error || "Could not load products.");
       setProducts(r.products || []);
+      fetch("/api/admin/prefs", { cache: "no-store" }).then((x) => x.json()).then((d) => d?.success && setLimit(d.prefs.lowStockThreshold)).catch(() => {});
     } catch (e: any) {
       setError(e.message);
     }
@@ -75,10 +77,10 @@ export default function ProductsPage() {
       enquiry: all.filter((p) => isEnquiryOnly(p)).length,
       low: all.filter((p) => {
         const s = minTrackedStock(p);
-        return s !== null && s <= 5;
+        return s !== null && s <= limit;
       }).length,
     };
-  }, [products]);
+  }, [products, limit]);
 
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -89,13 +91,13 @@ export default function ProductsPage() {
         if (filter === "enquiry" && !isEnquiryOnly(p)) return false;
         if (filter === "low") {
           const s = minTrackedStock(p);
-          if (s === null || s > 5) return false;
+          if (s === null || s > limit) return false;
         }
         if (!term) return true;
         return [p.name, p.category, ...(p.variants || []).map((v) => v.sku || "")].some((s) => String(s || "").toLowerCase().includes(term));
       })
       .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.name.localeCompare(b.name));
-  }, [products, q, filter]);
+  }, [products, q, filter, limit]);
 
   const setStatus = async (p: Product, publish: boolean) => {
     setBusyId(p.id);
@@ -125,7 +127,12 @@ export default function ProductsPage() {
       <PageHead
         title="Products"
         sub={products ? `${counts.published} live · ${counts.hidden} hidden` : undefined}
-        action={<Button label="Add product" variant="primary" icon={<Icon icon={Plus} />} href="/admin/products/new" as={Link} />}
+        action={
+          <>
+            <Button label="Inventory" variant="ghost" icon={<Icon icon={Boxes} />} href="/admin/products/inventory" as={Link} />
+            <Button label="Add product" variant="primary" icon={<Icon icon={Plus} />} href="/admin/products/new" as={Link} />
+          </>
+        }
       />
 
       <TextInput label="Search products" isLabelHidden placeholder="Search by name, category or SKU" startIcon="search" value={q} onChange={setQ} hasClear width="100%" />
@@ -176,7 +183,7 @@ export default function ProductsPage() {
                       <HStack gap={1} wrap="wrap">
                         <Badge variant={live ? "success" : "neutral"} label={live ? "Live" : p.status === "Draft" ? "Draft" : "Hidden"} />
                         {isEnquiryOnly(p) && <Badge variant="warning" label="Price pending" />}
-                        {low !== null && low <= 5 && <Badge variant={low === 0 ? "error" : "warning"} label={low === 0 ? "Sold out pack" : `Low: ${low}`} />}
+                        {low !== null && low <= limit && <Badge variant={low === 0 ? "error" : "warning"} label={low === 0 ? "Sold out pack" : `Low: ${low}`} />}
                         {p.category && <Badge label={p.category} />}
                       </HStack>
                     </VStack>
