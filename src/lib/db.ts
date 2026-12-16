@@ -48,8 +48,8 @@ export function getDbPool(): Pool | null {
         host = "127.0.0.1";
       }
       const port = parseInt(process.env.DB_PORT || "5432", 10);
-      const database = (process.env.DB_NAME || "zuhihijabs_db").trim();
-      const user = (process.env.DB_USER || "zuhihijabs").trim();
+      const database = (process.env.DB_NAME || "lk_honey").trim();
+      const user = (process.env.DB_USER || "lk_honey").trim();
       const cleanPassword = dbPassword.trim().replace(/^["']|["']$/g, "");
 
       pool = new Pool({
@@ -90,3 +90,21 @@ export async function queryDb<T = any>(text: string, params?: any[]): Promise<T[
   }
 }
 
+
+/** Runs `fn` inside a transaction on one pooled client (BEGIN/COMMIT, ROLLBACK on error). */
+export async function withTransaction<T>(fn: (client: import("pg").PoolClient) => Promise<T>): Promise<T> {
+  const p = getDbPool();
+  if (!p) throw new Error("No database configured");
+  const client = await p.connect();
+  try {
+    await client.query("BEGIN");
+    const out = await fn(client);
+    await client.query("COMMIT");
+    return out;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}

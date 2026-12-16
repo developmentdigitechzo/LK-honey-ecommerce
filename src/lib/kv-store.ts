@@ -2,34 +2,35 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { getDbPool } from "./db";
+import { dataDir } from "./data-dir";
 
 /**
  * Small document store used by the retention engine (WhatsApp, popups, blog, team, audit).
- * - PostgreSQL: one table `zuhi_kv (collection, id, data JSONB)`, created automatically.
+ * - PostgreSQL: one table `lk_kv (collection, id, data JSONB)`, created automatically.
  * - No DB configured: one JSON file per collection under src/data/kv/.
  * Every record is a plain object with at least an `id`.
  */
 export type Doc = { id: string; [k: string]: any };
 
-const DIR = path.join(process.cwd(), "src", "data", "kv");
+const dirOf = () => dataDir("kv");
 let tableReady: Promise<boolean> | null = null;
 
 function ensureTable(pool: any): Promise<boolean> {
   if (!tableReady) {
     tableReady = pool
       .query(
-        `CREATE TABLE IF NOT EXISTS zuhi_kv (
+        `CREATE TABLE IF NOT EXISTS lk_kv (
            collection VARCHAR(60) NOT NULL,
            id VARCHAR(120) NOT NULL,
            data JSONB NOT NULL,
            updated_at TIMESTAMPTZ DEFAULT NOW(),
            PRIMARY KEY (collection, id)
          );
-         CREATE INDEX IF NOT EXISTS idx_zuhi_kv_collection ON zuhi_kv(collection);`
+         CREATE INDEX IF NOT EXISTS idx_lk_kv_collection ON lk_kv(collection);`
       )
       .then(() => true)
       .catch((e: any) => {
-        console.error("zuhi_kv table setup failed, using JSON files:", e.message);
+        console.error("lk_kv table setup failed, using JSON files:", e.message);
         tableReady = null;
         return false;
       });
@@ -44,7 +45,7 @@ async function db(): Promise<any | null> {
 }
 
 /* ---------- JSON fallback ---------- */
-const fileOf = (c: string) => path.join(DIR, `${c.replace(/[^a-z0-9_-]/gi, "")}.json`);
+const fileOf = (c: string) => path.join(dirOf(), `${c.replace(/[^a-z0-9_-]/gi, "")}.json`);
 function readFile(c: string): Record<string, Doc> {
   try {
     const f = fileOf(c);
@@ -55,7 +56,7 @@ function readFile(c: string): Record<string, Doc> {
   }
 }
 function writeFile(c: string, all: Record<string, Doc>) {
-  fs.mkdirSync(DIR, { recursive: true });
+  fs.mkdirSync(dirOf(), { recursive: true });
   const f = fileOf(c);
   const tmp = `${f}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(all, null, 1), "utf-8");
@@ -70,7 +71,7 @@ export function newId(prefix = ""): string {
 export async function kvList<T extends Doc = Doc>(collection: string): Promise<T[]> {
   const pool = await db();
   if (pool) {
-    const r = await pool.query("SELECT data FROM zuhi_kv WHERE collection = $1", [collection]);
+    const r = await pool.query("SELECT data FROM lk_kv WHERE collection = $1", [collection]);
     return r.rows.map((x: any) => x.data as T);
   }
   return Object.values(readFile(collection)) as T[];
@@ -79,7 +80,7 @@ export async function kvList<T extends Doc = Doc>(collection: string): Promise<T
 export async function kvGet<T extends Doc = Doc>(collection: string, id: string): Promise<T | null> {
   const pool = await db();
   if (pool) {
-    const r = await pool.query("SELECT data FROM zuhi_kv WHERE collection = $1 AND id = $2", [collection, id]);
+    const r = await pool.query("SELECT data FROM lk_kv WHERE collection = $1 AND id = $2", [collection, id]);
     return (r.rows[0]?.data as T) || null;
   }
   return (readFile(collection)[id] as T) || null;
@@ -89,7 +90,7 @@ export async function kvPut<T extends Doc>(collection: string, doc: T): Promise<
   const pool = await db();
   if (pool) {
     await pool.query(
-      `INSERT INTO zuhi_kv (collection, id, data, updated_at) VALUES ($1, $2, $3, NOW())
+      `INSERT INTO lk_kv (collection, id, data, updated_at) VALUES ($1, $2, $3, NOW())
        ON CONFLICT (collection, id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
       [collection, doc.id, JSON.stringify(doc)]
     );
@@ -116,7 +117,7 @@ export async function kvPutMany<T extends Doc>(collection: string, docs: T[]): P
 export async function kvDelete(collection: string, id: string): Promise<boolean> {
   const pool = await db();
   if (pool) {
-    const r = await pool.query("DELETE FROM zuhi_kv WHERE collection = $1 AND id = $2", [collection, id]);
+    const r = await pool.query("DELETE FROM lk_kv WHERE collection = $1 AND id = $2", [collection, id]);
     return r.rowCount > 0;
   }
   const all = readFile(collection);
@@ -135,7 +136,7 @@ export async function kvClaim<T extends Doc>(collection: string, id: string, fro
   const pool = await db();
   if (pool) {
     const r = await pool.query(
-      `UPDATE zuhi_kv SET data = jsonb_set(data, '{status}', to_jsonb($4::text)), updated_at = NOW()
+      `UPDATE lk_kv SET data = jsonb_set(data, '{status}', to_jsonb($4::text)), updated_at = NOW()
        WHERE collection = $1 AND id = $2 AND data->>'status' = $3 RETURNING data`,
       [collection, id, from, to]
     );
@@ -147,4 +148,25 @@ export async function kvClaim<T extends Doc>(collection: string, id: string, fro
   d.status = to;
   writeFile(collection, all);
   return d as T;
+}
+
+/**
+ * Inserts the document only if no document with the same id exists.
+ * Returns true when this call created it (an atomic "first one wins" lock, used for payment idempotency).
+ */
+export async function kvInsertIfAbsent<T extends Doc>(collection: string, doc: T): Promise<boolean> {
+  const pool = await db();
+  if (pool) {
+    const r = await pool.query(
+      `INSERT INTO lk_kv (collection, id, data, updated_at) VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (collection, id) DO NOTHING RETURNING id`,
+      [collection, doc.id, JSON.stringify(doc)]
+    );
+    return r.rows.length > 0;
+  }
+  const all = readFile(collection);
+  if (all[doc.id]) return false;
+  all[doc.id] = doc;
+  writeFile(collection, all);
+  return true;
 }

@@ -4,6 +4,7 @@ import { getTemplate } from "./wa-templates";
 import { isDigitechzo, isDryRun, isWhatsAppConfigured,sendWhatsAppTemplate, normalizeIndianNumber, publicSiteUrl } from "./whatsapp";
 import { sendMail } from "./mailer";
 import { generateRestockEmailHtml } from "./restock-email";
+import { BRAND } from "@/config/brand";
 
 /**
  * Repeat-purchase automation engine.
@@ -22,31 +23,19 @@ export type Trigger =
   | "cart_abandoned"
   | "payment_pending"
   | "back_in_stock"
-  | "petals_earned"
-  | "referral_reward"
-  | "birthday"
   | "broadcast"
   | "customer_registered"
-  | "browse_abandoned"
-  | "new_arrival"
-  | "price_drop"
-  | "low_stock";
+  | "price_drop";
 
 export const TRIGGERS: { key: Trigger; label: string; hint: string }[] = [
-  { key: "order_placed", label: "Order placed", hint: "Any new order (online or COD)" },
+  { key: "order_placed", label: "Order placed", hint: "Any new paid (or COD) order" },
   { key: "order_shipped", label: "Order marked Shipped", hint: "When you change the status in Admin → Orders" },
   { key: "order_delivered", label: "Order marked Delivered", hint: "When you change the status in Admin → Orders" },
   { key: "cart_abandoned", label: "Checkout left without paying", hint: "Customer typed their phone at checkout but did not order" },
   { key: "payment_pending", label: "Payment not completed", hint: "Payment window opened but no payment arrived" },
   { key: "back_in_stock", label: "Product back in stock", hint: "Stock goes from 0 to above 0 for a product someone asked about" },
-  { key: "petals_earned", label: "Zuhi Petals earned", hint: "Petals credited when an order is delivered" },
-  { key: "referral_reward", label: "Referral reward", hint: "A friend's first order using her code was delivered" },
-  { key: "birthday", label: "Customer birthday", hint: "On the birthday saved in her account (once a year)" },
-  { key: "customer_registered", label: "Signed up, not bought yet", hint: "New account (website or Google). Stops by itself once she orders" },
-  { key: "browse_abandoned", label: "Viewed a product, didn't buy", hint: "Logged-in customer looked at a hijab but didn't add it or order (max once a week)" },
-  { key: "new_arrival", label: "New design in her fabric", hint: "You publish a new product in a category she bought or browsed (max one per day)" },
-  { key: "price_drop", label: "Wishlist price drop", hint: "A hijab on her wishlist gets cheaper" },
-  { key: "low_stock", label: "Wishlist almost sold out", hint: "A hijab on her wishlist drops to 3 pieces or fewer" },
+  { key: "customer_registered", label: "Signed up, not bought yet", hint: "New account (website or Google). Stops by itself once they order" },
+  { key: "price_drop", label: "Wishlist price drop", hint: "A product on their wishlist gets cheaper" },
 ];
 
 export interface Rule {
@@ -100,26 +89,17 @@ const DAY = 1440;
 const SITE = publicSiteUrl;
 const iso = (d = new Date()) => d.toISOString();
 
+// No coupon codes are attached by default: the client has not created any offers yet.
 const DEFAULT_RULES: Omit<Rule, "updatedAt">[] = [
-  { id: "r_order_confirmation", name: "Order confirmation", description: "Instant thank-you with order number and total.", trigger: "order_placed", delayMinutes: 0, templateKey: "order_confirmation", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_order_shipped", name: "Shipped update", description: "Lets her know the parcel is on the way.", trigger: "order_shipped", delayMinutes: 0, templateKey: "order_shipped", language: "en", stopIfOrderedSince: false, enabled: true },
+  { id: "r_order_confirmation", name: "Order confirmation", description: "Instant thank-you with order number, total and tracking link.", trigger: "order_placed", delayMinutes: 0, templateKey: "order_confirmation", language: "en", stopIfOrderedSince: false, enabled: true },
+  { id: "r_order_shipped", name: "Shipped update", description: "Lets the customer know the parcel is on the way.", trigger: "order_shipped", delayMinutes: 0, templateKey: "order_shipped", language: "en", stopIfOrderedSince: false, enabled: true },
+  { id: "r_order_delivered", name: "Delivered update", description: "Confirms delivery and offers help.", trigger: "order_delivered", delayMinutes: 0, templateKey: "order_delivered", language: "en", stopIfOrderedSince: false, enabled: true },
   { id: "r_review_request", name: "Review request", description: "Asks for a review 3 days after delivery.", trigger: "order_delivered", delayMinutes: 3 * DAY, templateKey: "review_request", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_style_nudge", name: "Style nudge", description: "New shades that go with what she bought, 21 days after delivery.", trigger: "order_delivered", delayMinutes: 21 * DAY, templateKey: "style_nudge", language: "en", coupon: "MODEST10", stopIfOrderedSince: true, enabled: true },
-  { id: "r_cart_1h", name: "Abandoned cart – 1 hour", description: "Gentle reminder 1 hour after leaving checkout.", trigger: "cart_abandoned", delayMinutes: 60, templateKey: "abandoned_cart", language: "en", minCartValue: 299, stopIfOrderedSince: true, enabled: true },
-  { id: "r_cart_24h", name: "Abandoned cart – last call", description: "Second reminder with a coupon after 24 hours.", trigger: "cart_abandoned", delayMinutes: DAY, templateKey: "abandoned_cart_last_call", language: "en", coupon: "ZUHI50", minCartValue: 299, stopIfOrderedSince: true, enabled: true },
-  { id: "r_winback", name: "Win-back offer", description: "Personal offer if there is no new order in 60 days.", trigger: "order_placed", delayMinutes: 60 * DAY, templateKey: "winback_offer", language: "en", coupon: "MODEST10", stopIfOrderedSince: true, enabled: true },
+  { id: "r_cart_1h", name: "Abandoned cart – 1 hour", description: "Gentle reminder 1 hour after leaving checkout.", trigger: "cart_abandoned", delayMinutes: 60, templateKey: "abandoned_cart", language: "en", stopIfOrderedSince: true, enabled: true },
+  { id: "r_winback", name: "Win-back reminder", description: "Friendly refill reminder if there is no new order in 60 days.", trigger: "order_placed", delayMinutes: 60 * DAY, templateKey: "winback_offer", language: "en", stopIfOrderedSince: true, enabled: true },
   { id: "r_back_in_stock", name: "Back in stock", description: "Alerts customers who tapped “Notify me”.", trigger: "back_in_stock", delayMinutes: 0, templateKey: "back_in_stock", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_petals_earned", name: "Petals earned", description: "Tells her how many Zuhi Petals she earned and her balance.", trigger: "petals_earned", delayMinutes: 30, templateKey: "petals_earned", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_referral_reward", name: "Referral reward", description: "Thanks her when a friend she referred receives their first order.", trigger: "referral_reward", delayMinutes: 0, templateKey: "referral_reward", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_birthday", name: "Birthday wish", description: "Birthday wish with her bonus petals.", trigger: "birthday", delayMinutes: 0, templateKey: "birthday_reward", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_welcome_1", name: "Welcome – day 0", description: "Warm welcome with a first-order code and the Shade Mirror link.", trigger: "customer_registered", delayMinutes: 0, templateKey: "welcome_new", language: "en", coupon: "ZUHI50", stopIfOrderedSince: true, enabled: true },
-  { id: "r_welcome_2", name: "Welcome – day 2 (Stylist)", description: "Invites her to the 4-tap Zuhi Stylist.", trigger: "customer_registered", delayMinutes: 2 * DAY, templateKey: "welcome_style", language: "en", stopIfOrderedSince: true, enabled: true },
-  { id: "r_welcome_3", name: "Welcome – day 5 (last call)", description: "Reminds her the welcome code is waiting.", trigger: "customer_registered", delayMinutes: 5 * DAY, templateKey: "welcome_last_call", language: "en", coupon: "ZUHI50", stopIfOrderedSince: true, enabled: true },
-  { id: "r_browse", name: "Browse reminder", description: "A gentle nudge 3 hours after she viewed a hijab without buying, with her personal shade tip.", trigger: "browse_abandoned", delayMinutes: 180, templateKey: "browse_reminder", language: "en", stopIfOrderedSince: true, enabled: true },
-  { id: "r_new_arrival", name: "New arrival in her fabric", description: "Tells interested customers about a new design (2-hour delay so you can fix mistakes first).", trigger: "new_arrival", delayMinutes: 120, templateKey: "new_arrival", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_price_drop", name: "Wishlist price drop", description: "Alerts customers whose wishlist item got cheaper.", trigger: "price_drop", delayMinutes: 30, templateKey: "price_drop", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_low_stock", name: "Wishlist almost sold out", description: "Creates urgency when a wishlist item has 3 or fewer pieces left.", trigger: "low_stock", delayMinutes: 30, templateKey: "low_stock", language: "en", stopIfOrderedSince: false, enabled: true },
-  { id: "r_refresh", name: "Refresh reminder (4 months)", description: "Invites her back for a fresh shade 4 months after delivery.", trigger: "order_delivered", delayMinutes: 120 * DAY, templateKey: "refresh_reminder", language: "en", coupon: "MODEST10", stopIfOrderedSince: true, enabled: true },
+  { id: "r_welcome_1", name: "Welcome", description: "Welcome message after sign-up.", trigger: "customer_registered", delayMinutes: 0, templateKey: "welcome_new", language: "en", stopIfOrderedSince: true, enabled: false },
+  { id: "r_price_drop", name: "Wishlist price drop", description: "Alerts customers whose wishlist item got cheaper.", trigger: "price_drop", delayMinutes: 30, templateKey: "price_drop", language: "en", stopIfOrderedSince: false, enabled: false },
   { id: "r_payment_recovery", name: "Payment drop-off – 5 minutes", description: "Retry link when a payment is opened but not completed.", trigger: "payment_pending", delayMinutes: 5, templateKey: "payment_recovery", language: "en", stopIfOrderedSince: true, enabled: true },
 ];
 
@@ -136,13 +116,6 @@ export async function listRules(): Promise<Rule[]> {
       all.push(r);
     }
     await kvPut(META, { ...meta, ids: DEFAULT_RULES.map((d) => d.id) });
-  }
-  // One-time: "Welcome – day 0" used to wait 15 minutes; it is now sent straight away
-  const welcome = all.find((r) => r.id === "r_welcome_1");
-  if (welcome && welcome.delayMinutes === 15 && !(await kvGet(META, "welcome_day0_now"))) {
-    welcome.delayMinutes = 0;
-    await kvPut(RULES, welcome);
-    await kvPut(META, { id: "welcome_day0_now" });
   }
   const order = DEFAULT_RULES.map((r) => r.id);
   return all.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
@@ -179,22 +152,9 @@ export interface EventContext {
   itemCount?: number;
   cartValue?: number;
   categories?: string[];
-  petals?: number;
-  balance?: number;
-  referralCode?: string;
-  tierName?: string;
-  tierUp?: boolean;
   price?: number;
   oldPrice?: number;
-  occasion?: string;
 }
-
-const TONE_TIPS: Record<string, string> = {
-  warm: "Champagne, ivory, sage and cocoa shades flatter your warm undertone.",
-  cool: "Berry, mauve, plum and blush tones flatter your cool undertone.",
-  neutral: "Both soft pastels and deep jewel tones suit your balanced undertone.",
-};
-const DEFAULT_TIP = "Not sure which shade suits you? Try the Shade Mirror on our website.";
 
 /**
  * Every template variable with a safe, non-empty default (Meta refuses empty parameters).
@@ -206,24 +166,18 @@ export function commonVars(contact?: Partial<Contact> | null): Record<string, st
     name: (contact?.name || "").trim().split(/\s+/)[0] || "there",
     order_id: "your order",
     amount: "your order",
-    product: "your favourite hijab",
+    product: "your order",
     item_count: "1",
-    coupon: "ZUHI50",
-    tracking_link: `${site}/account`,
+    coupon: "-",
+    tracking_link: `${site}/track-order`,
     cart_link: `${site}/checkout`,
     shop_link: `${site}/shop`,
     product_link: `${site}/shop`,
-    petals: "0",
-    balance: "0",
-    referral_code: "in your account",
-    tier: "Pearl",
     account_link: `${site}/account`,
     price: "a lower price",
     old_price: "before",
-    occasion: "The festive season",
-    shade_tip: (contact?.tone?.undertone && TONE_TIPS[contact.tone.undertone]) || DEFAULT_TIP,
-    mirror_link: `${site}/shade-mirror`,
-    stylist_link: `${site}/stylist`,
+    store_name: BRAND.name,
+    store_phone: BRAND.contact.phoneDisplay,
   };
 }
 
@@ -240,13 +194,9 @@ function varsFor(ctx: EventContext, rule: Rule, contact?: Contact | null): Recor
   set("item_count", ctx.itemCount ? String(ctx.itemCount) : "");
   set("coupon", rule.coupon);
   if (ctx.productSlug) base.product_link = `${site}/product/${ctx.productSlug}`;
-  set("petals", ctx.petals != null ? String(ctx.petals) : "");
-  set("balance", ctx.balance != null ? String(ctx.balance) : "");
-  set("referral_code", ctx.referralCode);
-  set("tier", ctx.tierName);
+  if (ctx.refId && /^LK-/i.test(ctx.refId)) base.tracking_link = `${site}/track-order?order=${encodeURIComponent(ctx.refId)}`;
   set("price", ctx.price != null ? `₹${Math.round(ctx.price).toLocaleString("en-IN")}` : "");
   set("old_price", ctx.oldPrice != null ? `₹${Math.round(ctx.oldPrice).toLocaleString("en-IN")}` : "");
-  set("occasion", ctx.occasion);
   return base;
 }
 
@@ -268,18 +218,6 @@ export async function emitEvent(trigger: Trigger, ctx: EventContext): Promise<nu
       for (const q of queue.filter((q) => q.phone === phone && (q.trigger === "cart_abandoned" || q.trigger === "payment_pending") && q.status === "pending")) {
         await kvPut(QUEUE, { ...q, status: "cancelled", reason: "Customer completed an order" });
       }
-    }
-    if (trigger === "cart_abandoned" || trigger === "order_placed") {
-      // She acted: a pending "still thinking about it?" nudge is no longer needed
-      for (const q of queue.filter((q) => q.phone === phone && q.trigger === "browse_abandoned" && q.status === "pending")) {
-        await kvPut(QUEUE, { ...q, status: "cancelled", reason: trigger === "order_placed" ? "Customer completed an order" : "Customer added to bag" });
-      }
-    }
-    if (trigger === "browse_abandoned") {
-      // At most one browse nudge a week, and never while a cart reminder is pending
-      const weekAgo = Date.now() - 7 * 86_400_000;
-      if (queue.some((q) => q.phone === phone && q.trigger === "browse_abandoned" && new Date(q.createdAt).getTime() > weekAgo && q.status !== "cancelled")) return 0;
-      if (queue.some((q) => q.phone === phone && q.trigger === "cart_abandoned" && q.status === "pending")) return 0;
     }
     if (trigger === "customer_registered" && queue.some((q) => q.phone === phone && q.trigger === "customer_registered")) return 0; // welcome series once per person
     if (trigger === "cart_abandoned") {
@@ -500,24 +438,6 @@ export async function runQueue(limit = Math.max(20, Number(process.env.WA_BATCH 
         await kvPut(QUEUE, { ...q, status: "pending", reason: "Recovered after an interrupted send" });
       }
     }
-    // Once a day: birthday rewards (IST date)
-    try {
-      const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-      const daily = (await kvGet<any>(META, "daily")) || { id: "daily" };
-      if (daily.birthdaysOn !== today) {
-        const { runBirthdays } = await import("./loyalty");
-        const n = await runBirthdays();
-        await kvPut(META, { ...daily, birthdaysOn: today, birthdaysCredited: n });
-      }
-      const d2 = (await kvGet<any>(META, "daily")) || { id: "daily" };
-      if (d2.occasionsOn !== today) {
-        const { runOccasionCampaigns } = await import("./occasions");
-        const log = await runOccasionCampaigns(today);
-        await kvPut(META, { ...d2, occasionsOn: today, occasionsLog: log });
-      }
-    } catch (e: any) {
-      console.warn("birthday job:", e?.message);
-    }
     await kvPut(META, { id: "worker", lastRunAt: iso(), lastResult: out });
   } finally {
     running = false;
@@ -616,7 +536,6 @@ export async function addNotifyRequest(
     productName: item.productName,
     productSlug: item.productSlug,
     shade: item.shade || "Standard",
-    shadeHex: item.shadeHex || "#b1276f",
     variantSize: item.variantSize || "Standard",
     method: item.method || (phone && email ? "both" : email ? "email" : "whatsapp"),
     createdAt: iso(),
@@ -663,7 +582,7 @@ export async function fireBackInStock(
 
   for (const r of reqs) {
     const directProductLink = `${site}/product/${r.productSlug}`;
-    const shadeDisplay = r.shade && r.shade !== "Standard" ? r.shade : "Requested Shade";
+    const variantLabel = r.variantSize && r.variantSize !== "Standard" ? r.variantSize : r.shade && r.shade !== "Standard" ? r.shade : "";
 
     // 1. WhatsApp notification: through the queue only, so consent, STOP and the message log apply
     if (r.phone && r.method !== "email") {
@@ -671,7 +590,7 @@ export async function fireBackInStock(
         phone: r.phone,
         name: r.name,
         refId: `${targetId}-${new Date().toISOString().slice(0, 10)}`,
-        product: shadeDisplay === "Requested Shade" ? r.productName : `${r.productName} (${shadeDisplay})`,
+        product: variantLabel ? `${r.productName} (${variantLabel})` : r.productName,
         productSlug: r.productSlug,
       });
     }
@@ -679,12 +598,11 @@ export async function fireBackInStock(
     // 2. Email notification with direct Shop Now button
     if (r.email && r.method !== "whatsapp") {
       try {
-        const emailSubject = `🌸 Back in Stock: ${r.productName} (${shadeDisplay}) is ready for you!`;
+        const emailSubject = `Back in stock: ${r.productName}${variantLabel ? ` (${variantLabel})` : ""} at ${BRAND.name}`;
         const emailHtml = generateRestockEmailHtml({
           customerName: r.name,
           productName: r.productName,
-          shade: shadeDisplay,
-          shadeHex: r.shadeHex,
+          variantLabel,
           variantSize: r.variantSize,
           productUrl: directProductLink,
           appUrl: site,
@@ -715,7 +633,7 @@ export async function fireBackInStock(
 }
 
 
-/** An order was cancelled: stop every not-yet-sent message about it (shipped, review, nudge, win-back, petals). */
+/** An order was cancelled: stop every not-yet-sent message about it (shipped, delivered, review, win-back). */
 export async function cancelOrderMessages(orderId: string): Promise<number> {
   let n = 0;
   for (const q of await kvList<QueueItem>(QUEUE)) {

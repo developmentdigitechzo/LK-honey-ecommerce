@@ -27,27 +27,21 @@ export interface WaTemplate {
 }
 
 export const VARIABLES: { key: string; label: string; sample: string }[] = [
-  { key: "name", label: "Customer first name", sample: "Ayesha" },
-  { key: "order_id", label: "Order ID", sample: "ZH-1042" },
-  { key: "amount", label: "Order total", sample: "₹1,099" },
-  { key: "product", label: "First product in the order/cart", sample: "Mauve Premium Modal Hijab" },
+  { key: "name", label: "Customer first name", sample: "Priya" },
+  { key: "order_id", label: "Order ID", sample: "LK-1001" },
+  { key: "amount", label: "Order total", sample: "₹1,499" },
+  { key: "product", label: "First product in the order/cart", sample: "Wild Forest Honey 500 g" },
   { key: "item_count", label: "Number of items", sample: "2" },
-  { key: "coupon", label: "Coupon code set on the automation", sample: "ZUHI10" },
-  { key: "tracking_link", label: "Order tracking link", sample: "https://zuhihijabs.in/account" },
-  { key: "cart_link", label: "Link back to the bag", sample: "https://zuhihijabs.in/checkout" },
-  { key: "shop_link", label: "Shop / new arrivals link", sample: "https://zuhihijabs.in/shop" },
-  { key: "product_link", label: "Product page link", sample: "https://zuhihijabs.in/product/mauve-modal" },
-  { key: "petals", label: "Zuhi Petals earned/credited", sample: "45" },
-  { key: "balance", label: "Petals balance", sample: "320" },
-  { key: "referral_code", label: "Her referral code", sample: "REF-AYESH482" },
-  { key: "tier", label: "Loyalty tier", sample: "Rose" },
-  { key: "account_link", label: "My Account link", sample: "https://zuhihijabs.in/account" },
-  { key: "price", label: "Current price", sample: "₹499" },
-  { key: "old_price", label: "Earlier price", sample: "₹549" },
-  { key: "occasion", label: "Occasion (Ramadan, Eid …)", sample: "Eid al-Fitr" },
-  { key: "shade_tip", label: "Personal shade tip (from Shade Mirror)", sample: "Berry and mauve tones flatter your cool undertone." },
-  { key: "mirror_link", label: "Shade Mirror link", sample: "https://zuhihijabs.in/shade-mirror" },
-  { key: "stylist_link", label: "Zuhi Stylist link", sample: "https://zuhihijabs.in/stylist" },
+  { key: "coupon", label: "Coupon code set on the automation", sample: "SAMPLE10" },
+  { key: "tracking_link", label: "Order tracking link", sample: "https://example.com/track-order" },
+  { key: "cart_link", label: "Link back to the cart", sample: "https://example.com/checkout" },
+  { key: "shop_link", label: "Shop link", sample: "https://example.com/shop" },
+  { key: "product_link", label: "Product page link", sample: "https://example.com/product/wild-forest-honey" },
+  { key: "account_link", label: "My Account link", sample: "https://example.com/account" },
+  { key: "price", label: "Current price", sample: "₹750" },
+  { key: "old_price", label: "Earlier price", sample: "₹850" },
+  { key: "store_name", label: "Store name", sample: "LK Honey Products" },
+  { key: "store_phone", label: "Store phone / WhatsApp", sample: "+91 90806 29743" },
 ];
 const SAMPLE: Record<string, string> = Object.fromEntries(VARIABLES.map((v) => [v.key, v.sample]));
 
@@ -56,44 +50,20 @@ const now = () => new Date().toISOString();
 const FOOTER_MKT = "Reply STOP to unsubscribe";
 
 // Meta rejects bodies that start or end with a {{variable}}, so every default opens with words and ends with words.
+// No buttons by default: the store domain is not final yet (links are sent inside the text instead).
 export const DEFAULT_TEMPLATES: Omit<WaTemplate, "id" | "paramOrder" | "createdAt" | "updatedAt" | "status">[] = [
-  { key: "order_confirmation", language: "en", category: "UTILITY", body: "Hi {{name}}, thank you for shopping with Zuhi Hijabs! Your order {{order_id}} of {{amount}} is confirmed. We will message you as soon as it ships.", buttonText: "View my order", buttonUrl: "https://zuhihijabs.in/account" },
-  { key: "order_shipped", language: "en", category: "UTILITY", body: "Good news, {{name}}! Your Zuhi order {{order_id}} is on its way. Track it here: {{tracking_link}} and reply to this chat if you need any help." },
-  { key: "review_request", language: "en", category: "MARKETING", body: "Hi {{name}}, how does your new {{product}} feel? Your review helps other sisters choose with confidence. It takes less than a minute.", footer: FOOTER_MKT, buttonText: "Write a review", buttonUrl: "https://zuhihijabs.in/shop" },
-  { key: "style_nudge", language: "en", category: "MARKETING", body: "Hi {{name}}, new shades just landed that pair beautifully with your {{product}}. Use code {{coupon}} for a little extra off this week.", footer: FOOTER_MKT, buttonText: "See new arrivals", buttonUrl: "https://zuhihijabs.in/shop" },
-  { key: "abandoned_cart", language: "en", category: "MARKETING", body: "Hi {{name}}, your {{product}} is still waiting in your Zuhi bag. Complete your order here: {{cart_link}} before your shade sells out.", footer: FOOTER_MKT },
-  { key: "abandoned_cart_last_call", language: "en", category: "MARKETING", body: "Last call, {{name}}! Your bag is about to expire. Use code {{coupon}} at checkout here: {{cart_link}} and complete your order today.", footer: FOOTER_MKT },
-  { key: "payment_recovery", language: "en", category: "UTILITY", body: "Hi {{name}}, your Zuhi order of {{amount}} is almost done, but the payment did not complete. Finish it here: {{cart_link}} and reply to this chat if you need any help." },
-  { key: "winback_offer", language: "en", category: "MARKETING", body: "We miss you, {{name}}! Here is {{coupon}} for something special on your next Zuhi hijab. New prints and festive satins are waiting for you.", footer: FOOTER_MKT, buttonText: "Shop now", buttonUrl: "https://zuhihijabs.in/shop" },
-  { key: "back_in_stock", language: "en", category: "MARKETING", body: "Good news, {{name}}! {{product}} is back in stock. Grab yours here: {{product_link}} as pieces go fast.", footer: FOOTER_MKT },
-  { key: "petals_earned", language: "en", category: "UTILITY", body: "Hi {{name}}, you earned {{petals}} Zuhi Petals on your delivered order. Your balance is {{balance}} petals. See your rewards here: {{account_link}} anytime." },
-  { key: "referral_reward", language: "en", category: "UTILITY", body: "Hi {{name}}, your friend just received her first Zuhi order with your code {{referral_code}}. We added {{petals}} petals to your account. New balance: {{balance}} petals." },
-  { key: "birthday_reward", language: "en", category: "MARKETING", body: "Happy birthday, {{name}}! We added {{petals}} Zuhi Petals to your account as a little gift. Treat yourself to a new shade here: {{shop_link}} with our love.", footer: FOOTER_MKT },
-  // ── Welcome series (signed up, not bought yet) ──
-  { key: "welcome_new", language: "en", category: "MARKETING", body: "Assalamu alaikum {{name}}, welcome to the Zuhi family! Here is {{coupon}} for your first hijab. Not sure which shade suits you? Try our Shade Mirror: {{mirror_link}} in 10 seconds.", footer: FOOTER_MKT },
-  { key: "welcome_style", language: "en", category: "MARKETING", body: "Hi {{name}}, our sisters' favourite hijabs are ready for you. Answer 4 quick taps and the Zuhi Stylist picks your perfect drape: {{stylist_link}} for you.", footer: FOOTER_MKT },
-  { key: "welcome_last_call", language: "en", category: "MARKETING", body: "Hi {{name}}, your welcome code {{coupon}} is still waiting. Pick your first Zuhi hijab here: {{shop_link}} before it expires.", footer: FOOTER_MKT },
-  // ── Browsing, wishlist and catalogue alerts ──
-  { key: "browse_reminder", language: "en", category: "MARKETING", body: "Hi {{name}}, still thinking about the {{product}}? {{shade_tip}} Take another look here: {{product_link}} whenever you are ready.", footer: FOOTER_MKT },
-  { key: "new_arrival", language: "en", category: "MARKETING", body: "New in, {{name}}! The {{product}} just landed in a fabric you love. See it first here: {{product_link}} before it sells out.", footer: FOOTER_MKT },
-  { key: "price_drop", language: "en", category: "MARKETING", body: "Good news, {{name}}! The {{product}} on your wishlist is now {{price}} instead of {{old_price}}. Grab it here: {{product_link}} today.", footer: FOOTER_MKT },
-  { key: "low_stock", language: "en", category: "MARKETING", body: "Hi {{name}}, only a few pieces of the {{product}} from your wishlist are left. Get yours here: {{product_link}} before it is gone.", footer: FOOTER_MKT },
-  { key: "refresh_reminder", language: "en", category: "MARKETING", body: "Hi {{name}}, it has been a few months since your {{product}}. Ready for a fresh shade? Use code {{coupon}} here: {{shop_link}} this week.", footer: FOOTER_MKT },
-  // ── Offers and Islamic occasions (sent as broadcasts) ──
-  { key: "new_offer", language: "en", category: "MARKETING", body: "Hi {{name}}, a new Zuhi offer is live! Use code {{coupon}} on your next hijab here: {{shop_link}} while it lasts.", footer: FOOTER_MKT },
-  { key: "occasion_campaign", language: "en", category: "MARKETING", body: "Hi {{name}}, {{occasion}} is almost here! Our festive edit of satins, chiffons and gift hampers is ready. {{shade_tip}} Shop here: {{shop_link}} with love.", footer: FOOTER_MKT },
+  { key: "order_confirmation", language: "en", category: "UTILITY", body: "Hi {{name}}, thank you for ordering from {{store_name}}. Your order {{order_id}} of {{amount}} is confirmed. Track it here: {{tracking_link}} and we will message you when it ships." },
+  { key: "order_shipped", language: "en", category: "UTILITY", body: "Good news, {{name}}! Your {{store_name}} order {{order_id}} is on its way. Track it here: {{tracking_link}} and reply to this chat if you need any help." },
+  { key: "order_delivered", language: "en", category: "UTILITY", body: "Hi {{name}}, your {{store_name}} order {{order_id}} has been delivered. If anything is not right, reply to this chat and we will help." },
+  { key: "review_request", language: "en", category: "MARKETING", body: "Hi {{name}}, how are you enjoying your {{product}}? A short review on {{product_link}} helps other customers choose. Thank you for supporting {{store_name}}.", footer: FOOTER_MKT },
+  { key: "abandoned_cart", language: "en", category: "MARKETING", body: "Hi {{name}}, your {{product}} is still in your cart at {{store_name}}. Complete your order here: {{cart_link}} whenever you are ready.", footer: FOOTER_MKT },
+  { key: "payment_recovery", language: "en", category: "UTILITY", body: "Hi {{name}}, your {{store_name}} order of {{amount}} is almost done, but the payment did not complete. Finish it here: {{cart_link}} or reply to this chat for help." },
+  { key: "winback_offer", language: "en", category: "MARKETING", body: "Hi {{name}}, it has been a while since your last order from {{store_name}}. Our honey is waiting for you here: {{shop_link}} whenever you need a refill.", footer: FOOTER_MKT },
+  { key: "back_in_stock", language: "en", category: "MARKETING", body: "Good news, {{name}}! {{product}} is back in stock at {{store_name}}. Order here: {{product_link}} while stock lasts.", footer: FOOTER_MKT },
+  { key: "welcome_new", language: "en", category: "MARKETING", body: "Hi {{name}}, welcome to {{store_name}}. Browse our honey here: {{shop_link}} and message us on this number for any questions.", footer: FOOTER_MKT },
+  { key: "price_drop", language: "en", category: "MARKETING", body: "Good news, {{name}}! The {{product}} on your wishlist is now {{price}} instead of {{old_price}}. Order here: {{product_link}} today.", footer: FOOTER_MKT },
+  { key: "new_offer", language: "en", category: "MARKETING", body: "Hi {{name}}, a new offer is live at {{store_name}}. Use code {{coupon}} on your next order here: {{shop_link}} while it lasts.", footer: FOOTER_MKT },
 ];
-
-/** Bodies shipped in earlier versions that Meta would reject (variable at the end/start). Migrated once if not yet approved. */
-const LEGACY_BODIES: Record<string, string> = {
-  order_shipped: "Good news, {{name}}! Your Zuhi order {{order_id}} is on its way. Track it here: {{tracking_link}}",
-  style_nudge: "{{name}}, new shades just landed that pair beautifully with your {{product}}. Use code {{coupon}} for a little extra off this week.",
-  abandoned_cart: "Hi {{name}}, your {{product}} is still waiting in your Zuhi bag. Complete your order before your shade sells out: {{cart_link}}",
-  abandoned_cart_last_call: "Last call, {{name}}! Your bag is about to expire. Use code {{coupon}} at checkout and complete your order today: {{cart_link}}",
-  back_in_stock: "Good news, {{name}}! {{product}} is back in stock. Pieces go fast, so grab yours here: {{product_link}}",
-  petals_earned: "Hi {{name}}, you earned {{petals}} Zuhi Petals on your delivered order. Your balance is {{balance}} petals. See your rewards here: {{account_link}}",
-  birthday_reward: "Happy birthday, {{name}}! We added {{petals}} Zuhi Petals to your account as a little gift. Treat yourself to a new shade: {{shop_link}}",
-};
 
 /** Ordered list of variables used in a body (first appearance wins). */
 export function paramOrderOf(body: string): string[] {
@@ -129,15 +99,6 @@ export async function listTemplates(): Promise<WaTemplate[]> {
       all.push(s);
     }
     await kvPut("wa_meta", { ...seededMeta, ids: DEFAULT_TEMPLATES.map((d) => `${d.key}__${d.language}`) });
-  }
-  // One-time fix for earlier default bodies Meta would reject; never touches an APPROVED or edited template
-  for (const tpl of all) {
-    const legacy = LEGACY_BODIES[tpl.key];
-    const fresh = DEFAULT_TEMPLATES.find((d) => d.key === tpl.key && d.language === tpl.language);
-    if (legacy && fresh && tpl.body === legacy && tpl.status !== "APPROVED") {
-      Object.assign(tpl, { body: fresh.body, paramOrder: paramOrderOf(fresh.body), status: "DRAFT", metaId: undefined, rejectedReason: undefined, updatedAt: now() });
-      await kvPut(C, tpl);
-    }
   }
   return all.sort((a, b) => a.key.localeCompare(b.key));
 }

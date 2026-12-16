@@ -1,38 +1,59 @@
+/**
+ * Shared domain types for the LK Honey Products store.
+ *
+ * Stock convention (products and variants):
+ *   stock === undefined / null  → not tracked yet (treated as available) until the admin sets a number
+ *   stock is a number           → enforced; decremented when a paid order is created
+ * Price convention: a missing / zero price means the item is "enquiry only" (not purchasable online).
+ */
+export type ProductStatus = "Published" | "Draft" | "Unpublished";
+
 export interface Product {
   id: string;
   slug: string;
   name: string;
+  /** Default pack size label (first variant), e.g. "500 g". */
   weight: string;
+  /** Default price (first variant). 0 = price pending → enquiry only. */
   price: number;
   originalPrice?: number;
   mrp?: number;
   image: string;
   category: string;
   categorySlug: string;
+  /** Real customer rating only (0 = no reviews yet). Never invent ratings. */
   rating: number;
   reviewCount: number;
   description: string;
+  /** Manual availability switch. false = shown as out of stock / coming soon. */
   inStock: boolean;
-  organicCert?: string;
+  /** Optional certification / quality line shown on the product page (e.g. an FSSAI note). Empty until the client confirms. */
+  certification?: string;
   badge?: string;
   isFeatured?: boolean;
   salesCountMode?: "website" | "manual";
   manualSalesCount?: number;
+  /** Short factual highlights (no health claims unless the client provides and approves them). */
   benefits?: string[];
+  highlights?: string[];
   nutrition?: {
     calories?: string;
     protein?: string;
     fats?: string;
     shelfLife?: string;
   };
-  status?: string;
-  stock?: number;
+  status?: ProductStatus | string;
+  /** Product-level stock, used only when the product has no variants. */
+  stock?: number | null;
   images?: string[];
   variants?: ProductVariant[];
   shippingAmount?: number;
+  /** Shipping weight in grams for the default pack (optional, for weight-based delivery later). */
+  weightGrams?: number;
   maxOrderQuantity?: number | null;
   priceTiers?: ProductPriceTier[];
   hsnCode?: string;
+  sortOrder?: number;
   metaTitle?: string;
   metaDescription?: string;
 }
@@ -43,15 +64,19 @@ export interface ProductPriceTier {
 }
 
 export interface ProductVariant {
+  /** Pack size label, unique within the product, e.g. "500 g" or "1 kg". */
   size: string;
+  /** Selling price. Missing / 0 = enquiry only. */
   price?: number;
   mrp?: number;
-  stock?: number;
+  /** undefined / null = not tracked; a number = enforced stock. */
+  stock?: number | null;
   maxOrderQuantity?: number | null;
   sku?: string;
+  /** Shipping weight in grams (optional). */
+  weightGrams?: number;
   imageIndex?: number;
   color?: string;
-  shades?: string;
 }
 
 export interface Category {
@@ -62,6 +87,7 @@ export interface Category {
   description: string;
   itemCount: number;
   status?: string;
+  sortOrder?: number;
 }
 
 export interface CartItem {
@@ -77,6 +103,7 @@ export interface OrderItem {
   price: number;
   image?: string;
   quantity: number;
+  sku?: string;
 }
 
 export interface CustomerDetails {
@@ -89,6 +116,13 @@ export interface CustomerDetails {
   pincode?: string;
 }
 
+/** Fulfilment status. "Placed" = paid/confirmed, waiting to be processed. */
+export const ORDER_STATUSES = ["Placed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const PAYMENT_STATUSES = ["Pending", "Paid", "Failed", "Refunded"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
 export interface Order {
   id: string;
   date: string;
@@ -100,11 +134,14 @@ export interface Order {
   discount: number;
   totalAmount: number;
   paymentMethod: string;
-  paymentStatus: "Pending" | "Paid" | "Failed";
-  status: "Processing" | "Shipped" | "Delivered" | "Cancelled";
+  paymentStatus: PaymentStatus;
+  status: OrderStatus;
   trackingId?: string;
   trackingCourier?: string;
   notes?: string;
+  couponCode?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
 }
 
 export interface CustomerCartItem {
