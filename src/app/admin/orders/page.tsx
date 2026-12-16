@@ -152,6 +152,9 @@ export default function OrdersPage() {
         }
       />
 
+      {orders?.some((o) => o.id.startsWith("DEMO-")) && (
+        <Banner status="info" title="Demo data" description="Orders with an ID starting DEMO- are sample data for this preview. They never appear on the storefront and can be removed with npm run db:purge-demo." />
+      )}
       <TextInput label="Search orders" isLabelHidden placeholder="Order ID, phone or name" startIcon="search" value={q} onChange={setQ} hasClear width="100%" inputMode="search" />
       <Grid columns={{ minWidth: 160, repeat: "fill" }} gap={2}>
         <Selector
