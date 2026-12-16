@@ -556,24 +556,18 @@ export async function deleteNotifyRequest(id: string): Promise<boolean> {
 
 export async function fireBackInStock(
   productId: string,
-  restockedShade?: string
+  restockedVariant?: string
 ): Promise<{ notifiedCount: number; whatsappsSent: number; emailsSent: number }> {
   const allReqs = await kvList<any>(NOTIFY);
   const targetId = String(productId || "").trim();
 
-  // Match by product ID or slug
+  // Match by product ID or slug; a request for a specific pack size only fires when that pack is restocked.
   const reqs = allReqs.filter((r) => {
     if (r.productId !== targetId && r.productSlug !== targetId) return false;
-    if (!restockedShade) return true; // full product restock
-    if (!r.shade || r.shade === "Standard" || r.shade === "All Shades") return true;
-
-    const rShade = String(r.shade).trim().toLowerCase();
-    const stockShade = String(restockedShade).trim().toLowerCase();
-    return (
-      rShade === stockShade ||
-      rShade.includes(stockShade) ||
-      stockShade.includes(rShade)
-    );
+    if (!restockedVariant) return true; // full product restock
+    const wanted = String(r.variantSize || r.shade || "").trim().toLowerCase();
+    if (!wanted || wanted === "standard" || wanted === "all") return true;
+    return wanted === String(restockedVariant).trim().toLowerCase();
   });
 
   const site = SITE();
@@ -582,7 +576,7 @@ export async function fireBackInStock(
 
   for (const r of reqs) {
     const directProductLink = `${site}/product/${r.productSlug}`;
-    const variantLabel = r.variantSize && r.variantSize !== "Standard" ? r.variantSize : r.shade && r.shade !== "Standard" ? r.shade : "";
+    const variantLabel = r.variantSize && r.variantSize !== "Standard" ? r.variantSize : "";
 
     // 1. WhatsApp notification: through the queue only, so consent, STOP and the message log apply
     if (r.phone && r.method !== "email") {
@@ -603,7 +597,6 @@ export async function fireBackInStock(
           customerName: r.name,
           productName: r.productName,
           variantLabel,
-          variantSize: r.variantSize,
           productUrl: directProductLink,
           appUrl: site,
         });

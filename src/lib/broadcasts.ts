@@ -1,8 +1,7 @@
 import { kvGet, kvList, kvPut, newId } from "./kv-store";
 import { listContacts, Contact } from "./contacts";
-import { listWallets } from "./loyalty";
 import { getTemplate } from "./wa-templates";
-import { isDigitechzo } from "./whatsapp";
+import { isDigitechzo, publicSiteUrl } from "./whatsapp";
 import { commonVars, type QueueItem } from "./automations";
 
 /**
@@ -10,17 +9,16 @@ import { commonVars, type QueueItem } from "./automations";
  * Scheduling snapshots the audience into the automation queue, so the same guard rails apply:
  * consent, opt-out, quiet hours and the weekly marketing cap.
  */
-export type SegmentType = "all" | "repeat" | "vip" | "at_risk" | "never_ordered" | "category" | "tier";
-export interface Segment { type: SegmentType; minSpend?: number; days?: number; category?: string; tier?: string }
+export type SegmentType = "all" | "repeat" | "vip" | "at_risk" | "never_ordered" | "category";
+export interface Segment { type: SegmentType; minSpend?: number; days?: number; category?: string }
 
 export const SEGMENTS: { key: SegmentType; label: string; hint: string }[] = [
   { key: "all", label: "All WhatsApp subscribers", hint: "Everyone who opted in" },
   { key: "repeat", label: "Repeat buyers", hint: "2 or more orders" },
-  { key: "vip", label: "VIP queens", hint: "Spent at least ₹X in total" },
+  { key: "vip", label: "Top customers", hint: "Spent at least ₹X in total" },
   { key: "at_risk", label: "At risk", hint: "No order in the last N days" },
-  { key: "never_ordered", label: "Subscribed, never ordered", hint: "Joined via popup/chat but no order yet" },
-  { key: "category", label: "Bought from a category", hint: "e.g. everyone who bought satin" },
-  { key: "tier", label: "Zuhi Petals tier", hint: "Pearl, Rose or Royal members" },
+  { key: "never_ordered", label: "Subscribed, never ordered", hint: "Joined via popup but no order yet" },
+  { key: "category", label: "Bought from a category", hint: "e.g. everyone who bought honey" },
 ];
 
 export interface Broadcast {
@@ -32,8 +30,8 @@ export interface Broadcast {
   coupon?: string;
   segment: Segment;
   push?: { title: string; body: string; url?: string };
-  extraVars?: Record<string, string>; // e.g. { occasion: "Eid al-Fitr" } for occasion campaigns
-  source?: string; // "occasion:eid_fitr:3", "coupon:EID15" … (automatic broadcasts)
+  extraVars?: Record<string, string>;
+  source?: string; // e.g. "coupon:CODE" for automatic broadcasts
   scheduledAt: string;
   status: "draft" | "scheduled" | "cancelled";
   audience?: number;
@@ -44,7 +42,7 @@ export interface Broadcast {
 
 const C = "wa_broadcasts";
 const QUEUE = "wa_queue";
-const SITE = () => (process.env.NEXT_PUBLIC_APP_URL || "https://zuhihijabs.in").replace(/\/$/, "");
+const SITE = () => publicSiteUrl();
 
 export async function resolveSegment(seg: Segment): Promise<Contact[]> {
   const contacts = (await listContacts()).filter((c) => c.optIn && !c.optedOut);
@@ -62,10 +60,6 @@ export async function resolveSegment(seg: Segment): Promise<Contact[]> {
       return contacts.filter((c) => !(c.orderCount || 0));
     case "category":
       return contacts.filter((c) => seg.category && (c.categories || []).includes(seg.category));
-    case "tier": {
-      const phones = new Set((await listWallets()).filter((w) => w.tier === seg.tier).map((w) => w.phone));
-      return contacts.filter((c) => phones.has(c.phone));
-    }
     default:
       return contacts;
   }
@@ -105,7 +99,6 @@ export async function saveBroadcast(input: Partial<Broadcast>, by: string): Prom
     b.push = { title, body, url };
   }
   if (b.segment.type === "category" && !b.segment.category) throw new Error("Choose a category.");
-  if (b.segment.type === "tier" && !b.segment.tier) throw new Error("Choose a petals tier.");
   b.status = "draft";
   return kvPut(C, b);
 }

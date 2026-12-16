@@ -1,9 +1,10 @@
+import { BRAND } from "@/config/brand";
 /**
  * WhatsApp integration — two providers, ready to switch on.
  *
  * 1) Digitechzo gateway (used whenever both variables below are set):
  *   DIGITECHZO_API_KEY          Client API key from connect.digitechzo.com (starts with "wag_")
- *   DIGITECHZO_DEVICE           The linked sending number, with country code, no "+" (e.g. 917010681385)
+ *   DIGITECHZO_DEVICE           The linked sending number, with country code, no "+" (e.g. 919876543210)
  *   DIGITECHZO_BASE_URL         Optional, default https://connect.digitechzo.com
  *   DIGITECHZO_WEBHOOK_SECRET   The device's webhook secret; incoming messages arrive at /api/whatsapp/digitechzo
  *   Templates are sent as plain text messages, so they need no Meta approval.
@@ -17,7 +18,7 @@
  *   WHATSAPP_APP_SECRET         App secret, used to verify webhook signatures
  *   WHATSAPP_ORDER_TEMPLATE     Approved template name for order confirmations (e.g. "order_confirmation")
  *   WHATSAPP_TEMPLATE_LANG      Template language code (default "en")
- *   WHATSAPP_ADMIN_NUMBER       Store number that receives new-order alerts (e.g. 917010681385)
+ *   WHATSAPP_ADMIN_NUMBER       Store number that receives new-order alerts (e.g. 919876543210)
  *   WHATSAPP_WABA_ID            WhatsApp Business Account ID (needed to submit/sync templates from the admin panel)
  *   WHATSAPP_DRY_RUN=true       Log messages instead of sending (safe testing before go-live)
  */
@@ -36,14 +37,15 @@ export function isWhatsAppConfigured(): boolean {
 /** Public address used in customer messages. A localhost value (local development) would give customers dead links. */
 export function publicSiteUrl(): string {
   const url = (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "");
-  return url && !/\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(url) ? url : "https://zuhihijabs.in";
+  // Domain is not decided yet: set NEXT_PUBLIC_APP_URL in production, otherwise links point at BRAND.siteUrl.
+  return url && !/\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(url) ? url : BRAND.siteUrl.replace(/\/+$/, "");
 }
 
 export function isDryRun(): boolean {
   return process.env.WHATSAPP_DRY_RUN === "true";
 }
 
-/** Normalises Indian numbers to E.164 without "+", e.g. "70106 81385" -> "917010681385". */
+/** Normalises Indian numbers to E.164 without "+", e.g. "98765 43210" -> "919876543210". */
 export function normalizeIndianNumber(raw: string): string | null {
   const digits = String(raw || "").replace(/\D/g, "");
   if (digits.length === 10) return `91${digits}`;
@@ -64,12 +66,11 @@ export function stripWebsiteLinks(text: string): string {
     .map((line) =>
       line
         .replace(/https?:\/\/\S+/gi, "")
-        .replace(/(?:www\.)?zuhihijabs\.in(?:\/\S*)?/gi, "")
         .replace(/\s{2,}/g, " ")
         .replace(/\s*[:\-–|]+\s*$/g, "")
         .trim()
     )
-    .filter((line) => line.length > 0 && !/^(order details|shop|shop now|track|tracking|more|view|link|checkout|cart|stylist|account|website)$/i.test(line))
+    .filter((line) => line.length > 0 && !/^(order details|shop|shop now|track|tracking|more|view|link|checkout|cart|account|website)$/i.test(line))
     .join("\n")
     .trim();
 }
@@ -197,7 +198,7 @@ export function notifyOrderOnWhatsApp(order: {
   }
   const lines = (order.items || []).slice(0, 20).map((i) => `• ${i.quantity} × ${i.name}`);
   const text = [
-    `New Zuhi order ${order.id}`,
+    `New ${BRAND.shortName || BRAND.name} order ${order.id}`,
     `Customer: ${order.customer?.fullName || "customer"}`,
     `Phone: ${order.customer?.phone || "no phone"}`,
     ...(lines.length ? ["Items:", ...lines] : []),

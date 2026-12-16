@@ -1,45 +1,40 @@
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
+import { dataDir } from "./data-dir";
 
-export const DEFAULT_SITE_IMAGES: Record<string, string> = {
-  // Home Page (8 Images: 4 Hero Shades + Story + Promise + Lifestyle + Community)
-  home_hero_blush: "/images/zuhi/hero/hero-blush.webp",
-  home_hero_plum: "/images/zuhi/hero/hero-plum.webp",
-  home_hero_navy: "/images/zuhi/hero/hero-navy.webp",
-  home_hero_mauve: "/images/zuhi/hero/hero-mauve.webp",
-  home_bundle_box: "/images/zuhi/bundle/bundle-box.webp",
-  home_story_image: "/images/zuhi/story/story-model.webp",
-  home_brand_promise: "/images/zuhi-promise-model.jpg",
-  home_lifestyle_family: "/images/lifestyle-banner-bg.jpg",
-  home_community_bg: "/images/banners/banner_community.jpg",
+/**
+ * Editable site images (Admin → Site images). No photos are shipped with the code yet:
+ * every default is "" and the storefront shows its own placeholder until the owner uploads
+ * real LK Honey photos. Keys are kept stable because pages read them by name.
+ */
+export const DEFAULT_SITE_IMAGES: Record<string, string> = Object.fromEntries(
+  [
+    "home_hero_blush",
+    "home_hero_plum",
+    "home_hero_navy",
+    "home_hero_mauve",
+    "home_bundle_box",
+    "home_story_image",
+    "home_brand_promise",
+    "home_lifestyle_family",
+    "home_community_bg",
+    "story_banner",
+    "story_chapter_1",
+    "story_chapter_2",
+    "story_chapter_3",
+    "shop_banner",
+    "category_banner",
+    "category_bottom_banner",
+    "blog_banner",
+    "contact_banner",
+    "contact_products_card",
+    "login_card_image",
+    "login_bg_banner",
+  ].map((k) => [k, ""])
+);
 
-  // Our Story Page (4 Images: 1 Banner + 3 Chapters)
-  story_banner: "/images/about-banner.jpg",
-  story_chapter_1: "/images/story-chapter-1-v2.jpg",
-  story_chapter_2: "/images/story-chapter-2.jpg",
-  story_chapter_3: "/images/story-chapter-3.jpg",
-
-  // Shop Page (1 Banner)
-  shop_banner: "/images/banners/banner_shop.png",
-
-  // Categories Page (2 Banners)
-  category_banner: "/images/banners/banner_categories.png",
-  category_bottom_banner: "/images/banners/category_drape_occasion.jpg",
-
-  // Blog Page (1 Banner)
-  blog_banner: "/images/banners/banner_blog.png",
-
-  // Contact Page (2 Images)
-  contact_banner: "/images/banners/banner_contact.png",
-  contact_products_card: "/images/banners/contact_products_card.jpg",
-
-  // Login Page (2 Images)
-  login_card_image: "/images/banners/login_card.jpg",
-  login_bg_banner: "/images/banners/banner_login.jpg",
-};
-
-const IMAGES_FILE = path.join(process.cwd(), "src", "data", "site-images.json");
+const IMAGES_FILE = dataDir("site-images.json");
 
 export function getSiteImagesFromFile(): Record<string, string> {
   try {

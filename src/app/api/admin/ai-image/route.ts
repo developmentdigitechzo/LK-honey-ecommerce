@@ -36,11 +36,11 @@ export async function POST(req: NextRequest) {
 
     const basePrompt =
       userPrompt ||
-      "Create a clean, luxury e-commerce boutique product photograph of this exact hijab worn gracefully by a modest female model in soft warm natural studio lighting, soft pastel cream background, keeping the exact fabric colour, texture, and pattern.";
+      "Create a clean e-commerce product photograph of this exact jar or pack on a plain light background in soft natural studio lighting. Keep the exact label, lid, jar shape and colours from the reference photo. Do not add or change any text, claims, certification marks or logos.";
 
     const fullPrompt = productName
-      ? `${basePrompt}\nProduct name: ${productName}. Keep the exact fabric colour and pattern from the reference photo. No text or watermarks.`
-      : `${basePrompt}\nKeep the exact fabric colour and pattern from the reference photo. No text or watermarks.`;
+      ? `${basePrompt}\nProduct name: ${productName}. Keep the product exactly as in the reference photo. No added text or watermarks.`
+      : `${basePrompt}\nKeep the product exactly as in the reference photo. No added text or watermarks.`;
 
     const result = await openaiGenerateImage(fullPrompt, image);
     return NextResponse.json({

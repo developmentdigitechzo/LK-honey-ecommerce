@@ -1,3 +1,4 @@
+import { BRAND } from "@/config/brand";
 import nodemailer from "nodemailer";
 import { getStoreSettingsFromDb } from "./store-settings";
 
@@ -16,7 +17,7 @@ export async function sendMail(opts: {
     const user = process.env.SMTP_USER || settings.smtpUser;
     const pass = process.env.SMTP_PASS || settings.smtpPass;
     const port = Number(process.env.SMTP_PORT) || settings.smtpPort || 465;
-    const senderName = settings.senderName || settings.storeName || "Zuhi Hijabs";
+    const senderName = settings.senderName || settings.storeName || BRAND.name;
 
     if (!host || !user || !pass) {
       return { success: false, error: "Email server (SMTP) is not configured." };

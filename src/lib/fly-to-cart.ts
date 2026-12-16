@@ -1,7 +1,7 @@
 /**
  * Luxury Fly-to-Bag / Fly-to-Cart Animation
  * Matching the exact signature parabolic arc glide, sparkle trails,
- * impact shockwave, and floating +1 badge from nachiyarherbals.com.
+ * impact shockwave, and floating +1 badge.
  */
 export function flyToCart(
   sourceOrigin?: HTMLElement | React.MouseEvent | MouseEvent | TouchEvent | null,
@@ -49,7 +49,7 @@ export function flyToCart(
     }
   }
 
-  const safeImg = imgSrc || "/images/zuhi/cat-modal-hijabs.svg";
+  const safeImg = imgSrc || "/brand/lk-logo-badge.png";
   const isMobile = window.innerWidth <= 600;
   const pSize = isMobile ? 52 : 66;
   const pRadius = pSize / 2;

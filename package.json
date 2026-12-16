@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "zip": "powershell -Command \"New-Item -ItemType Directory -Force -Path 'tmp' | Out-Null; Set-Content -Path 'tmp/restart.txt' -Value (Get-Date).ToString(); Remove-Item -Recurse -Force '.next/cache' -ErrorAction SilentlyContinue; Compress-Archive -Path '.next', 'public', 'src', 'tmp', 'server.js', 'app.js', 'package.json', 'package-lock.json', 'next.config.mjs', 'cpanel_zuhi_hijabs_schema.sql' -DestinationPath 'zuhi-deploy.zip' -Force\""
+    "typecheck": "tsc --noEmit",
+    "test": "node --require ./tests/setup/register.cjs --test tests/*.test.cjs",
+    "db:setup": "node scripts/db-setup.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.26",

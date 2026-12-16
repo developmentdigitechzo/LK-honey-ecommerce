@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 /**
  * Automation worker trigger. The app already runs this every 5 minutes on its own (instrumentation.ts);
  * this URL is a backup for hosts that sleep idle apps, e.g. a cPanel cron job:
- *   curl -s -H "x-cron-secret: $CRON_SECRET" https://zuhihijabs.in/api/cron/whatsapp
+ *   curl -s -H "x-cron-secret: $CRON_SECRET" https://<your-domain>/api/cron/whatsapp
  */
 async function handle(req: NextRequest) {
   const secret = process.env.CRON_SECRET;

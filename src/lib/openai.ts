@@ -1,5 +1,5 @@
 /**
- * OpenAI integration for Zuhi Hijabs (Chatbot, Product Content Writer, AI Image Studio).
+ * OpenAI integration (admin product content writer and image studio). Brand text comes from src/config/brand.ts.
  * Env:
  *   OPENAI_API_KEY        Your OpenAI secret key (sk-...)
  *   OPENAI_CHAT_MODEL     Optional, default "gpt-4o-mini"

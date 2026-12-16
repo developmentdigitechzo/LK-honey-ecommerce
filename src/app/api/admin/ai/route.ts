@@ -4,10 +4,14 @@ import { geminiGenerate, parseJsonLoose, type GeminiImagePart } from "@/lib/gemi
 import { isOpenAiConfigured, openaiGenerate } from "@/lib/openai";
 import { VARIABLES, validateTemplate } from "@/lib/wa-templates";
 import { logAudit } from "@/lib/audit";
+import { BRAND as BRAND_CONFIG } from "@/config/brand";
+import { publicSiteUrl } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
 
-const BRAND = "Zuhi Hijabs — a premium hijab boutique in Coimbatore, India (tagline: Unique Trend). Warm, feminine, respectful voice. Products: modal, jersey, chiffon, georgette, satin/silk, instant and printed hijabs, pins, underscarves, gift hampers.";
+/** Brand context for the AI writer: only facts from src/config/brand.ts, never invented ones. */
+const BRAND = `${BRAND_CONFIG.name}, a small honey brand from ${BRAND_CONFIG.contact.city}, ${BRAND_CONFIG.contact.state}, India. Warm, plain, trustworthy voice.
+Hard rules for everything you write: do NOT make health, medical, nutritional or "cures/boosts immunity" claims; do NOT claim organic, raw, pure, unprocessed, certified, lab-tested, FSSAI or any certification; do NOT state prices, stock, delivery times, origins or sourcing details unless they are given to you below; no invented statistics, studies, reviews or customer quotes.`;
 
 /**
  * POST /api/admin/ai
@@ -33,7 +37,7 @@ never start or end the body with a variable; no prices or dates you were not giv
 Return JSON: {"key": "snake_case_name_max_40_chars", "body": "...", "buttonText": "max 20 chars or empty"}`;
       const draft = parseJsonLoose<{ key: string; body: string; buttonText?: string }>(await geminiGenerate(prompt, { json: true }));
       draft.key = String(draft.key || "ai_draft").toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 40);
-      const warning = validateTemplate({ ...draft, buttonUrl: draft.buttonText ? "https://zuhihijabs.in/shop" : undefined });
+      const warning = validateTemplate({ ...draft, buttonUrl: draft.buttonText ? `${publicSiteUrl()}/shop` : undefined });
       await logAudit(req, "AI drafted WhatsApp template", draft.key);
       return NextResponse.json({ success: true, draft, warning });
     }
@@ -41,11 +45,11 @@ Return JSON: {"key": "snake_case_name_max_40_chars", "body": "...", "buttonText"
       const topic = String(b.topic || "").slice(0, 200);
       if (topic.length < 5) return NextResponse.json({ success: false, error: "Enter a blog topic." }, { status: 400 });
       const prompt = `${BRAND}
-Write a helpful, original blog post for the Zuhi Hijabs website.
+Write a helpful, original blog post for the ${BRAND_CONFIG.name} website.
 Topic: ${topic}
 Target keywords: ${String(b.keywords || "").slice(0, 200) || "choose 2-3 natural ones"}
 Rules: 700-1000 words, Markdown with ## and ### headings, short paragraphs, practical tips, no invented statistics, studies or customer quotes,
-mention Zuhi products naturally at most twice, end with a soft call to action to shop or chat on WhatsApp.
+mention ${BRAND_CONFIG.shortName} products naturally at most twice, end with a soft call to action to shop or chat on WhatsApp.
 Return JSON: {"title": "...", "slug": "kebab-case", "excerpt": "max 160 chars", "metaTitle": "max 60 chars", "metaDescription": "max 155 chars", "content": "markdown"}`;
       const rawBlog = isOpenAiConfigured()
         ? await openaiGenerate(prompt, { json: true, maxTokens: 3000 })
@@ -73,22 +77,20 @@ Return JSON: {"title": "...", "slug": "kebab-case", "excerpt": "max 160 chars", 
         );
       }
       const prompt = `${BRAND}
-Write e-commerce product copy and SEO metadata for ONE product sold by Zuhi Hijabs.
-The store also sells items that are NOT hijabs (handbags, accessories, pins, abayas, gift hampers, etc.).
-First decide what this product actually is from the product name and the photo. Write ONLY about that item type.
-Never call it a hijab, and never mention drape, fall or fabric opacity, unless the product really is a hijab or scarf.
-${name ? `Product name: ${name}` : "No product name given yet — inspect the uploaded photo and create an appealing, accurate product name (e.g. colour + fabric/style)."}
+Write e-commerce product copy and SEO metadata for ONE product sold by ${BRAND_CONFIG.name}.
+${name ? `Product name: ${name}` : "No product name given yet: inspect the uploaded photo and suggest a short, plain, accurate product name."}
 ${category ? `Selected category (may be just the default and wrong; ignore it if it does not fit the product): ${category}` : ""}
 ${categories.length ? `Available categories: ${categories.join(", ")}` : ""}
-${images.length ? "Use the attached product photo to accurately describe what the item is, its colour, material, finish and styling." : ""}
+${images.length ? "Use the attached product photo only to describe what is visible (jar/pack, colour, size). Do not read claims off the label as facts." : ""}
 Rules:
-- Warm, refined, trustworthy boutique tone (no hype, no fake claims, no invented prices).
-- description: 2-3 clear sentences (160-320 characters) covering the features that matter for this item type (e.g. for a bag: material, size/compartments, strap, occasions; for a hijab: fabric feel, comfort, drape, occasions).
-- keyPoints: 4 concise bullet points (3-7 words each).
-- metaTitle: max 60 characters, include product name and "Zuhi Hijabs" (the store name).
-- category: pick the available category that fits this item type; if none fits, return empty.
+- Plain, warm, honest tone. No hype. Follow the hard rules above (no health claims, no certifications, no prices).
+- description: 2-3 clear sentences (160-320 characters) about taste, texture, how to use or enjoy it, and pack.
+- keyPoints: 4 concise, factual bullet points (3-7 words each) without health or certification claims.
+- metaTitle: max 60 characters, include the product name and "${BRAND_CONFIG.shortName}".
+- category: pick the available category that fits; if none fits, return empty.
 - metaDescription: max 155 characters, natural SEO summary.
 Return JSON: {"name": "...", "category": "exact match from available categories or empty", "description": "...", "keyPoints": ["...", "...", "...", "..."], "metaTitle": "...", "metaDescription": "..."}`;
+      let fallback = false;
       let draft: {
         name?: string;
         category?: string;
@@ -103,31 +105,24 @@ Return JSON: {"name": "...", "category": "exact match from available categories 
           : await geminiGenerate(prompt, { json: true, maxTokens: 900, images });
         draft = parseJsonLoose<typeof draft>(raw);
       } catch {
-        const cleanName = name || "Zuhi Boutique Product";
-        const catLabel = category || "our collection";
-        const matchedCat =
-          categories.find((c: string) => cleanName.toLowerCase().includes(c.toLowerCase().split(" ")[0])) ||
-          category ||
-          "";
+        // AI unavailable: return a neutral, claim-free starting point for the owner to edit.
+        const cleanName = name || "New product";
+        fallback = true;
         draft = {
-          name: name || cleanName,
-          category: matchedCat,
-          description: `${cleanName} from Zuhi Hijabs, chosen for quality, a refined finish and everyday elegance. Easy to style for daily wear, workdays and special occasions.`,
-          keyPoints: [
-            "Handpicked boutique quality",
-            "Refined, elegant finish",
-            "Easy to style every day",
-            "Delivered across India",
-          ],
-          metaTitle: `${cleanName} | Zuhi Hijabs`.slice(0, 60),
-          metaDescription: `Shop ${cleanName} in ${catLabel} at Zuhi Hijabs. Boutique quality, delivered across India.`.slice(0, 155),
+          name: cleanName,
+          category: category || "",
+          description: `${cleanName} from ${BRAND_CONFIG.name}. Add taste, pack size and how to enjoy it here.`,
+          keyPoints: [],
+          metaTitle: `${cleanName} | ${BRAND_CONFIG.shortName}`.slice(0, 60),
+          metaDescription: `${cleanName} from ${BRAND_CONFIG.name}, ${BRAND_CONFIG.contact.city}.`.slice(0, 155),
         };
       }
       await logAudit(req, "AI drafted product details", draft.name || name || "from image");
-      return NextResponse.json({ success: true, draft, fallback: !draft });
+      return NextResponse.json({ success: true, draft, fallback });
     }
     return NextResponse.json({ success: false, error: "Unknown request" }, { status: 400 });
   } catch (e: any) {
-    return NextResponse.json({ success: false, error: e.message || "AI request failed" }, { status: 502 });
+    console.error("AI writer:", e?.message);
+    return NextResponse.json({ success: false, error: "AI request failed. Check GEMINI_API_KEY / OPENAI_API_KEY." }, { status: 502 });
   }
 }

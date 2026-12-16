@@ -1,3 +1,4 @@
+import { dataDir } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
@@ -15,7 +16,7 @@ export interface ContactMessage {
   status: "New" | "Read" | "Replied";
 }
 
-const MESSAGES_FILE = path.join(process.cwd(), "src", "data", "custom-messages.json");
+const MESSAGES_FILE = dataDir("custom-messages.json");
 
 export function mapDbRowToMessage(row: any): ContactMessage {
   let status: "New" | "Read" | "Replied" = "New";

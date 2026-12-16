@@ -1,3 +1,4 @@
+import { BRAND } from "@/config/brand";
 import crypto from "crypto";
 import * as webpushNs from "web-push";
 // web-push is CommonJS: its API may sit on the namespace or on .default depending on how it is loaded
@@ -19,7 +20,7 @@ export function isPushConfigured(): boolean {
 let configured = false;
 function setup() {
   if (configured || !isPushConfigured()) return;
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:zuhihijabsofficial@gmail.com", process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || `mailto:${BRAND.contact.email}`, process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
   configured = true;
 }
 

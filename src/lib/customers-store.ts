@@ -1,3 +1,4 @@
+import { dataDir } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { Customer, CustomerCartItem } from "@/types";
@@ -6,7 +7,7 @@ import { getDbPool } from "./db";
 import { hashPassword, verifyPassword, needsRehash } from "./password";
 import { fmtShortDate } from "./time";
 
-const DATA_FILE = path.join(process.cwd(), "src", "data", "custom-customers.json");
+const DATA_FILE = dataDir("custom-customers.json");
 
 export function mapDbRowToCustomer(c: any): Customer {
   return {

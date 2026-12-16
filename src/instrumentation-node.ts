@@ -6,7 +6,7 @@
 import { runQueue } from "./lib/automations";
 
 const g = globalThis as any;
-if (process.env.AUTOMATION_TICKER !== "off" && !g.__zuhiTicker) {
+if (process.env.AUTOMATION_TICKER !== "off" && !g.__lkTicker) {
   const everyMs = Math.max(60_000, Number(process.env.AUTOMATION_INTERVAL_MS || 60_000)); // payment reminders are due after 5 minutes
   const tick = async () => {
     try {
@@ -16,6 +16,6 @@ if (process.env.AUTOMATION_TICKER !== "off" && !g.__zuhiTicker) {
       console.error("[automations] worker error:", e?.message);
     }
   };
-  g.__zuhiTicker = setInterval(tick, everyMs);
+  g.__lkTicker = setInterval(tick, everyMs);
   setTimeout(tick, 20_000);
 }

@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Your message has been sent successfully! Our Zuhi style team will contact you soon.",
+        message: "Thank you! Your message has been sent. We will get back to you soon.",
         data: result.message,
       },
       { status: 201 }

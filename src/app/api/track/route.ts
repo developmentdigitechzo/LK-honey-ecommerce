@@ -1,31 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
-import { currentCustomer } from "@/lib/customer-context";
-import { recordView, saveWishlist } from "@/lib/engagement";
-import { getProductBySlugFromDb } from "@/lib/products-store";
+import { getCustomerSession } from "@/lib/session";
+import { getCustomerByIdFromDb } from "@/lib/customers-store";
+import { saveWishlist } from "@/lib/engagement";
 import { emitEvent } from "@/lib/automations";
 
 export const dynamic = "force-dynamic";
 
 /**
  * POST /api/track — behaviour signals from SIGNED-IN customers only (guests are never tracked server-side).
- *   { type: "view", slug, inCart }          → interest + browse nudge
- *   { type: "wishlist", slugs: [] }        → server copy of her wishlist (price-drop / low-stock alerts)
+ *   { type: "wishlist", slugs: [] }        → server copy of the wishlist (price-drop / back-in-stock alerts)
  *   { type: "cart", items: [{name,quantity}], total } → cart reminder (same as checkout capture)
  */
 export async function POST(req: NextRequest) {
   const limited = rateLimit(req, "track", 120, 10 * 60_000);
   if (limited) return limited;
-  const me = await currentCustomer(req);
+  const session = getCustomerSession(req);
+  const me = session ? await getCustomerByIdFromDb(session.sub).catch(() => null) : null;
   if (!me?.phone) return NextResponse.json({ success: true, tracked: false });
   try {
     const b = await req.json();
-    if (b.type === "view" && typeof b.slug === "string") {
-      const p = await getProductBySlugFromDb(b.slug.slice(0, 120));
-      if (!p || String(p.status || "").toLowerCase() === "unpublished") return NextResponse.json({ success: true, tracked: false });
-      await recordView(me.phone, p, b.inCart === true);
-      return NextResponse.json({ success: true, tracked: true });
-    }
     if (b.type === "wishlist" && Array.isArray(b.slugs)) {
       // the storefront keeps product IDs in the wishlist; store slugs (what the alerts match on)
       const { getProductsFromDb } = await import("@/lib/products-store");

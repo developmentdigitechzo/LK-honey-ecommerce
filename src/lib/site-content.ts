@@ -31,10 +31,10 @@ const POPUPS = "popups";
 export const POPUP_DEFAULTS: Omit<Popup, "id" | "updatedAt"> = {
   name: "WhatsApp welcome offer",
   type: "whatsapp_optin",
-  title: "Get 10% off on WhatsApp",
-  text: "Join the Zuhi circle for new drops, styling tips and members-only offers. Max 2 messages a week. Reply STOP anytime.",
-  buttonText: "Send my code",
-  couponCode: "MODEST10",
+  title: "Get updates on WhatsApp",
+  text: "Hear about fresh batches and offers first. Max 2 messages a week. Reply STOP anytime.",
+  buttonText: "Join on WhatsApp",
+  couponCode: "", // set a real coupon (Admin → Coupons) before promising a discount
   trigger: "delay",
   triggerValue: 8,
   pages: "all",
@@ -161,78 +161,10 @@ export interface BlogPost {
   updatedAt: string;
 }
 const BLOG = "blog_posts";
-export const BLOG_CATEGORIES = ["Styling Guides", "Fabric & Care", "Eid & Festive", "Trend Perspectives", "Brand Stories"];
+export const BLOG_CATEGORIES = ["Recipes & Uses", "Storage & Care", "From the Farm", "Brand Stories", "News & Offers"];
 
-export const DEFAULT_BLOG_POSTS: BlogPost[] = [
-  {
-    id: "bp_satin_care",
-    slug: "silk-satin-hijab-care-guide",
-    title: "The Ultimate Silk & Satin Hijab Care Guide: Washing, Steaming & Pin Safety",
-    excerpt: "Discover how to maintain the liquid sheen of pure modal and satin hijabs without snagging, watermarks, or fabric discoloration.",
-    content: "## Caring for Your Luxury Satin Hijabs\n\nSatin and silk hijabs are cherished for their radiant sheen and graceful drape, but their fine weave requires a gentle touch. Here is our complete boutique care routine to keep your wraps looking brand new.\n\n### 1. Hand Washing Technique\n- Always use cold or lukewarm water with a mild, pH-neutral detergent.\n- Avoid aggressive scrubbing or wringing. Gently swirl the fabric in water and rinse thoroughly.\n\n### 2. Drying & Ironing\n- Lay flat on a clean dry towel and roll gently to absorb excess moisture.\n- Iron on low heat on the reverse matte side, preferably using a pressing cloth.\n\n### 3. Pin Protection\n- Replace traditional safety pins with snag-free **magnetic pins** to protect delicate threads from fraying.",
-    featureImage: "/images/zuhi/cat-satin-collection.png",
-    category: "Fabric & Care",
-    tags: ["Satin", "Fabric Care", "Maintenance"],
-    author: "Zuhi Style Editor",
-    status: "published",
-    publishAt: "2026-11-20T10:00:00.000Z",
-    metaTitle: "Silk & Satin Hijab Care Guide | Zuhi Hijabs",
-    metaDescription: "Essential washing, ironing, and pin safety tips to keep your silk and satin hijabs pristine.",
-    createdAt: "2026-11-20T10:00:00.000Z",
-    updatedAt: "2026-11-20T10:00:00.000Z",
-  },
-  {
-    id: "bp_modal_draping",
-    slug: "everyday-modal-draping-styles",
-    title: "5 Everyday Draping Styles with Breathable Modal Hijabs for College & Work",
-    excerpt: "Effortless, no-slip wrap tutorials using our featherlight modal collection tailored for everyday elegance in warm weather.",
-    content: "## The Versatility of Modal Hijabs\n\nModal has quickly become a modern wardrobe staple for modest women. Breathable, lightweight, and offering a natural grip without pins, here are 5 fast draping styles you can master in seconds.\n\n### Style 1: The Relaxed Parisian Drape\nThrow one side loosely over the opposite shoulder for an airy, effortless silhouette that stays put all day.\n\n### Style 2: The Double Wrap Tuck\nPerfect for active workdays. Wrap both sides around the crown and tuck securely behind the neck for complete coverage.",
-    featureImage: "/images/zuhi/cat-cotton-collection.png",
-    category: "Styling Guides",
-    tags: ["Modal", "Everyday Style", "Tutorial"],
-    author: "Zuhi Team",
-    status: "published",
-    publishAt: "2026-11-15T09:30:00.000Z",
-    metaTitle: "5 Everyday Modal Hijab Draping Styles | Zuhi Hijabs",
-    metaDescription: "Learn 5 quick and elegant ways to drape modal hijabs without slipping during busy days.",
-    createdAt: "2026-11-15T09:30:00.000Z",
-    updatedAt: "2026-11-15T09:30:00.000Z",
-  },
-  {
-    id: "bp_festive_organza",
-    slug: "festive-organza-styling-edit",
-    title: "Festive Elegance: How to Style Shimmer Organza Hijabs for Weddings & Celebrations",
-    excerpt: "Pairing metallic pins, magnetic brooches, and pastel underscarves with luxury organza for memorable festive moments.",
-    content: "## Elevate Your Celebration Looks\n\nShimmer organza brings regal glamour to festive abayas and wedding ensembles. Because organza holds its shape with structured volume, styling it requires a few secret styling tricks.\n\n### Matching Underscarves\nAlways pair organza with an opaque tube underscarf in a complementary tone to ensure full opacity and grip.\n\n### Accessorize with Intention\nAdd a touch of sparkle with pearl pins or subtle gold brooch accents at the shoulder fold.",
-    featureImage: "/images/zuhi/cat-shimmer-organza-collection.png",
-    category: "Eid & Festive",
-    tags: ["Organza", "Festive", "Weddings"],
-    author: "Zuhi Curators",
-    status: "published",
-    publishAt: "2026-11-08T11:00:00.000Z",
-    metaTitle: "Festive Shimmer Organza Styling Guide | Zuhi Hijabs",
-    metaDescription: "Complete guide on styling shimmer organza hijabs for weddings and celebrations with luxury pins.",
-    createdAt: "2026-11-08T11:00:00.000Z",
-    updatedAt: "2026-11-08T11:00:00.000Z",
-  },
-  {
-    id: "bp_magnetic_pins",
-    slug: "why-magnetic-pins-are-essential",
-    title: "Why Magnetic Hijab Pins are a Game Changer for Delicate Fabrics",
-    excerpt: "Say goodbye to pinholes and fabric tears. Here is how snag-free magnetic pins keep your favourite wraps pristine.",
-    content: "## The End of Pinhole Tears\n\nEvery hijab wearer knows the pain of seeing a small puncture hole ruin an expensive silk or modal scarf. Magnetic pins solve this forever.\n\n### 1. Ultra-Strong Neodymium Grip\nModern magnetic pins hold even through thick layering without slipping during wind or movement.\n\n### 2. Zero Fabric Damage\nSmooth rounded surfaces clamp fabric tightly without piercing or catching fine threads.",
-    featureImage: "/images/zuhi/cat-hijab-essentials.png",
-    category: "Styling Guides",
-    tags: ["Accessories", "Magnetic Pins", "Essentials"],
-    author: "Zuhi Style Editor",
-    status: "published",
-    publishAt: "2026-10-28T14:00:00.000Z",
-    metaTitle: "Why Magnetic Pins Are Essential | Zuhi Hijabs",
-    metaDescription: "Protect your delicate chiffon, satin, and modal hijabs with snag-free magnetic pins.",
-    createdAt: "2026-10-28T14:00:00.000Z",
-    updatedAt: "2026-10-28T14:00:00.000Z",
-  }
-];
+/** No sample posts: the owner writes real articles in Admin → Blog (nothing invented). */
+const DEFAULT_BLOG_POSTS: BlogPost[] = [];
 
 export const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);

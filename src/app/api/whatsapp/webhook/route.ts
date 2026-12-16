@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
           // Every other message lands in Admin → Inquiries so the team can reply.
           await addMessageToDb({
             name: contact?.profile?.name || "WhatsApp customer",
-            email: "",
+            email: "via-whatsapp@example.invalid", // placeholder: messages-store requires an email
             phone: from ? `+${from}` : "",
             topic: "WhatsApp",
             message: text.slice(0, 2000),

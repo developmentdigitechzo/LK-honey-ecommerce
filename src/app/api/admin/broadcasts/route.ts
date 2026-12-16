@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BRAND } from "@/config/brand";
 import { broadcastStats, cancelBroadcast, listBroadcasts, resolveSegment, saveBroadcast, scheduleBroadcast, SEGMENTS } from "@/lib/broadcasts";
 import { countSubscriptions, generateVapidKeys, isPushConfigured, sendPushToAll } from "@/lib/push";
 import { getCategoriesFromDb } from "@/lib/categories-store";
-import { getLoyaltySettings } from "@/lib/loyalty";
 import { actorFrom, logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const [broadcasts, stats, cats, loyalty, subs] = await Promise.all([listBroadcasts(), broadcastStats(), getCategoriesFromDb().catch(() => []), getLoyaltySettings(), countSubscriptions()]);
+  const [broadcasts, stats, cats, subs] = await Promise.all([listBroadcasts(), broadcastStats(), getCategoriesFromDb().catch(() => []), countSubscriptions()]);
   return NextResponse.json({
     success: true,
     broadcasts,
     stats,
     segments: SEGMENTS,
     categories: cats.map((c: any) => ({ slug: c.slug, name: c.name })),
-    tiers: loyalty.tiers,
+    tiers: [],
     push: { configured: isPushConfigured(), subscribers: subs, priceHint: process.env.WA_MARKETING_PRICE_INR ? Number(process.env.WA_MARKETING_PRICE_INR) : null },
   });
 }
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, keys: generateVapidKeys() });
       }
       case "test_push": {
-        const r = await sendPushToAll({ title: String(b.title || "Zuhi Hijabs"), body: String(b.body || "Test notification"), url: b.url || "/" });
+        const r = await sendPushToAll({ title: String(b.title || BRAND.name), body: String(b.body || "Test notification"), url: b.url || "/" });
         await logAudit(req, "Sent test push", `${r.sent} devices`);
         return r.error ? NextResponse.json({ success: false, error: r.error }, { status: 400 }) : NextResponse.json({ success: true, ...r });
       }

@@ -1,3 +1,7 @@
+import { dataDir } from "./data-dir";
+import { BRAND } from "@/config/brand";
+import { publicSiteUrl } from "./whatsapp";
+import { EMAIL_COLORS as EC, emailButton, emailShell, esc } from "./email-layout";
 import fs from "fs";
 import path from "path";
 import nodemailer from "nodemailer";
@@ -28,8 +32,8 @@ export interface EmailCampaign {
   status: "Sent" | "Failed";
 }
 
-const SUBSCRIBERS_FILE = path.join(process.cwd(), "src", "data", "subscribers.json");
-const CAMPAIGNS_FILE = path.join(process.cwd(), "src", "data", "email-campaigns.json");
+const SUBSCRIBERS_FILE = dataDir("subscribers.json");
+const CAMPAIGNS_FILE = dataDir("email-campaigns.json");
 
 export function mapDbRowToSubscriber(row: any): Subscriber {
   return {
@@ -123,7 +127,7 @@ export async function addSubscriberToDb(
 
       return {
         success: true,
-        message: "Thank you for subscribing to Zuhi Hijabs!",
+        message: `Thank you for subscribing to ${BRAND.name}!`,
         subscriber: mapDbRowToSubscriber(insertRes.rows[0]),
       };
     }
@@ -206,134 +210,48 @@ export async function saveCampaignToDb(campaign: EmailCampaign): Promise<void> {
 }
 
 function getSiteBaseUrl(): string {
-  const url =
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null) ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
-    "https://zuhi-hijabs.vercel.app";
-
-  if (url.startsWith("http://localhost") && (process.env.NODE_ENV === "production" || process.env.VERCEL)) {
-    return "https://zuhi-hijabs.vercel.app";
-  }
-  return url.replace(/\/$/, "");
+  return publicSiteUrl();
 }
 
 export function buildCampaignEmailHtml(campaign: Omit<EmailCampaign, "id" | "sentAt" | "status" | "recipientCount" | "recipients">): string {
-  const currentYear = new Date().getFullYear();
   const siteUrl = getSiteBaseUrl();
+  const box = (inner: string) =>
+    `<div style="background:${EC.soft};border:1px solid ${EC.border};border-radius:16px;padding:22px;text-align:center;margin:24px 0;">${inner}</div>`;
+  const tag = (t: string) =>
+    `<span style="background:${EC.accent};color:#ffffff;font-size:11px;font-weight:bold;text-transform:uppercase;padding:4px 12px;border-radius:12px;">${t}</span>`;
 
   let specialBlock = "";
   if (campaign.type === "coupon" && campaign.couponCode) {
     const couponShopUrl = `${siteUrl}/shop?coupon=${encodeURIComponent(campaign.couponCode)}`;
-    specialBlock = `
-      <div style="background: linear-gradient(135deg, #220a2b 0%, #7b2d8e 100%); border-radius: 16px; padding: 24px; text-align: center; color: #ffffff; margin: 24px 0;">
-        <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #f7b8d8; font-weight: bold;">SPECIAL DISCOUNT COUPON</span>
-        <div style="font-size: 28px; font-weight: 800; letter-spacing: 3px; font-family: monospace; background: #ffffff; color: #220a2b; display: inline-block; padding: 10px 24px; border-radius: 12px; margin: 16px 0; border: 2px dashed #b1276f;">
-          ${campaign.couponCode}
-        </div>
-        ${campaign.discountValue ? `<p style="font-size: 14px; color: #f8edf5; margin: 0 0 16px 0; font-weight: 600;">${campaign.discountValue}</p>` : ""}
-        <div>
-          <a href="${couponShopUrl}" style="background: #b1276f; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: bold; padding: 12px 26px; border-radius: 24px; display: inline-block; box-shadow: 0 4px 12px rgba(177,39,111,0.35);">
-            Apply Coupon &amp; Shop Now &rarr;
-          </a>
-        </div>
-      </div>
-    `;
+    specialBlock = box(`
+        ${tag("Coupon code")}
+        <div style="font-size:26px;font-weight:800;letter-spacing:3px;font-family:monospace;background:#ffffff;color:${EC.ink};display:inline-block;padding:10px 22px;border-radius:12px;margin:16px 0;border:2px dashed ${EC.accent};">${esc(campaign.couponCode)}</div>
+        ${campaign.discountValue ? `<p style="font-size:14px;margin:0 0 16px 0;font-weight:600;">${esc(campaign.discountValue)}</p>` : ""}
+        <div>${emailButton(couponShopUrl, "Apply coupon & shop")}</div>`);
   } else if (campaign.type === "new_product") {
-    const productTargetUrl = campaign.productUrl && !campaign.productUrl.startsWith("http://localhost")
-      ? campaign.productUrl
-      : `${siteUrl}/shop`;
-    specialBlock = `
-      <div style="background: #f6eef8; border: 2px solid #e8cbe0; border-radius: 16px; padding: 24px; text-align: center; margin: 24px 0;">
-        <span style="background: #7b2d8e; color: #ffffff; font-size: 11px; font-weight: bold; text-transform: uppercase; padding: 4px 12px; border-radius: 12px;">NEW PRODUCT LAUNCH</span>
-        <h3 style="font-size: 22px; color: #220a2b; margin: 14px 0 8px 0; font-family: serif;">${campaign.productName || "New at Zuhi Hijabs"}</h3>
-        <p style="font-size: 13px; color: #594a5d; margin: 0 0 18px 0;">Fresh shades, soft fabrics, neatly finished – picked for you.</p>
-        <a href="${productTargetUrl}" style="background: #7b2d8e; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: bold; padding: 12px 28px; border-radius: 24px; display: inline-block;">
-          View Product &amp; Order Now &rarr;
-        </a>
-      </div>
-    `;
+    const productTargetUrl =
+      campaign.productUrl && /^https?:\/\//.test(campaign.productUrl) && !campaign.productUrl.startsWith("http://localhost")
+        ? campaign.productUrl
+        : `${siteUrl}/shop`;
+    specialBlock = box(`
+        ${tag("New product")}
+        <h3 style="font-size:20px;margin:14px 0 16px 0;">${esc(campaign.productName || `New at ${BRAND.name}`)}</h3>
+        ${emailButton(productTargetUrl, "View product")}`);
   } else if (campaign.type === "offer") {
-    specialBlock = `
-      <div style="background: #fdf6fa; border: 2px solid #efd9ea; border-radius: 16px; padding: 24px; text-align: center; margin: 24px 0;">
-        <span style="background: #b1276f; color: #ffffff; font-size: 11px; font-weight: bold; text-transform: uppercase; padding: 4px 12px; border-radius: 12px;">LIMITED TIME OFFER</span>
-        <h3 style="font-size: 20px; color: #2d1238; margin: 14px 0 8px 0; font-family: serif;">${campaign.headline || "Exclusive Zuhi Offer"}</h3>
-        <p style="font-size: 13px; color: #5b4560; margin: 0 0 18px 0;">Enjoy boutique-quality modal, chiffon and satin hijabs with special subscriber-only savings.</p>
-        <a href="${siteUrl}/shop" style="background: #7b2d8e; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: bold; padding: 12px 28px; border-radius: 24px; display: inline-block;">
-          Claim Offer in Shop &rarr;
-        </a>
-      </div>
-    `;
+    specialBlock = box(`
+        ${tag("Limited time offer")}
+        <h3 style="font-size:20px;margin:14px 0 16px 0;">${esc(campaign.headline || `${BRAND.name} offer`)}</h3>
+        ${emailButton(`${siteUrl}/shop`, "Shop now")}`);
   }
 
-  return `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${campaign.subject}</title>
-</head>
-<body style="margin: 0; padding: 0; background-color: #f9f6fa; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #2a1b2e;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f9f6fa; padding: 30px 15px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width: 600px; width: 100%; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(123,45,142,0.08); border: 1px solid #eae0ec;">
-          
-          <!-- Header -->
-          <tr>
-            <td style="background-color: #220a2b; padding: 28px 30px; text-align: center;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-family: serif; letter-spacing: 1px;">
-                ✨ Zuhi Hijabs
-              </h1>
-              <p style="color: #f7b8d8; margin: 6px 0 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 2px;">
-                Unique Trend • Premium Hijab Boutique
-              </p>
-            </td>
-          </tr>
+  const body = `
+      <h2 style="font-size:21px;margin:0 0 16px 0;line-height:1.3;">${esc(campaign.headline || campaign.subject)}</h2>
+      <div style="font-size:15px;line-height:1.65;white-space:pre-line;">${esc(campaign.message)}</div>
+      ${specialBlock}
+      <div style="margin-top:28px;text-align:center;">${emailButton(siteUrl, `Visit ${BRAND.name}`)}</div>
+      <p style="font-size:12px;color:${EC.muted};margin:24px 0 0;text-align:center;">You are receiving this email because you subscribed to updates from ${esc(BRAND.name)}.</p>`;
 
-          <!-- Body Content -->
-          <tr>
-            <td style="padding: 35px 35px 25px 35px;">
-              <h2 style="color: #220a2b; font-size: 22px; font-family: serif; margin-top: 0; margin-bottom: 16px; line-height: 1.3;">
-                ${campaign.headline || campaign.subject}
-              </h2>
-              
-              <div style="font-size: 15px; line-height: 1.65; color: #48334d; white-space: pre-line;">
-                ${campaign.message}
-              </div>
-
-              ${specialBlock}
-
-              <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee4f0; text-align: center;">
-                <a href="${siteUrl}" style="background-color: #7b2d8e; color: #ffffff; text-decoration: none; padding: 12px 30px; border-radius: 30px; font-weight: bold; font-size: 14px; display: inline-block; box-shadow: 0 4px 14px rgba(123,45,142,0.3);">
-                  Visit Zuhi Hijabs Store
-                </a>
-              </div>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="background-color: #f6eef8; padding: 24px 30px; text-align: center; border-top: 1px solid #eae0ed;">
-              <p style="font-size: 12px; color: #604a66; margin: 0 0 8px 0; font-weight: 500;">
-                You are receiving this email because you subscribed to updates at Zuhi Hijabs.
-              </p>
-              <p style="font-size: 11px; color: #8e7694; margin: 0;">
-                &copy; ${currentYear} Zuhi Hijabs · 5, Vasantham Garden, Amman Kovil Road, Kuniyamuthur, Coimbatore 641008.<br />
-                Premium hijabs, neatly finished and delivered to your door.
-              </p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-  `;
+  return emailShell({ title: campaign.subject, bodyHtml: body });
 }
 
 export async function sendCampaignBroadcastFromDb(
@@ -359,7 +277,7 @@ export async function sendCampaignBroadcastFromDb(
   const smtpUser = process.env.SMTP_USER || settings.smtpUser;
   const smtpPass = process.env.SMTP_PASS || settings.smtpPass;
   const smtpPort = Number(process.env.SMTP_PORT) || settings.smtpPort || 465;
-  const senderName = settings.senderName || settings.storeName || "Zuhi Hijabs";
+  const senderName = settings.senderName || settings.storeName || BRAND.name;
 
   let deliveredCount = recipients.length;
   let smtpConfigured = Boolean(smtpHost && smtpUser && smtpPass);
@@ -482,7 +400,7 @@ export function addSubscriber(
 
   subscribers.unshift(newSub);
   saveSubscribers(subscribers);
-  return { success: true, message: "Thank you for subscribing to Zuhi Hijabs!", subscriber: newSub };
+  return { success: true, message: `Thank you for subscribing to ${BRAND.name}!`, subscriber: newSub };
 }
 
 export function deleteSubscriber(idOrEmail: string): boolean {
@@ -547,7 +465,7 @@ export async function sendTestSmtpEmail(targetEmail: string): Promise<{ success:
   const smtpUser = process.env.SMTP_USER || settings.smtpUser;
   const smtpPass = process.env.SMTP_PASS || settings.smtpPass;
   const smtpPort = Number(process.env.SMTP_PORT) || settings.smtpPort || 465;
-  const senderName = settings.senderName || settings.storeName || "Zuhi Hijabs";
+  const senderName = settings.senderName || settings.storeName || BRAND.name;
 
   if (!smtpHost || !smtpUser || !smtpPass) {
     return {
@@ -569,17 +487,17 @@ export async function sendTestSmtpEmail(targetEmail: string): Promise<{ success:
     await transporter.sendMail({
       from: `"${senderName}" <${smtpUser}>`,
       to: targetEmail,
-      subject: "🌿 Test Email from Zuhi Hijabs",
+      subject: `Test email from ${BRAND.name}`,
       html: `
         <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff;">
-          <h2 style="color: #7b2d8e; margin-top: 0;">🌿 Zuhi Hijabs SMTP Connected!</h2>
+          <h2 style="margin-top: 0;">${esc(BRAND.name)}: email is connected</h2>
           <p style="color: #374151; font-size: 14px; line-height: 1.6;">
             Congratulations! Your email server connection is working perfectly.
           </p>
           <div style="background: #faf1fc; border: 1px solid #e9bef4; padding: 12px; border-radius: 8px; margin: 16px 0;">
             <p style="margin: 0; color: #541764; font-size: 13px;">
-              <strong>Delivered to:</strong> ${targetEmail}<br/>
-              <strong>Sender:</strong> ${smtpUser}<br/>
+              <strong>Delivered to:</strong> ${esc(targetEmail)}<br/>
+              <strong>Sender:</strong> ${esc(smtpUser)}<br/>
               <strong>Date:</strong> ${new Date().toLocaleString("en-IN")}
             </p>
           </div>

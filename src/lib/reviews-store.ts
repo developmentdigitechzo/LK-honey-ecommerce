@@ -1,3 +1,4 @@
+import { dataDir } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
@@ -15,7 +16,7 @@ export interface ReviewItem {
   status: "approved" | "pending";
 }
 
-const DATA_FILE = path.join(process.cwd(), "src", "data", "reviews.json");
+const DATA_FILE = dataDir("reviews.json");
 
 export function mapDbRowToReview(row: any): ReviewItem {
   return {
@@ -23,7 +24,7 @@ export function mapDbRowToReview(row: any): ReviewItem {
     name: row.name || "Customer",
     rating: Number(row.rating) || 5,
     comment: row.comment || "",
-    productName: row.product_name && row.product_name !== "Organic Farm Product" && row.product_name !== "Zuhi Signature Modal Hijab" ? row.product_name : undefined,
+    productName: row.product_name || undefined,
     date: row.date_formatted || (row.created_at ? new Date(row.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Just now"),
     verified: row.is_verified !== false,
     status: row.status === "pending" ? "pending" : "approved",
