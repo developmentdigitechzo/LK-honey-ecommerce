@@ -38,6 +38,7 @@ const PAGE_RULES: [string, Section][] = [
   ["/admin/customers", "orders"],
   ["/admin/messages", "inbox"],
   ["/admin/reviews", "inbox"],
+  ["/admin/coupons", "marketing"],
   ["/admin/subscribers", "marketing"],
   ["/admin/whatsapp", "marketing"],
   ["/admin/popups", "marketing"],

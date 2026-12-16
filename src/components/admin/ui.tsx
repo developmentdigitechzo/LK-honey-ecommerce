@@ -242,7 +242,14 @@ export function useApi() {
 export function Drawer({ title, subtitle, onClose, children, width = 480 }: { title: string; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
     <AxDrawer isOpen onOpenChange={(o) => !o && onClose()} label={title} width={width} experimental={{ isFullWidthOnMobile: true }} padding={0}>
-      <DrawerHeader title={title} subtitle={subtitle} onOpenChange={(o) => !o && onClose()} hasDivider />
+      <div className="px-4 pt-3 sm:px-5">
+        <DrawerHeader
+          title={<span className="block break-words font-sans text-lg font-bold leading-snug text-primary">{title}</span>}
+          subtitle={subtitle}
+          onOpenChange={(o) => !o && onClose()}
+          hasDivider
+        />
+      </div>
       <VStack gap={4} padding={4}>{children}</VStack>
     </AxDrawer>
   );

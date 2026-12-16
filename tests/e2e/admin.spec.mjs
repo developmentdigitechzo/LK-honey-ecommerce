@@ -313,7 +313,7 @@ async function orderFixture() {
   }
 }
 
-const VIEWPORTS = (process.env.VIEWPORTS || "375,1280").split(",").map((x) => Number(x.trim())).filter(Boolean);
+const VIEWPORTS = (process.env.VIEWPORTS ?? "375,1280").split(",").map((x) => Number(x.trim())).filter(Boolean);
 try {
   for (const w of VIEWPORTS) await run(w);
   if (ORDER_FIXTURE) await orderFixture();
