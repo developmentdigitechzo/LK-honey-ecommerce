@@ -28,6 +28,7 @@ import { PackSizeHelper } from "./PackSizeHelper";
 import { PairsWellWith } from "./PairsWellWith";
 import { RecentlyViewed } from "./RecentlyViewed";
 import { HelpChoosing } from "./HelpChoosing";
+import { hasSignedInBefore } from "@/components/shop/shop-api";
 import { trackViewContent } from "@/lib/meta-pixel";
 
 export interface ProductReview {
@@ -88,6 +89,10 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
       const first = getAvailability(product, defaultPackSize(product) || null);
       trackViewContent({ id: product.id, name: product.name, price: first.price, quantity: 1 });
     } catch {}
+    // Signed-in customers only: lets the shop follow up on a product they looked at (the server ignores guests).
+    if (hasSignedInBefore()) {
+      fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "view", slug: product.slug }), keepalive: true }).catch(() => {});
+    }
   }, [product]);
 
   useEffect(() => {
