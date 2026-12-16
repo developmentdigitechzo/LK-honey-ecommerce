@@ -1,6 +1,5 @@
 import type { ElementType, ReactNode } from "react";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
+import { Reveal } from "./Reveal";
 import { LkThemeProvider } from "@/theme/LkThemeProvider";
 
 export type SectionTone = "cream" | "white" | "muted" | "ink" | "honey";
@@ -16,8 +15,8 @@ const TONE: Record<SectionTone, string> = {
 const SPACE = {
   none: "",
   sm: "py-8 md:py-10",
-  md: "py-12 md:py-16 xl:py-20",
-  lg: "py-16 md:py-24 xl:py-28",
+  md: "py-10 md:py-14 xl:py-16",
+  lg: "py-14 md:py-20 xl:py-24",
 } as const;
 
 const WIDTH = {
@@ -104,36 +103,22 @@ export function SectionHeading({
   className = "",
 }: SectionHeadingProps) {
   const centered = align === "center";
+  const H = `h${level}` as "h1" | "h2" | "h3";
+  const onInk = tone === "cream";
   return (
-    <div
+    <Reveal
       className={`mb-8 flex flex-col gap-4 md:mb-10 ${
         centered ? "items-center text-center" : "md:flex-row md:items-end md:justify-between"
       } ${className}`}
     >
-      <div className={`flex max-w-2xl flex-col gap-2 ${centered ? "items-center" : ""}`}>
-        {eyebrow && (
-          <span
-            className={`text-xs font-semibold uppercase tracking-widest ${tone === "cream" ? "text-champagne" : "text-honey-deep"}`}
-          >
-            {eyebrow}
-          </span>
-        )}
-        <Heading
-          level={level}
-          textWrap="balance"
-          justify={centered ? "center" : "start"}
-          color={tone === "cream" ? "inherit" : "primary"}
-          className={level === 1 ? "text-4xl leading-tight md:text-5xl" : "text-3xl leading-tight md:text-4xl"}
-        >
-          {title}
-        </Heading>
+      <div className={`flex max-w-2xl flex-col gap-3 ${centered ? "items-center" : ""}`}>
+        {eyebrow && <span className={`lk-eyebrow ${onInk ? "text-champagne" : "text-honey-deep"}`}>{eyebrow}</span>}
+        <H className={`${level === 3 ? "lk-display-3" : "lk-display-2"} ${onInk ? "lk-on-ink text-cream" : "text-ink"}`}>{title}</H>
         {subtitle && (
-          <Text type="large" color={tone === "cream" ? "inherit" : "secondary"} display="block" textWrap="pretty" justify={centered ? "center" : "start"}>
-            {subtitle}
-          </Text>
+          <p className={`m-0 text-base leading-relaxed [text-wrap:pretty] sm:text-lg ${onInk ? "text-cream/80" : "text-secondary"}`}>{subtitle}</p>
         )}
       </div>
       {action && <div className="shrink-0">{action}</div>}
-    </div>
+    </Reveal>
   );
 }

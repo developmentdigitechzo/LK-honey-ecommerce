@@ -444,3 +444,29 @@
   .lk-tilt-card:hover .lk-tilt-media { transform: none; }
 }
 /* end home ------------------------------------------------------------------ */
+
+/* Typography system (Cormorant Garamond display + Inter body) -------------------
+   Cormorant has a small x-height, so display sizes run larger than a typical serif.
+   .lk-display-2  section heading     .lk-display-3  band / panel heading
+   .lk-card-title product / card name .lk-eyebrow    small uppercase label
+   <em> inside a display class is the italic honey-gold highlight word. */
+@layer components {
+  .lk-display-2,
+  .lk-display-3,
+  .lk-card-title {
+    font-family: var(--font-playfair), "Cormorant Garamond", Georgia, serif;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .lk-display-2 { font-size: clamp(2.5rem, 1.9rem + 2.6vw, 3.75rem); line-height: 1; letter-spacing: -0.015em; }
+  .lk-display-3 { font-size: clamp(2rem, 1.6rem + 1.8vw, 3rem); line-height: 1.04; letter-spacing: -0.012em; }
+  .lk-card-title { font-size: 1.5rem; line-height: 1.08; letter-spacing: -0.005em; }
+  .lk-display-2 em,
+  .lk-display-3 em { font-style: italic; font-weight: 600; @apply text-honey-deep; }
+  .lk-on-ink .lk-display-2 em,
+  .lk-on-ink .lk-display-3 em,
+  .lk-display-2.lk-on-ink em,
+  .lk-display-3.lk-on-ink em { @apply text-champagne; }
+  .lk-eyebrow { font-size: 0.75rem; line-height: 1; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; }
+}

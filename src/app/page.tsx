@@ -57,7 +57,7 @@ export default async function HomePage() {
         <HomeHero desktopImage={img("home_hero_desktop")} mobileImage={img("home_hero_mobile")} />
         <TrustStrip settings={delivery} />
         <WelcomeStrip products={ordered} />
-        <HoneyCollection products={ordered} />
+        <HoneyCollection products={ordered} delivery={delivery} />
         <HoneyNutsStory />
         <FlavourGuide products={ordered} />
         <BrandStory image={img("home_story_image")} />
