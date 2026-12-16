@@ -92,7 +92,7 @@ export function ConfirmationClient() {
     return (
       <div className="flex flex-col gap-6">
         <header className="flex flex-col gap-2 rounded-container border border-border bg-surface p-6">
-          <Heading level={1}>{`Order ${id}`}</Heading>
+          <Heading level={1} className="lk-display-3">{`Order ${id}`}</Heading>
           <Text color="secondary">To show this order, confirm the mobile number or email used at checkout.</Text>
         </header>
         <form
@@ -125,7 +125,7 @@ export function ConfirmationClient() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col items-center gap-3 rounded-container border border-border bg-surface p-6 text-center">
         <CheckCircle2 size={48} className="text-success animate-lk-fade-up motion-reduce:animate-none" aria-hidden />
-        <Heading level={1} justify="center">
+        <Heading level={1} justify="center" className="lk-display-3">
           {data ? "Thank you! Your order is placed" : "Your order"}
         </Heading>
         <Text color="secondary" justify="center">{`Order number ${id}`}</Text>

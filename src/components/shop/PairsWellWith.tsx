@@ -12,7 +12,7 @@ export function PairsWellWith({ products, heading = "Pairs well with" }: { produ
   if (!products.length) return null;
   return (
     <section aria-labelledby="pairs-well" className="flex flex-col gap-4" data-testid="pairs-well">
-      <Heading level={2} id="pairs-well">
+      <Heading level={2} id="pairs-well" className="lk-display-4">
         {heading}
       </Heading>
       <ProductRail label={heading}>
@@ -39,7 +39,7 @@ export function CartPairs({ cartProducts }: { cartProducts: Product[] }) {
   if (!list.length) return null;
   return (
     <section aria-labelledby="cart-pairs" className="flex flex-col gap-3" data-testid="cart-pairs">
-      <Heading level={2} id="cart-pairs">
+      <Heading level={2} id="cart-pairs" className="lk-display-4">
         Pairs well with your cart
       </Heading>
       <ProductRail label="Pairs well with your cart">

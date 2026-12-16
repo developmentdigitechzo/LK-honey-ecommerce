@@ -40,7 +40,7 @@ export function TrackOrderClient() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <Heading level={1}>Track your order</Heading>
+        <Heading level={1} className="lk-display-3">Track your order</Heading>
         <Text color="secondary">Enter your order number and the phone or email you used at checkout.</Text>
       </header>
 

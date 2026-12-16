@@ -31,7 +31,7 @@ export default async function AboutPage() {
         <div className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 md:py-20 lg:px-8">
           <div className="flex flex-col items-start gap-5">
             <span className="text-xs font-semibold uppercase tracking-widest text-honey-deep">About {BRAND.shortName}</span>
-            <h1 className="m-0 font-serif text-5xl font-bold leading-none text-ink [text-wrap:balance] md:text-6xl">
+            <h1 className="m-0 lk-display-2 text-ink">
               Honey from <em className="italic text-honey-deep">{BRAND.contact.city}</em>.
             </h1>
             <p className="m-0 max-w-md text-lg leading-relaxed text-secondary">
@@ -62,7 +62,7 @@ export default async function AboutPage() {
                   <span className="lk-tilt-media block w-24 md:w-28">
                     <ProductVisual slug={p.slug} name={p.name} decorative />
                   </span>
-                  <span className="font-serif text-lg font-bold leading-tight text-ink">{p.name}</span>
+                  <span className="lk-card-title text-ink">{p.name}</span>
                   <span className="text-xs text-secondary">{(p.variants?.length ? p.variants.map((v) => v.size) : [p.weight]).filter(Boolean).join(" · ")}</span>
                 </Link>
               </Reveal>
@@ -86,7 +86,7 @@ export default async function AboutPage() {
                 <span aria-hidden="true" className="inline-flex size-11 items-center justify-center rounded-full bg-honey-tint text-honey-deep [&>svg]:size-5">
                   {c.icon}
                 </span>
-                <h2 className="m-0 font-serif text-xl font-bold text-ink">{c.title}</h2>
+                <h2 className="m-0 lk-card-title text-ink">{c.title}</h2>
                 <p className="m-0 text-secondary">{c.text}</p>
               </Reveal>
             </li>
@@ -98,7 +98,7 @@ export default async function AboutPage() {
       <Section tone="ink" space="md" aria-label="Get in touch">
         <div className="flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-col gap-2">
-            <h2 className="m-0 font-serif text-3xl font-bold text-cream md:text-4xl">
+            <h2 className="lk-display-3 text-cream">
               Taste it for <span className="lk-gold-text">yourself.</span>
             </h2>
             <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm text-champagne underline underline-offset-4">

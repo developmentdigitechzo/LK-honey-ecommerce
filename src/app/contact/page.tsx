@@ -72,7 +72,7 @@ export default function ContactPage() {
           </div>
 
           <div className="flex flex-col gap-4 lg:col-span-7">
-            <h2 className="m-0 font-serif text-3xl font-bold text-ink">Send a message</h2>
+            <h2 className="lk-display-4 text-ink">Send a message</h2>
             <ContactForm />
           </div>
         </div>

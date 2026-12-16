@@ -137,7 +137,7 @@ function SectionCard({ n, title, icon, done, children }: { n: number; title: str
         <span className="text-honey-deep" aria-hidden>
           {icon}
         </span>
-        <Heading level={2} id={`co-step-${n}`}>
+        <Heading level={2} id={`co-step-${n}`} className="lk-display-4">
           {title}
         </Heading>
       </div>
@@ -594,7 +594,7 @@ export function CheckoutClient() {
   return (
     <PageContainer>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <Heading level={1}>Checkout</Heading>
+        <Heading level={1} className="lk-display-3">Checkout</Heading>
         <Button label="Back to cart" variant="ghost" size="sm" href="/cart" as={Link} icon={<ArrowLeft size={16} />} />
       </div>
 
@@ -915,7 +915,7 @@ export function CheckoutClient() {
 
         <aside className="hidden lg:block" aria-label="Order summary">
           <div className="sticky top-28 flex flex-col gap-4 rounded-container border border-border bg-surface p-6">
-            <Heading level={2}>Order summary</Heading>
+            <Heading level={2} className="lk-display-4">Order summary</Heading>
             {summary}
           </div>
         </aside>
