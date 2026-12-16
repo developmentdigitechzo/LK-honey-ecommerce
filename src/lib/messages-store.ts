@@ -16,6 +16,8 @@ export interface ContactMessage {
   date: string;
   createdAt: number;
   status: "New" | "Read" | "Replied";
+  /** Demo row from `npm run db:seed-demo` (purged by `npm run db:purge-demo`). Never set on real data. */
+  demo?: boolean;
 }
 
 const MESSAGES_FILE = dataDir("custom-messages.json");
@@ -37,6 +39,7 @@ export function mapDbRowToMessage(row: any): ContactMessage {
     date: row.created_at ? fmtMessageDate(row.created_at) : row.date_formatted || "",
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
     status,
+    ...(row.is_demo === true ? { demo: true } : {}),
   };
 }
 

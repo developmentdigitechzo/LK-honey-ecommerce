@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * Applies db/schema.sql to the database in DATABASE_URL (or DB_HOST/DB_NAME/DB_USER/DB_PASSWORD).
- * Idempotent: tables use IF NOT EXISTS and the LK catalogue seed uses ON CONFLICT DO NOTHING.
+ * Applies db/schema.sql, then every db/migrations/*.sql file in name order, to the database in DATABASE_URL
+ * (or DB_HOST/DB_NAME/DB_USER/DB_PASSWORD).
+ * Idempotent: tables use IF NOT EXISTS, columns ADD COLUMN IF NOT EXISTS, the LK catalogue seed ON CONFLICT DO NOTHING.
+ * Works through the Supabase transaction pooler (port 6543): each file is one simple-protocol query, no prepared
+ * statements, no session state. A direct / session connection (port 5432) works too.
  *   npm run db:setup
  */
 import fs from "node:fs";
@@ -11,6 +14,13 @@ import pg from "pg";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sql = fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8");
+const migrationsDir = path.join(root, "db", "migrations");
+
+/** db/migrations/*.sql in name order (001_..., 002_...). */
+export function migrationFiles(dir = migrationsDir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => /^\d+_[\w-]+\.sql$/.test(f)).sort();
+}
 
 /** Same rule as src/lib/db.ts `sslConfigFor` (a test checks both agree). */
 export function sslFor(url, env) {
@@ -50,8 +60,14 @@ const client = new pg.Client(config);
 try {
   await client.connect();
   await client.query(sql);
+  console.log("Applied db/schema.sql");
+  for (const f of migrationFiles()) {
+    await client.query(fs.readFileSync(path.join(migrationsDir, f), "utf8"));
+    console.log(`Applied db/migrations/${f}`);
+  }
   const { rows } = await client.query("SELECT COUNT(*)::int AS n FROM products");
-  console.log(`Schema applied. Products in database: ${rows[0].n}`);
+  const t = await client.query("SELECT COUNT(*)::int AS n FROM information_schema.tables WHERE table_schema = current_schema()");
+  console.log(`Schema ready: ${t.rows[0].n} tables. Products in database: ${rows[0].n}`);
 } catch (err) {
   console.error("Schema setup failed:", err.message);
   process.exitCode = 1;

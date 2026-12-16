@@ -16,6 +16,8 @@ export interface Subscriber {
   subscribedAt: string;
   source: "footer" | "community_banner" | "checkout" | "admin" | "home" | "popup";
   status: "Active" | "Unsubscribed";
+  /** Demo row from `npm run db:seed-demo` (purged by `npm run db:purge-demo`). Never set on real data. */
+  demo?: boolean;
 }
 
 export interface EmailCampaign {
@@ -44,6 +46,7 @@ export function mapDbRowToSubscriber(row: any): Subscriber {
     subscribedAt: row.subscribed_at || (row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString()),
     source: (row.source || "footer") as any,
     status: row.status === "Unsubscribed" ? "Unsubscribed" : "Active",
+    ...(row.is_demo === true ? { demo: true } : {}),
   };
 }
 

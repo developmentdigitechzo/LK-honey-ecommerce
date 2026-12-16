@@ -28,6 +28,7 @@ export function mapDbRowToCustomer(c: any): Customer {
     cartUpdatedAt: c.cart_updated_at ? new Date(c.cart_updated_at).toISOString() : undefined,
     sessionVersion: Number(c.session_version) || 0,
     emailVerified: c.email_verified === true,
+    ...(c.is_demo === true ? { demo: true } : {}),
   };
 }
 
