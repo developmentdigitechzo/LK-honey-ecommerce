@@ -18,7 +18,8 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Card as AxCard } from "@astryxdesign/core/Card";
-import { Download, MessageCircle, PackageCheck, Printer, RefreshCw, ShoppingBag, Truck, XCircle } from "lucide-react";
+import { Download, MessageCircle, PackageCheck, Printer, RefreshCw, ShoppingBag, Trash2, Truck, XCircle } from "lucide-react";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, Drawer, PageHead, Tabs, LoadingState, ErrorState, money, fmtDate, useApi, waLink } from "@/components/admin/ui";
 import { OrderStatusBadge, PaymentBadge, STATUS_LABEL } from "@/components/admin/widgets";
@@ -60,6 +61,7 @@ const STEP_LABEL: Partial<Record<OrderStatus, string>> = {
 
 export default function OrdersPage() {
   const params = useSearchParams();
+  const { user } = useAdminAuth();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState("");
@@ -111,6 +113,11 @@ export default function OrdersPage() {
     if (params?.get("id")) router.replace("/admin/orders");
   };
   const replaceOrder = (o: Order) => setOrders((list) => (list || []).map((x) => (x.id === o.id ? o : x)));
+  const removeOrder = (id: string) => {
+    setOrders((list) => (list || []).filter((x) => x.id !== id));
+    closeDrawer();
+  };
+  const canDelete = user?.role === "super_admin"; // DELETE /api/orders is Super Admin only
 
   return (
     <AdminShell title="Orders">
@@ -183,19 +190,33 @@ export default function OrdersPage() {
         </AxCard>
       )}
 
-      {open && <OrderDrawer key={open.id} order={open} onClose={closeDrawer} onSaved={replaceOrder} onConflict={load} />}
+      {open && <OrderDrawer key={open.id} order={open} onClose={closeDrawer} onSaved={replaceOrder} onConflict={load} onDeleted={canDelete ? removeOrder : undefined} />}
     </AdminShell>
   );
 }
 
 /* ------------------------------------------------------------------ detail drawer */
 
-function OrderDrawer({ order, onClose, onSaved, onConflict }: { order: Order; onClose: () => void; onSaved: (o: Order) => void; onConflict: () => void }) {
+function OrderDrawer({
+  order,
+  onClose,
+  onSaved,
+  onConflict,
+  onDeleted,
+}: {
+  order: Order;
+  onClose: () => void;
+  onSaved: (o: Order) => void;
+  onConflict: () => void;
+  /** Only passed for Super Admins (the API refuses everyone else). */
+  onDeleted?: (id: string) => void;
+}) {
   const { say } = useApi();
   const [courier, setCourier] = useState(order.trackingCourier || "");
   const [tracking, setTracking] = useState(order.trackingId || "");
   const [busy, setBusy] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [err, setErr] = useState("");
 
   const put = async (body: Record<string, any>, tag: string, okText: string) => {
@@ -343,6 +364,41 @@ function OrderDrawer({ order, onClose, onSaved, onConflict }: { order: Order; on
         <Card title="Notes" padding={3}>
           <Text>{order.notes}</Text>
         </Card>
+      )}
+
+      {onDeleted && (
+        <HStack>
+          <Button size="sm" variant="ghost" label="Delete order" icon={<Icon icon={Trash2} />} onClick={() => setConfirmDelete(true)} />
+        </HStack>
+      )}
+      {onDeleted && (
+        <AlertDialog
+          isOpen={confirmDelete}
+          onOpenChange={setConfirmDelete}
+          title="Delete this order for good?"
+          description="Use this only for test or duplicate orders. Stock goes back and the order disappears from reports. To stop a real order, cancel it instead."
+          actionLabel="Delete order"
+          cancelLabel="Keep order"
+          isActionLoading={busy === "delete"}
+          onAction={async () => {
+            setBusy("delete");
+            setErr("");
+            try {
+              const res = await fetch(`/api/orders?id=${encodeURIComponent(order.id)}`, { method: "DELETE" });
+              const d = await res.json().catch(() => ({}));
+              if (!res.ok || !d.success) setErr(d.error || "Could not delete the order.");
+              else {
+                say("ok", `Order ${order.id} deleted`);
+                onDeleted(order.id);
+              }
+            } catch {
+              setErr("No connection. Try again.");
+            } finally {
+              setBusy("");
+              setConfirmDelete(false);
+            }
+          }}
+        />
       )}
 
       <AlertDialog

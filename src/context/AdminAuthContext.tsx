@@ -65,6 +65,31 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onLogin]);
 
+  // The server ends a session (401) after a password, role or active change. Any admin API answering 401
+  // while signed in means the session is gone: send the person to the login page with a short note.
+  useEffect(() => {
+    if (onLogin || !user || typeof window === "undefined") return;
+    const original = window.fetch;
+    const patched: typeof window.fetch = async (input, init) => {
+      const res = await original(input, init);
+      if (res.status === 401) {
+        const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new URL(raw, window.location.href);
+        const isOwnApi = url.origin === window.location.origin && url.pathname.startsWith("/api/");
+        const isAuthCall = url.pathname === "/api/admin/login" || url.pathname === "/api/admin/logout";
+        if (isOwnApi && !isAuthCall) {
+          setUser(null);
+          router.replace("/admin/login?expired=1");
+        }
+      }
+      return res;
+    };
+    window.fetch = patched;
+    return () => {
+      if (window.fetch === patched) window.fetch = original;
+    };
+  }, [onLogin, user, router]);
+
   const login = useCallback(async (email: string, password: string): Promise<AdminLoginResult> => {
     try {
       const res = await fetch("/api/admin/login", {

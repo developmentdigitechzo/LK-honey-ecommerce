@@ -31,7 +31,9 @@ interface Draft {
   discountValue: string;
   minOrderValue: string;
   maxDiscount: string;
-  expiresOn: string; // YYYY-MM-DD
+  startsOn: string; // YYYY-MM-DD (India time; server reads a date-only value as the start of that day IST)
+  expiresOn: string; // YYYY-MM-DD (India time; server reads it as the end of that day IST)
+  showOnSite: boolean;
   usageLimit: string;
   perCustomerLimit: string;
   active: boolean;
@@ -44,7 +46,9 @@ const blank = (): Draft => ({
   discountValue: "",
   minOrderValue: "",
   maxDiscount: "",
+  startsOn: "",
   expiresOn: "",
+  showOnSite: false,
   usageLimit: "",
   perCustomerLimit: "1",
   active: true,
@@ -59,16 +63,19 @@ const toDraft = (c: Coupon): Draft => ({
   discountValue: s(c.discountValue),
   minOrderValue: s(c.minOrderValue),
   maxDiscount: s(c.maxDiscount),
+  startsOn: c.startsAt ? toYmd(new Date(c.startsAt)) : "",
   expiresOn: c.expiresAt ? toYmd(new Date(c.expiresAt)) : "",
+  showOnSite: c.showOnSite === true,
   usageLimit: s(c.usageLimit),
   perCustomerLimit: s(c.perCustomerLimit),
   active: c.status === "Active",
 });
+/** Calendar date in India time (coupon dates are IST days). */
 function toYmd(d: Date) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
+const notStarted = (c: Coupon) => !!c.startsAt && new Date(c.startsAt).getTime() > Date.now();
 const isExpired = (c: Coupon) => !!c.expiresAt && new Date(c.expiresAt).getTime() < Date.now();
 const usedUp = (c: Coupon) => !!c.usageLimit && (c.usedCount || 0) >= c.usageLimit;
 
@@ -115,6 +122,7 @@ export default function CouponsPage() {
     for (const k of ["minOrderValue", "maxDiscount", "usageLimit", "perCustomerLimit"] as const) {
       if (draft[k] && !(Number(draft[k]) >= 0)) e[k] = "Enter a number";
     }
+    if (draft.startsOn && draft.expiresOn && draft.startsOn > draft.expiresOn) e.expiresOn = "Ends before it starts";
     return e;
   }, [draft]);
 
@@ -136,7 +144,10 @@ export default function CouponsPage() {
       discountValue: Number(draft.discountValue),
       minOrderValue: Number(draft.minOrderValue) || 0,
       maxDiscount: draft.discountType === "percentage" ? Number(draft.maxDiscount) || 0 : 0,
-      expiresAt: draft.expiresOn ? new Date(`${draft.expiresOn}T23:59:59`).toISOString() : "",
+      // date-only strings: the API reads them as the start / end of that day in India time
+      startsAt: draft.startsOn || "",
+      expiresAt: draft.expiresOn || "",
+      showOnSite: draft.showOnSite,
       usageLimit: draft.usageLimit ? Number(draft.usageLimit) : null,
       perCustomerLimit: draft.perCustomerLimit ? Number(draft.perCustomerLimit) : null,
       status: draft.active ? "Active" : "Inactive",
@@ -203,9 +214,10 @@ export default function CouponsPage() {
                   <VStack gap={1}>
                     <Text type="supporting" color="secondary">{describe(c)}</Text>
                     <HStack gap={1} wrap="wrap">
-                      {isExpired(c) ? <Badge variant="neutral" label="Expired" /> : usedUp(c) ? <Badge variant="neutral" label="Used up" /> : c.status === "Active" ? <Badge variant="success" label="Active" /> : <Badge label="Off" />}
+                      {isExpired(c) ? <Badge variant="neutral" label="Expired" /> : notStarted(c) ? <Badge variant="info" label={`Starts ${fmtDay(c.startsAt!)}`} /> : usedUp(c) ? <Badge variant="neutral" label="Used up" /> : c.status === "Active" ? <Badge variant="success" label="Active" /> : <Badge label="Off" />}
                       <Badge label={`Used ${c.usedCount || 0}${c.usageLimit ? ` / ${c.usageLimit}` : ""}`} />
                       {c.perCustomerLimit ? <Badge label={`${c.perCustomerLimit} per customer`} /> : null}
+                      {c.showOnSite ? <Badge variant="info" label="Shown on site" /> : null}
                     </HStack>
                   </VStack>
                 }
@@ -247,7 +259,9 @@ export default function CouponsPage() {
             <TextInput label="Total uses" isOptional description="Empty = unlimited" inputMode="numeric" value={draft.usageLimit} onChange={(v) => set("usageLimit", v.replace(/\D/g, ""))} status={err("usageLimit")} width="100%" />
             <TextInput label="Uses per customer" isOptional description="Empty = unlimited" inputMode="numeric" value={draft.perCustomerLimit} onChange={(v) => set("perCustomerLimit", v.replace(/\D/g, ""))} status={err("perCustomerLimit")} width="100%" />
           </Grid>
-          <DateInput label="Valid until" isOptional description="Empty = no end date" value={(draft.expiresOn || undefined) as React.ComponentProps<typeof DateInput>["value"]} onChange={(v) => set("expiresOn", v || "")} />
+          <DateInput label="Starts on" isOptional description="Empty = usable straight away" value={(draft.startsOn || undefined) as React.ComponentProps<typeof DateInput>["value"]} onChange={(v) => set("startsOn", v || "")} />
+          <DateInput label="Valid until" isOptional description="Last day it works (India time). Empty = no end date" value={(draft.expiresOn || undefined) as React.ComponentProps<typeof DateInput>["value"]} onChange={(v) => set("expiresOn", v || "")} status={err("expiresOn")} />
+          <Switch label="Show on the website" description="Off = only people you give the code to can use it" value={draft.showOnSite} onChange={(v) => set("showOnSite", v)} />
           <Switch label="Active" description="Customers can use it now" value={draft.active} onChange={(v) => set("active", v)} />
           <Button label={draft.id ? "Save coupon" : "Create coupon"} variant="primary" width="100%" isLoading={saving} onClick={save} />
         </Drawer>

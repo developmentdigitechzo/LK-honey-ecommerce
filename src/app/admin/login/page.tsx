@@ -24,7 +24,11 @@ export default function AdminLoginPage() {
   const [error, setError] = useState<{ text: string; notConfigured?: boolean } | null>(null);
   // Until the page is interactive the button stays disabled, so a fast tap never submits the form natively.
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    setReady(true);
+    setExpired(new URLSearchParams(window.location.search).get("expired") === "1");
+  }, []);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -54,6 +58,10 @@ export default function AdminLoginPage() {
               <Heading level={1} justify="center" className="text-2xl">LK Honey Admin</Heading>
               <Text color="secondary" justify="center">Sign in to manage your store</Text>
             </VStack>
+
+            {expired && !error && (
+              <Banner status="info" title="You were signed out" description="Your login details or access changed, so please sign in again." collapsible={false} />
+            )}
 
             {error && (
               <Banner

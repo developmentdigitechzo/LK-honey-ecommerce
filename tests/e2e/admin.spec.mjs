@@ -69,15 +69,18 @@ const fail = (m) => { failures.push(m); console.log("  FAIL", m); };
 const pass = (m) => { passes.push(m); console.log("  ok  ", m); };
 const check = (cond, m) => (cond ? pass(m) : fail(m));
 
-/** Console noise that is expected and not the admin's fault. */
-function isExpectedConsole(text, url) {
-  // The wrong-password step gets a 401 from /api/admin/login on purpose.
-  if (/401/.test(text) && /admin\/login/.test(url || "")) return true;
-  if (/Failed to load resource: the server responded with a status of 401/.test(text) && (url || "").includes("/api/admin/login")) return true;
-  // Seed product photos are not in public/ yet (storefront asset gap, reported separately).
-  if (/\/images\/lk\/products\//.test(url || "") || /\/images\/lk\/products\//.test(text)) return true;
+/** Failed requests that are expected and not the admin's fault. */
+function isExpectedFailure(url, status) {
+  // The wrong-password step gets a 401 from /api/admin/login on purpose; after sign-out the test probes /api/orders.
+  if (status === 401 && (url.includes("/api/admin/login") || url.includes("/api/orders"))) return true;
+  // Seed product + category photos (/images/lk/...) are not in public/ yet (asset gap, reported separately).
+  if (status === 404 && url.includes("/images/lk/")) return true;
+  // next/image optimiser answers 400/404 for those same missing seed files.
+  if ((status === 400 || status === 404) && url.includes("/_next/image") && url.includes("%2Fimages%2Flk%2F")) return true;
   return false;
 }
+// Browser "Failed to load resource" console lines are covered by the response listener (it knows the URL).
+const isResourceNoise = (text) => /^Failed to load resource/.test(text);
 
 async function run(width) {
   console.log(`\n=== ${width}px ===`);
@@ -91,12 +94,12 @@ async function run(width) {
     const t = m.text();
     const url = m.location()?.url || "";
     if (/hydrat/i.test(t)) problems.push(`hydration: ${t.slice(0, 200)}`);
-    else if (m.type() === "error" && !isExpectedConsole(t, url)) problems.push(`console: ${t.slice(0, 200)} @ ${page.url()}`);
+    else if (m.type() === "error" && !isResourceNoise(t)) problems.push(`console: ${t.slice(0, 200)} @ ${page.url()} ${url}`);
   });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message.slice(0, 200)} @ ${page.url()}`));
   page.on("response", (r) => {
     const u = r.url();
-    if (r.status() >= 500 && u.startsWith(BASE)) problems.push(`HTTP ${r.status()} ${u}`);
+    if (r.status() >= 400 && u.startsWith(BASE) && !isExpectedFailure(u, r.status())) problems.push(`HTTP ${r.status()} ${u} (on ${page.url()})`);
   });
 
   const shot = (name, opts = {}) => page.screenshot({ path: path.join(SHOTS, `${name}-${width}.png`), fullPage: true, ...opts });
@@ -258,7 +261,8 @@ async function orderFixture() {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const problems = [];
-  page.on("console", (m) => { if (m.type() === "error" && !isExpectedConsole(m.text(), m.location()?.url)) problems.push(m.text().slice(0, 200)); if (/hydrat/i.test(m.text())) problems.push("hydration: " + m.text().slice(0, 200)); });
+  page.on("response", (r) => { if (r.status() >= 400 && r.url().startsWith(BASE) && !isExpectedFailure(r.url(), r.status())) problems.push(`HTTP ${r.status()} ${r.url()}`); });
+  page.on("console", (m) => { if (m.type() === "error" && !isResourceNoise(m.text())) problems.push(m.text().slice(0, 200)); if (/hydrat/i.test(m.text())) problems.push("hydration: " + m.text().slice(0, 200)); });
   page.on("pageerror", (e) => problems.push("pageerror: " + e.message.slice(0, 200)));
 
   const login = await page.request.post(`${BASE}/api/admin/login`, { data: { email: EMAIL, password: PASSWORD } });
