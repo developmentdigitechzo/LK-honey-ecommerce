@@ -29,7 +29,7 @@ export interface ProductImageProps {
  * right picture, with no client manifest request and no swap. The onError path only covers remote/uploaded URLs
  * that break later.
  *
- * The drawn jar is an illustration, never a photo of the real LK pack, and says so on screen.
+ * The drawn jar and the bundled generated artwork are illustrations, never photos of the real LK pack, and say so on screen.
  */
 export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw, 25vw", priority, className = "", showIllustrationLabel = true }: ProductImageProps) {
   const [failed, setFailed] = useState(false);
@@ -56,5 +56,16 @@ export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw
       </span>
     );
   }
-  return <Image ref={imgRef} src={src!} unoptimized={isRemoteImage(src)} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />;
+  // Generated artwork shipped with the app (not a photo of the real pack) is tagged until real photography replaces it.
+  const generated = showIllustrationLabel && src!.startsWith("/images/lk/products/");
+  return (
+    <>
+      <Image ref={imgRef} src={src!} unoptimized={isRemoteImage(src)} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />
+      {generated && (
+        <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
+          Illustrative image
+        </span>
+      )}
+    </>
+  );
 }

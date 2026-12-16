@@ -101,3 +101,14 @@ The HIGH, M and L items were fixed in `c2c6307` and later tests; HIGH-1 (orders 
 ## 8. Not verified in this pass
 
 Nothing was built (`next build` is not run here) and no screen was opened at 375 px. The UI copy edits (account empty state, Reorder text, blog and popup placeholders) and the `unoptimized` image prop are covered by source-level tests only. Do a visual check of `/account`, `/track-order` and the home page before release.
+
+## Generated product artwork (added with the scroll hero)
+- `public/images/lk/products/{eucalyptus,wild-forest,kashmir-saffron}-honey.webp` and the hero layers in
+  `public/images/hero/` are generated/composited artwork built from the client's label design. They are tagged
+  "Illustrative image" on the product page and "Illustrative artwork" in the hero. Replace with real photography and
+  drop the tag (`ProductImage.tsx`, `generated`) once it is available.
+- **Label vs. catalogue mismatch:** every generated jar shows "Net Wt. 1200g", but the catalogue sells 500 g and 1 kg
+  packs. Confirm the real pack sizes with Kishore, then regenerate the artwork or change the catalogue.
+- The labels also print "100% PURE & NATURAL". That is the client's own packaging text; site copy must not repeat
+  purity claims until certificates are supplied (see `CLIENT_PENDING_INFORMATION.md`).
+- Honey Mixed Nuts still uses the drawn jar fallback (no artwork yet).
