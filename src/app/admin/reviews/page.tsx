@@ -1,528 +1,303 @@
 "use client";
-import React, { useState, useEffect } from "react";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { VStack } from "@astryxdesign/core/VStack";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { Selector } from "@astryxdesign/core/Selector";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Card as AxCard } from "@astryxdesign/core/Card";
+import { Eye, EyeOff, MessageSquare, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import {
-  Star,
-  Trash2,
-  Plus,
-  Search,
-  CheckCircle,
-  Eye,
-  EyeOff,
-  Filter,
-  MessageSquare,
-  Sparkles,
-  X,
-  AlertCircle,
-  RefreshCw,
-} from "lucide-react";
-import { ReviewItem } from "@/lib/reviews-store";
+import { Drawer, PageHead, Tabs, LoadingState, ErrorState, useApi } from "@/components/admin/ui";
+import { KpiTile } from "@/components/admin/widgets";
+import type { ReviewItem } from "@/lib/reviews-store";
+
+type TabKey = "pending" | "approved" | "all";
+const SOURCES = ["WhatsApp", "Phone call", "In person", "Instagram / Facebook", "Google", "Other"];
+
+const stars = (n: number) => `${n} of 5 stars`;
 
 export default function AdminReviewsPage() {
-  const [reviews, setReviews] = useState<ReviewItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterRating, setFilterRating] = useState<number | "all">("all");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const { call, say } = useApi();
+  const [reviews, setReviews] = useState<ReviewItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+  const [tab, setTab] = useState<TabKey>("pending");
+  const [rating, setRating] = useState("all");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<ReviewItem | null>(null);
+  const [busyId, setBusyId] = useState("");
+  const [adding, setAdding] = useState(false);
 
-  // Add Review Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
-
-  // New review form
-  const [name, setName] = useState("");
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-
-  // Fetch reviews
-  const loadReviews = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
+    setError("");
     try {
-      const res = await fetch("/api/reviews");
-      const data = await res.json();
-      if (data.success && data.reviews) {
-        setReviews(data.reviews);
-      }
-    } catch (err) {
-      console.error("Failed to load reviews:", err);
-    } finally {
-      setLoading(false);
+      const r = await fetch("/api/reviews", { cache: "no-store" }).then((x) => x.json());
+      if (!r?.success) throw new Error(r?.error || "Could not load reviews.");
+      setReviews(r.reviews || []);
+    } catch (e: any) {
+      setError(e.message || "Could not load reviews.");
     }
-  };
-
-  useEffect(() => {
-    loadReviews();
   }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  // Show Toast
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(""), 3000);
-  };
+  const counts = useMemo(() => {
+    const list = reviews || [];
+    return { all: list.length, pending: list.filter((r) => r.status !== "approved").length, approved: list.filter((r) => r.status === "approved").length };
+  }, [reviews]);
 
-  // Delete Review ("del pandra option")
-  const handleDelete = async (id: string) => {
-    try {
-      const res = await fetch(`/api/reviews?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (data.success) {
-        setReviews((prev) => prev.filter((r) => r.id !== id));
-        showToast("Review deleted successfully!");
-        setDeleteConfirmId(null);
-      } else {
-        alert(data.error || "Failed to delete review");
-      }
-    } catch (err) {
-      console.error("Delete failed:", err);
-      alert("Error deleting review");
+  // The average only counts reviews that are live on the site; with none there is nothing to average.
+  const avg = useMemo(() => {
+    const live = (reviews || []).filter((r) => r.status === "approved");
+    return live.length ? (live.reduce((a, r) => a + r.rating, 0) / live.length).toFixed(1) : "—";
+  }, [reviews]);
+
+  const shown = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return (reviews || []).filter((r) => {
+      if (tab === "pending" && r.status === "approved") return false;
+      if (tab === "approved" && r.status !== "approved") return false;
+      if (rating !== "all" && r.rating !== Number(rating)) return false;
+      if (!term) return true;
+      return [r.name, r.comment, r.productName, r.location, r.source].some((v) => (v || "").toLowerCase().includes(term));
+    });
+  }, [reviews, q, tab, rating]);
+
+  const open = reviews?.find((r) => r.id === openId) || null;
+
+  const setStatus = async (r: ReviewItem, status: "approved" | "pending") => {
+    setBusyId(r.id);
+    const res = await call("/api/reviews", { method: "PATCH", body: { id: r.id, status } });
+    setBusyId("");
+    if (res?.review) {
+      setReviews((list) => (list || []).map((x) => (x.id === r.id ? { ...x, ...res.review, source: x.source, addedByAdmin: x.addedByAdmin } : x)));
+      say("ok", status === "approved" ? "Review is now live on the website" : "Review hidden from the website");
     }
   };
 
-  // Toggle Status (Approved <-> Pending/Hidden)
-  const handleToggleStatus = async (review: ReviewItem) => {
-    const newStatus = review.status === "approved" ? "pending" : "approved";
-    try {
-      const res = await fetch("/api/reviews", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: review.id, status: newStatus }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setReviews((prev) =>
-          prev.map((r) => (r.id === review.id ? { ...r, status: newStatus } : r))
-        );
-        showToast(`Review status updated to ${newStatus}`);
-      }
-    } catch (err) {
-      console.error("Status update failed:", err);
+  const remove = async () => {
+    if (!toDelete) return;
+    const r = toDelete;
+    setBusyId(r.id);
+    const res = await call(`/api/reviews?id=${encodeURIComponent(r.id)}`, { method: "DELETE" });
+    setBusyId("");
+    setToDelete(null);
+    if (res) {
+      setReviews((list) => (list || []).filter((x) => x.id !== r.id));
+      setOpenId(null);
+      say("ok", "Review deleted");
     }
   };
-
-  // Handle Add Review
-  const handleAddReview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !comment.trim()) return;
-
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/reviews", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          rating,
-          comment,
-          verified: true,
-          status: "approved",
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success && data.review) {
-        setReviews((prev) => [data.review, ...prev]);
-        showToast("New review added successfully!");
-        setIsAddModalOpen(false);
-        // Reset
-        setName("");
-        setComment("");
-        setRating(5);
-      }
-    } catch (err) {
-      console.error("Create failed:", err);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Filtered Reviews
-  const filtered = reviews.filter((r) => {
-    const matchesSearch =
-      r.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.comment.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (r.productName && r.productName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (r.location && r.location.toLowerCase().includes(searchTerm.toLowerCase()));
-
-    const matchesRating = filterRating === "all" || r.rating === filterRating;
-    const matchesStatus = filterStatus === "all" || r.status === filterStatus;
-
-    return matchesSearch && matchesRating && matchesStatus;
-  });
-
-  // Metrics
-  const totalCount = reviews.length;
-  const avgRating =
-    totalCount > 0
-      ? (reviews.reduce((acc, r) => acc + r.rating, 0) / totalCount).toFixed(1)
-      : "5.0";
-  const fiveStarsCount = reviews.filter((r) => r.rating === 5).length;
-  const approvedCount = reviews.filter((r) => r.status === "approved").length;
 
   return (
-    <AdminShell title="Customer Reviews Management">
-      <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
-        
-        {/* Toast Notification */}
-        {toastMessage && (
-          <div className="fixed top-6 right-6 z-50 bg-ink text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-sm font-semibold animate-in slide-in-from-top-4 duration-200">
-            <CheckCircle className="w-4 h-4" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
+    <AdminShell title="Reviews">
+      <PageHead
+        title="Reviews"
+        sub="Nothing goes live on the website until you approve it"
+        action={
+          <>
+            <Button label="Refresh" variant="ghost" icon={<Icon icon={RefreshCw} />} onClick={load} />
+            <Button label="Add a review" variant="primary" icon={<Icon icon={Plus} />} onClick={() => setAdding(true)} />
+          </>
+        }
+      />
 
-        {/* ── Top Header Bar ── */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100/80 text-honey-deep text-xs font-bold uppercase tracking-wider">
-                Store Social Proof
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">
-              Customer Reviews
-            </h1>
-            <p className="text-stone-500 text-xs sm:text-sm mt-0.5">
-              Manage testimonials displayed in the 2-row scrolling marquee on the homepage.
-            </p>
-          </div>
+      {reviews && (
+        <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={3}>
+          <KpiTile label="Waiting for approval" value={counts.pending} icon={EyeOff} />
+          <KpiTile label="Live on the website" value={counts.approved} icon={Eye} />
+          <KpiTile label="Average (live reviews)" value={avg} icon={Star} hint={counts.approved ? `from ${counts.approved} review${counts.approved === 1 ? "" : "s"}` : "No live reviews yet"} />
+        </Grid>
+      )}
 
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={loadReviews}
-              className="p-2.5 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-600 transition-colors cursor-pointer"
-              title="Refresh"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            </button>
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add New Review</span>
-            </button>
-          </div>
-        </div>
+      <TextInput label="Search reviews" isLabelHidden placeholder="Customer, product or comment" startIcon="search" value={q} onChange={setQ} hasClear width="100%" inputMode="search" />
+      <Tabs
+        value={tab}
+        onChange={(k) => setTab(k as TabKey)}
+        tabs={[
+          { key: "pending", label: "Needs approval", count: counts.pending },
+          { key: "approved", label: "Live", count: counts.approved },
+          { key: "all", label: "All", count: counts.all },
+        ]}
+      />
+      <Selector
+        label="Rating"
+        isLabelHidden
+        value={rating}
+        onChange={(v) => setRating(v || "all")}
+        options={[
+          { value: "all", label: "All ratings" },
+          ...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} star${n === 1 ? "" : "s"}` })),
+        ]}
+      />
 
-        {/* ── Analytics KPI Cards ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-stone-200/80 shadow-2xs">
-            <p className="text-xs text-stone-500 font-medium">Total Reviews</p>
-            <p className="text-2xl sm:text-3xl font-bold text-stone-900 mt-1">{totalCount}</p>
-            <span className="text-[11px] text-emerald-700 font-semibold mt-1 inline-block">
-              Displayed in dual marquee
-            </span>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-stone-200/80 shadow-2xs">
-            <p className="text-xs text-stone-500 font-medium">Average Rating</p>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-2xl sm:text-3xl font-bold text-stone-900">{avgRating}</span>
-              <div className="flex text-amber-400">
-                <Star className="w-5 h-5 fill-amber-400" />
-              </div>
-            </div>
-            <span className="text-[11px] text-stone-400 font-medium mt-1 inline-block">
-              Out of 5.0 stars
-            </span>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-stone-200/80 shadow-2xs">
-            <p className="text-xs text-stone-500 font-medium">5-Star Reviews</p>
-            <p className="text-2xl sm:text-3xl font-bold text-stone-900 mt-1">{fiveStarsCount}</p>
-            <span className="text-[11px] text-emerald-700 font-semibold mt-1 inline-block">
-              {totalCount > 0 ? `${Math.round((fiveStarsCount / totalCount) * 100)}% satisfaction` : "0%"}
-            </span>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-stone-200/80 shadow-2xs">
-            <p className="text-xs text-stone-500 font-medium">Published / Active</p>
-            <p className="text-2xl sm:text-3xl font-bold text-honey-deep mt-1">{approvedCount}</p>
-            <span className="text-[11px] text-stone-400 font-medium mt-1 inline-block">
-              Live on website
-            </span>
-          </div>
-        </div>
-
-        {/* ── Filter & Search Toolbar ── */}
-        <div className="bg-white rounded-2xl p-4 border border-stone-200/80 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-3">
-          {/* Search */}
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search by customer, product, comment..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-honey focus:border-transparent bg-stone-50/50"
-            />
-          </div>
-
-          {/* Filters */}
-          <div className="flex items-center gap-2.5 w-full md:w-auto justify-end">
-            {/* Rating Filter */}
-            <select
-              value={filterRating}
-              onChange={(e) =>
-                setFilterRating(e.target.value === "all" ? "all" : Number(e.target.value))
-              }
-              className="px-3 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700 focus:outline-none"
-            >
-              <option value="all">All Ratings</option>
-              <option value="5">5 Stars only</option>
-              <option value="4">4 Stars</option>
-              <option value="3">3 Stars</option>
-            </select>
-
-            {/* Status Filter */}
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="px-3 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700 focus:outline-none"
-            >
-              <option value="all">All Status</option>
-              <option value="approved">Approved / Live</option>
-              <option value="pending">Pending / Hidden</option>
-            </select>
-          </div>
-        </div>
-
-        {/* ── Reviews Cards / Table List ── */}
-        {loading ? (
-          <div className="bg-white rounded-2xl p-12 text-center border border-stone-200 flex flex-col items-center justify-center">
-            <div className="w-8 h-8 border-2 border-honey-deep border-t-transparent rounded-full animate-spin mb-3" />
-            <p className="text-xs text-stone-500">Loading reviews...</p>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 text-center border border-stone-200 flex flex-col items-center justify-center">
-            <MessageSquare className="w-10 h-10 text-stone-300 mb-3" />
-            <h3 className="font-bold text-stone-700 text-sm">No reviews found</h3>
-            <p className="text-xs text-stone-400 mt-1">
-              Try adjusting your search or add a new review.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filtered.map((rev) => (
-              <div
-                key={rev.id}
-                className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between relative group"
-              >
-                <div>
-                  {/* Top: Stars, Status & Actions */}
-                  <div className="flex items-center justify-between mb-2.5">
-                    <div className="flex text-amber-400 gap-0.5">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`w-3.5 h-3.5 ${
-                            i < rev.rating
-                              ? "fill-amber-400 text-amber-400"
-                              : "text-stone-200"
-                          }`}
-                        />
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {/* Status Toggle Button */}
-                      <button
-                        onClick={() => handleToggleStatus(rev)}
-                        title={rev.status === "approved" ? "Click to Hide" : "Click to Approve"}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
-                          rev.status === "approved"
-                            ? "bg-emerald-50 text-honey-deep hover:bg-emerald-100"
-                            : "bg-amber-50 text-amber-700 hover:bg-amber-100"
-                        }`}
-                      >
-                        {rev.status === "approved" ? (
-                          <>
-                            <Eye className="w-2.5 h-2.5" />
-                            <span>Live</span>
-                          </>
-                        ) : (
-                          <>
-                            <EyeOff className="w-2.5 h-2.5" />
-                            <span>Hidden</span>
-                          </>
-                        )}
-                      </button>
-
-                      {/* Delete Button ("del pandra option") */}
-                      <button
-                        onClick={() => setDeleteConfirmId(rev.id)}
-                        title="Delete Review"
-                        className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Title & Comment */}
-                  {rev.title && (
-                    <h4 className="font-bold text-stone-900 text-sm mb-1 line-clamp-1">
-                      {rev.title}
-                    </h4>
-                  )}
-                  <p className="text-stone-600 text-xs leading-relaxed line-clamp-3 mb-3">
-                    {rev.comment}
-                  </p>
-                </div>
-
-                {/* Bottom Meta */}
-                <div className="pt-3 border-t border-stone-100 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-stone-800">{rev.name}</p>
-                    {rev.location && <p className="text-[10px] text-stone-400">{rev.location}</p>}
-                  </div>
-
-                  <div className="text-right">
-                    {rev.productName && rev.productName !== "Organic Farm Product" && (
-                      <span className="text-[10px] font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100/60 block truncate max-w-[130px]">
-                        {rev.productName}
-                      </span>
-                    )}
-                    <span className="text-[9px] text-stone-400 mt-0.5 block">{rev.date}</span>
-                  </div>
-                </div>
-
-                {/* Delete Confirmation Overlay */}
-                {deleteConfirmId === rev.id && (
-                  <div className="absolute inset-0 bg-white/95 backdrop-blur-2xs rounded-2xl p-4 flex flex-col items-center justify-center text-center z-20 animate-in fade-in duration-150">
-                    <AlertCircle className="w-8 h-8 text-red-500 mb-2" />
-                    <p className="text-xs font-bold text-stone-800 mb-1">
-                      Delete this review?
-                    </p>
-                    <p className="text-[11px] text-stone-500 mb-3">
-                      This action will remove it permanently.
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setDeleteConfirmId(null)}
-                        className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-50"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        onClick={() => handleDelete(rev.id)}
-                        className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-xs"
-                      >
-                        Yes, Delete
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-              </div>
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : !reviews ? (
+        <LoadingState />
+      ) : shown.length === 0 ? (
+        <AxCard>
+          <EmptyState
+            icon={<Icon icon={MessageSquare} size="lg" color="secondary" />}
+            title={reviews.length === 0 ? "No reviews yet" : "No reviews here"}
+            description={
+              reviews.length === 0
+                ? "Reviews customers send from the website appear here for you to approve. You can also add one a customer sent you by WhatsApp."
+                : q || rating !== "all"
+                ? "Try a different search or rating."
+                : tab === "pending"
+                ? "Nothing is waiting for approval."
+                : "No reviews are live yet."
+            }
+          />
+        </AxCard>
+      ) : (
+        <AxCard padding={0}>
+          <List hasDividers>
+            {shown.map((r) => (
+              <ListItem
+                key={r.id}
+                align="start"
+                onClick={() => setOpenId(r.id)}
+                label={`${r.name} · ${stars(r.rating)}`}
+                description={
+                  <VStack gap={1}>
+                    <Text type="supporting" color="secondary" maxLines={2}>{r.comment}</Text>
+                    <HStack gap={1} wrap="wrap">
+                      {r.status === "approved" ? <Badge variant="success" label="Live" /> : <Badge variant="warning" label="Needs approval" />}
+                      {r.verified ? <Badge variant="info" label="Verified purchase" /> : null}
+                      {r.addedByAdmin ? <Badge label={`Added by admin · ${r.source || "no source"}`} /> : null}
+                      {r.productName ? <Badge label={r.productName} /> : null}
+                    </HStack>
+                  </VStack>
+                }
+              />
             ))}
-          </div>
-        )}
+          </List>
+        </AxCard>
+      )}
 
-        {/* ── Add Review Modal ── */}
-        {isAddModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-stone-200 relative animate-in fade-in zoom-in-95 duration-200">
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="absolute top-5 right-5 p-2 rounded-full hover:bg-stone-100 text-stone-400 hover:text-stone-700 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {open && (
+        <Drawer title={open.name} subtitle={`${stars(open.rating)} · ${open.date}`} onClose={() => setOpenId(null)}>
+          <HStack gap={1} wrap="wrap">
+            {open.status === "approved" ? <Badge variant="success" label="Live" /> : <Badge variant="warning" label="Needs approval" />}
+            {open.verified ? <Badge variant="info" label="Verified purchase" /> : <Badge label="Not a verified purchase" />}
+            {open.addedByAdmin ? <Badge label={`Added by admin · ${open.source || "no source"}`} /> : null}
+          </HStack>
+          {open.productName && <Text color="secondary">For: {open.productName}</Text>}
+          {open.location && <Text color="secondary">From: {open.location}</Text>}
+          <Text className="whitespace-pre-wrap break-words">{open.comment}</Text>
+          {open.status === "approved" ? (
+            <Button label="Hide from website" icon={<Icon icon={EyeOff} />} width="100%" isLoading={busyId === open.id} onClick={() => setStatus(open, "pending")} />
+          ) : (
+            <Button label="Approve and show on website" variant="primary" icon={<Icon icon={Eye} />} width="100%" isLoading={busyId === open.id} onClick={() => setStatus(open, "approved")} />
+          )}
+          <Button label="Delete review" variant="ghost" icon={<Icon icon={Trash2} />} width="100%" onClick={() => setToDelete(open)} />
+        </Drawer>
+      )}
 
-              <div className="mb-5">
-                <span className="text-xs font-bold text-honey-deep bg-emerald-50 px-2.5 py-0.5 rounded-full uppercase">
-                  Admin Action
-                </span>
-                <h3 className="font-serif text-2xl font-bold text-stone-900 mt-1">
-                  Add New Review
-                </h3>
-                <p className="text-stone-500 text-xs mt-0.5">
-                  Only add a real review a customer sent you (for example on WhatsApp). It shows on the site straight away.
-                </p>
-              </div>
+      {adding && (
+        <AddReview
+          onClose={() => setAdding(false)}
+          onAdded={(r) => {
+            setReviews((list) => [r, ...(list || [])]);
+            setTab("pending");
+            setAdding(false);
+            say("ok", "Review saved. Approve it when you are ready to show it on the website.");
+          }}
+        />
+      )}
 
-              <form onSubmit={handleAddReview} className="space-y-4">
-                {/* Rating */}
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
-                    Rating (Stars)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setRating(s)}
-                        className="p-1 hover:scale-110 transition-transform cursor-pointer"
-                      >
-                        <Star
-                          className={`w-6 h-6 ${
-                            s <= rating ? "fill-amber-400 text-amber-400" : "text-stone-200"
-                          }`}
-                        />
-                      </button>
-                    ))}
-                    <span className="text-xs font-bold text-stone-700 ml-2">{rating} Stars</span>
-                  </div>
-                </div>
-
-                {/* Name */}
-                <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    Customer Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Priya Venkatesh"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-honey bg-stone-50/50"
-                  />
-                </div>
-
-                {/* Comment */}
-                <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    Your Review *
-                  </label>
-                  <textarea
-                    required
-                    rows={4}
-                    placeholder="Paste the review exactly as the customer wrote it (taste, packaging, delivery)..."
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-honey bg-stone-50/50 resize-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsAddModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="px-5 py-2 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs font-semibold shadow-xs disabled:opacity-50"
-                  >
-                    {submitting ? "Adding..." : "Save Review"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-      </div>
+      <AlertDialog
+        isOpen={!!toDelete}
+        onOpenChange={(o) => !o && setToDelete(null)}
+        title="Delete this review?"
+        description="It is removed from the website and cannot be brought back."
+        actionLabel="Delete"
+        onAction={remove}
+        isActionLoading={!!toDelete && busyId === toDelete.id}
+      />
     </AdminShell>
+  );
+}
+
+function AddReview({ onClose, onAdded }: { onClose: () => void; onAdded: (r: ReviewItem) => void }) {
+  const { call, say } = useApi();
+  const [name, setName] = useState("");
+  const [rating, setRating] = useState("5");
+  const [comment, setComment] = useState("");
+  const [source, setSource] = useState("WhatsApp");
+  const [productName, setProductName] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const errors = {
+    name: name.trim() ? "" : "Enter the customer's name",
+    comment: comment.trim() ? "" : "Enter what the customer said",
+    source: source ? "" : "Say where this came from",
+  };
+  const bad = Object.values(errors).some(Boolean);
+  const st = (k: keyof typeof errors) => (tried && errors[k] ? { type: "error" as const, message: errors[k] } : undefined);
+
+  const save = async () => {
+    setTried(true);
+    if (bad) return;
+    setSaving(true);
+    // `verified` is never sent: a review is only verified when it is tied to a real order id the server can find.
+    const r = await call("/api/reviews", {
+      method: "POST",
+      body: {
+        name: name.trim(),
+        rating: Number(rating),
+        comment: comment.trim(),
+        source,
+        productName: productName.trim() || undefined,
+        verifiedOrderId: orderId.trim() || undefined,
+      },
+    });
+    setSaving(false);
+    if (r?.review) {
+      if (orderId.trim() && !r.review.verified) say("err", "That order ID was not found (or was cancelled), so the review is not marked as a verified purchase.");
+      onAdded(r.review);
+    }
+  };
+
+  return (
+    <Drawer title="Add a review" subtitle="Only add reviews real customers gave you" onClose={onClose}>
+      {tried && bad && <Banner status="error" title="Fix the highlighted fields." collapsible={false} />}
+      <TextInput label="Customer name" value={name} onChange={setName} status={st("name")} width="100%" />
+      <SegmentedControl label="Stars" value={rating} onChange={setRating} layout="fill">
+        {["1", "2", "3", "4", "5"].map((n) => (
+          <SegmentedControlItem key={n} value={n} label={`${n} ★`} />
+        ))}
+      </SegmentedControl>
+      <TextArea label="What they said" value={comment} onChange={setComment} rows={4} maxLength={1000} status={st("comment")} width="100%" />
+      <Selector label="Where did this review come from?" isRequired value={source} onChange={(v) => setSource(v || "")} options={SOURCES.map((s) => ({ value: s, label: s }))} status={st("source")} />
+      <TextInput label="Product" isOptional placeholder="e.g. Wild Forest Honey" value={productName} onChange={setProductName} width="100%" />
+      <TextInput
+        label="Order ID"
+        isOptional
+        description="Only fill this if the customer bought on the website. A real order ID marks the review as a verified purchase."
+        value={orderId}
+        onChange={setOrderId}
+        width="100%"
+      />
+      <Banner status="info" title="It starts as pending" description="You approve it from the list before it shows on the website." collapsible={false} />
+      <Button label="Save review" variant="primary" width="100%" isLoading={saving} onClick={save} />
+    </Drawer>
   );
 }

@@ -6,16 +6,21 @@ import type { AdminRole } from "./session";
  */
 export type Section = "dashboard" | "catalog" | "orders" | "inbox" | "marketing" | "blog" | "settings" | "team";
 
+/** Sentinel for a session whose role is present but not recognised: it gets no access at all. */
+export const NO_ACCESS_ROLE = "none" as AdminRole;
+
 export const ROLE_LABELS: Record<AdminRole, string> = {
   super_admin: "Super Admin",
   manager: "Manager",
   staff: "Staff",
+  [NO_ACCESS_ROLE]: "No access",
 };
 
 export const ROLE_SECTIONS: Record<AdminRole, Section[]> = {
   super_admin: ["dashboard", "catalog", "orders", "inbox", "marketing", "blog", "settings", "team"],
   manager: ["dashboard", "catalog", "orders", "inbox", "marketing", "blog"],
   staff: ["dashboard", "catalog", "orders", "inbox", "blog"],
+  [NO_ACCESS_ROLE]: [],
 };
 
 export const SECTION_LABELS: Record<Section, string> = {
@@ -84,8 +89,14 @@ function match(rules: [string, Section][], pathname: string): Section | null {
   return null;
 }
 
+/**
+ * Fails closed: a role that is present but not one of the known roles (typo, future role, tampered value)
+ * gets NO access. Only a token with no role at all (issued before roles existed) is treated as the owner;
+ * every token created today carries an explicit role.
+ */
 export function roleOf(role?: string | null): AdminRole {
-  return role === "manager" || role === "staff" ? role : "super_admin";
+  if (role === undefined || role === null || role === "") return "super_admin";
+  return role === "super_admin" || role === "manager" || role === "staff" ? role : NO_ACCESS_ROLE;
 }
 
 export function canAccessPage(role: AdminRole, pathname: string): boolean {

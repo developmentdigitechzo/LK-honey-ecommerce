@@ -1,448 +1,207 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { VStack } from "@astryxdesign/core/VStack";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Badge } from "@astryxdesign/core/Badge";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Card as AxCard } from "@astryxdesign/core/Card";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Link } from "@astryxdesign/core/Link";
+import { CheckCircle2, Inbox, MessageCircle, RefreshCw, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import {
-  MessageSquare,
-  Search,
-  Trash2,
-  Eye,
-  Mail,
-  Phone,
-  Clock,
-  CheckCircle2,
-  X,
-  Loader2,
-  RefreshCw,
-  ExternalLink,
-  Reply,
-  Filter,
-  User,
-  Inbox,
-} from "lucide-react";
-import { ContactMessage } from "@/lib/messages-store";
+import { Drawer, PageHead, Tabs, LoadingState, ErrorState, useApi, waLink, waNumber } from "@/components/admin/ui";
+import type { ContactMessage } from "@/lib/messages-store";
 
-const STATUS_BADGE: Record<string, { bg: string; text: string; border: string }> = {
-  New: { bg: "bg-amber-50", text: "text-amber-800", border: "border-amber-200" },
-  Read: { bg: "bg-blue-50", text: "text-blue-800", border: "border-blue-200" },
-  Replied: { bg: "bg-emerald-50", text: "text-emerald-800", border: "border-emerald-200" },
-};
+type Status = ContactMessage["status"];
+type TabKey = "New" | "Read" | "Replied" | "All";
+const TONE: Record<Status, "warning" | "info" | "success"> = { New: "warning", Read: "info", Replied: "success" };
+const initialOf = (name?: string) => (name?.trim()?.[0] || "?").toUpperCase();
 
 export default function AdminMessagesPage() {
-  const [messages, setMessages] = useState<ContactMessage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [selectedMessage, setSelectedMessage] = useState<ContactMessage | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [stats, setStats] = useState({ total: 0, newCount: 0, readCount: 0, repliedCount: 0 });
+  const { call, say } = useApi();
+  const [messages, setMessages] = useState<ContactMessage[] | null>(null);
+  const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+  const [tab, setTab] = useState<TabKey>("New");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<ContactMessage | null>(null);
+  const [busyId, setBusyId] = useState("");
 
-  const fetchMessages = async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
+    setError("");
     try {
-      const res = await fetch("/api/contact");
-      const data = await res.json();
-      if (data.success && Array.isArray(data.messages)) {
-        setMessages(data.messages);
-        if (data.stats) setStats(data.stats);
-      }
-    } catch (err) {
-      console.error("Failed to load contact messages:", err);
-    } finally {
-      setLoading(false);
+      const r = await fetch("/api/contact", { cache: "no-store" }).then((x) => x.json());
+      if (!r?.success || !Array.isArray(r.messages)) throw new Error(r?.error || "Could not load messages.");
+      setMessages(r.messages);
+    } catch (e: any) {
+      setError(e.message || "Could not load messages.");
     }
-  };
-
-  useEffect(() => {
-    fetchMessages();
   }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const handleUpdateStatus = async (id: string, newStatus: "New" | "Read" | "Replied") => {
-    try {
-      const res = await fetch("/api/contact", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status: newStatus }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === id ? { ...m, status: newStatus } : m))
-        );
-        if (selectedMessage && selectedMessage.id === id) {
-          setSelectedMessage((prev) => (prev ? { ...prev, status: newStatus } : null));
-        }
+  const counts = useMemo(() => {
+    const l = messages || [];
+    return { New: l.filter((m) => m.status === "New").length, Read: l.filter((m) => m.status === "Read").length, Replied: l.filter((m) => m.status === "Replied").length, All: l.length };
+  }, [messages]);
+
+  const shown = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return (messages || []).filter((m) => {
+      if (!term && tab !== "All" && m.status !== tab) return false;
+      if (!term) return true;
+      return [m.name, m.email, m.phone, m.topic, m.message].some((v) => (v || "").toLowerCase().includes(term));
+    });
+  }, [messages, q, tab]);
+
+  const open = messages?.find((m) => m.id === openId) || null;
+
+  const setStatus = useCallback(
+    async (m: ContactMessage, status: Status, quiet = false) => {
+      setBusyId(m.id);
+      const r = await call("/api/contact", { method: "PUT", body: { id: m.id, status } });
+      setBusyId("");
+      if (r) {
+        setMessages((list) => (list || []).map((x) => (x.id === m.id ? { ...x, status } : x)));
+        if (!quiet) say("ok", `Marked ${status.toLowerCase()}`);
       }
-    } catch (err) {
-      console.error("Failed to update status:", err);
-    }
+    },
+    [call, say]
+  );
+
+  const openMessage = (m: ContactMessage) => {
+    setOpenId(m.id);
+    if (m.status === "New") setStatus(m, "Read", true);
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete inquiry from "${name}"?`)) return;
-
-    setDeletingId(id);
-    try {
-      const res = await fetch(`/api/contact?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (data.success) {
-        setMessages((prev) => prev.filter((m) => m.id !== id));
-        if (selectedMessage?.id === id) setSelectedMessage(null);
-      }
-    } catch (err) {
-      console.error("Failed to delete message:", err);
-    } finally {
-      setDeletingId(null);
+  const remove = async () => {
+    if (!toDelete) return;
+    const m = toDelete;
+    setBusyId(m.id);
+    const r = await call(`/api/contact?id=${encodeURIComponent(m.id)}`, { method: "DELETE" });
+    setBusyId("");
+    setToDelete(null);
+    if (r) {
+      setMessages((list) => (list || []).filter((x) => x.id !== m.id));
+      setOpenId(null);
+      say("ok", "Message deleted");
     }
   };
-
-  const handleOpenMessage = (msg: ContactMessage) => {
-    setSelectedMessage(msg);
-    if (msg.status === "New") {
-      handleUpdateStatus(msg.id, "Read");
-    }
-  };
-
-  const filteredMessages = messages.filter((m) => {
-    const matchesSearch =
-      m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.email.toLowerCase().includes(search.toLowerCase()) ||
-      (m.phone && m.phone.includes(search)) ||
-      (m.topic && m.topic.toLowerCase().includes(search.toLowerCase())) ||
-      m.message.toLowerCase().includes(search.toLowerCase());
-
-    const matchesStatus = statusFilter === "All" || m.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
 
   return (
-    <AdminShell title="Inquiries">
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-primary">Customer Inquiries & Messages</h1>
-            <p className="text-sm text-stone-500">
-              Messages received from the storefront contact form in real-time.
-            </p>
-          </div>
-          <button
-            onClick={fetchMessages}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-stone-200 text-stone-700 hover:text-honey-deep text-xs font-semibold shadow-xs transition cursor-pointer self-start sm:self-auto"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </button>
-        </div>
+    <AdminShell title="Messages">
+      <PageHead
+        title="Messages"
+        sub={messages ? `${counts.New} new · ${counts.All} in total` : "Questions sent from the website contact form"}
+        action={<Button label="Refresh" variant="ghost" icon={<Icon icon={RefreshCw} />} onClick={load} />}
+      />
 
-        {/* Stats Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
-              <Inbox className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Total Messages</p>
-              <p className="text-xl font-bold text-primary">{messages.length}</p>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-              <MessageSquare className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">New Inquiries</p>
-              <p className="text-xl font-bold text-amber-700">
-                {messages.filter((m) => m.status === "New").length}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-              <Eye className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Read</p>
-              <p className="text-xl font-bold text-blue-700">
-                {messages.filter((m) => m.status === "Read").length}
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-honey-deep flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Replied</p>
-              <p className="text-xl font-bold text-honey-deep">
-                {messages.filter((m) => m.status === "Replied").length}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Filters & Search */}
-        <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
-            <input
-              type="text"
-              placeholder="Search by name, email, phone, topic..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-honey-deep focus:bg-white"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Filter className="w-4 h-4 text-stone-400 shrink-0" />
-            <span className="text-xs font-bold text-stone-600">Status:</span>
-            <div className="flex bg-stone-100 p-1 rounded-xl text-xs">
-              {["All", "New", "Read", "Replied"].map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                    statusFilter === st
-                      ? "bg-white text-honey-deep shadow-xs"
-                      : "text-stone-600 hover:text-stone-900"
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Inquiries Table / List */}
-        <div className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden shadow-xs">
-          {loading ? (
-            <div className="p-16 text-center text-stone-400">
-              <Loader2 className="w-7 h-7 animate-spin text-honey-deep mx-auto mb-2" />
-              <span className="text-xs">Loading customer inquiries...</span>
-            </div>
-          ) : filteredMessages.length === 0 ? (
-            <div className="p-16 text-center text-stone-400 space-y-2">
-              <MessageSquare className="w-10 h-10 text-stone-300 mx-auto" />
-              <p className="text-sm font-semibold text-stone-600">No contact messages found</p>
-              <p className="text-xs text-stone-400 max-w-sm mx-auto">
-                When customers submit the contact form on your storefront, their inquiries will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-stone-50 border-b border-stone-200 text-stone-600 font-bold uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3 px-4">Customer</th>
-                    <th className="py-3 px-3">Contact</th>
-                    <th className="py-3 px-3">Topic</th>
-                    <th className="py-3 px-4">Message Snippet</th>
-                    <th className="py-3 px-3">Received</th>
-                    <th className="py-3 px-3 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100 bg-white">
-                  {filteredMessages.map((msg) => {
-                    const badge = STATUS_BADGE[msg.status] || STATUS_BADGE.New;
-
-                    return (
-                      <tr
-                        key={msg.id}
-                        className={`hover:bg-stone-50/70 transition cursor-pointer ${
-                          msg.status === "New" ? "bg-amber-50/20 font-medium" : ""
-                        }`}
-                        onClick={() => handleOpenMessage(msg)}
-                      >
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-ink/10 text-honey-deep font-bold flex items-center justify-center shrink-0">
-                              {msg.name[0].toUpperCase()}
-                            </div>
-                            <span className="font-bold text-primary">{msg.name}</span>
-                          </div>
-                        </td>
-
-                        <td className="py-3.5 px-3 space-y-0.5">
-                          <div className="flex items-center gap-1.5 text-stone-600">
-                            <Mail className="w-3 h-3 text-stone-400" />
-                            <span>{msg.email}</span>
-                          </div>
-                          {msg.phone && (
-                            <div className="flex items-center gap-1.5 text-stone-500">
-                              <Phone className="w-3 h-3 text-stone-400" />
-                              <span>{msg.phone}</span>
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-3">
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700">
-                            {msg.topic || "General"}
-                          </span>
-                        </td>
-
-                        <td className="py-3.5 px-4 max-w-xs">
-                          <p className="text-stone-600 truncate">{msg.message}</p>
-                        </td>
-
-                        <td className="py-3.5 px-3 text-stone-400 font-mono text-[11px] whitespace-nowrap">
-                          {msg.date}
-                        </td>
-
-                        <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                          <select
-                            value={msg.status}
-                            onChange={(e) =>
-                              handleUpdateStatus(msg.id, e.target.value as "New" | "Read" | "Replied")
-                            }
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${badge.bg} ${badge.text} ${badge.border}`}
-                          >
-                            <option value="New">New</option>
-                            <option value="Read">Read</option>
-                            <option value="Replied">Replied</option>
-                          </select>
-                        </td>
-
-                        <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => handleOpenMessage(msg)}
-                              className="p-1.5 text-stone-400 hover:text-honey-deep hover:bg-emerald-50 rounded-lg transition cursor-pointer"
-                              title="View details"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(msg.id, msg.name)}
-                              disabled={deletingId === msg.id}
-                              className="p-1.5 text-stone-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition"
-                              title="Delete inquiry"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── View Inquiry Modal ── */}
-      {selectedMessage && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95">
-            {/* Modal Header */}
-            <div className="bg-ink text-white px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-emerald-200" />
-                <h3 className="font-serif font-bold text-base">Customer Inquiry Details</h3>
-              </div>
-              <button
-                onClick={() => setSelectedMessage(null)}
-                className="p-1 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Content */}
-            <div className="p-6 space-y-4">
-              <div className="flex items-start justify-between pb-3 border-b border-stone-100">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-honey-deep font-bold text-xl flex items-center justify-center">
-                    {selectedMessage.name[0].toUpperCase()}
-                  </div>
-                  <div>
-                    <h4 className="font-serif font-bold text-base text-primary">
-                      {selectedMessage.name}
-                    </h4>
-                    <p className="text-xs text-stone-400 flex items-center gap-1 mt-0.5">
-                      <Clock className="w-3.5 h-3.5" /> Received on {selectedMessage.date}
-                    </p>
-                  </div>
-                </div>
-
-                <span
-                  className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                    STATUS_BADGE[selectedMessage.status]?.bg || "bg-stone-50"
-                  } ${STATUS_BADGE[selectedMessage.status]?.text || "text-stone-700"}`}
-                >
-                  {selectedMessage.status}
-                </span>
-              </div>
-
-              {/* Contact Information Card */}
-              <div className="bg-stone-50 rounded-2xl p-4 text-xs space-y-2 border border-stone-200/60">
-                <div className="flex items-center justify-between">
-                  <span className="text-stone-500 flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-stone-400" /> Email:
-                  </span>
-                  <a
-                    href={`mailto:${selectedMessage.email}`}
-                    className="font-semibold text-honey-deep hover:underline"
-                  >
-                    {selectedMessage.email}
-                  </a>
-                </div>
-
-                {selectedMessage.phone && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-stone-500 flex items-center gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-stone-400" /> Mobile:
-                    </span>
-                    <a
-                      href={`tel:${selectedMessage.phone}`}
-                      className="font-semibold text-stone-800 hover:underline"
-                    >
-                      +91 {selectedMessage.phone}
-                    </a>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between">
-                  <span className="text-stone-500">Topic / Category:</span>
-                  <span className="font-bold text-stone-800 bg-white px-2.5 py-0.5 rounded-md border border-stone-200">
-                    {selectedMessage.topic || "General Inquiry"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Message Content */}
-              <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-2">
-                  Customer Message
-                </label>
-                <div className="p-4 rounded-2xl bg-emerald-50/30 border border-emerald-100 text-stone-800 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap min-h-[100px]">
-                  {selectedMessage.message}
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="bg-stone-50 px-6 py-3.5 border-t border-stone-100 flex items-center justify-end">
-              <button
-                onClick={() => setSelectedMessage(null)}
-                className="px-5 py-2 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs font-bold transition shadow-xs cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+      <TextInput label="Search messages" isLabelHidden placeholder="Name, phone, email or message" startIcon="search" value={q} onChange={setQ} hasClear width="100%" inputMode="search" />
+      {!q && (
+        <Tabs
+          value={tab}
+          onChange={(k) => setTab(k as TabKey)}
+          tabs={[
+            { key: "New", label: "New", count: counts.New },
+            { key: "Read", label: "Read", count: counts.Read },
+            { key: "Replied", label: "Replied", count: counts.Replied },
+            { key: "All", label: "All", count: counts.All },
+          ]}
+        />
       )}
+
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : !messages ? (
+        <LoadingState />
+      ) : shown.length === 0 ? (
+        <AxCard>
+          <EmptyState
+            icon={<Icon icon={Inbox} size="lg" color="secondary" />}
+            title={messages.length === 0 ? "No messages yet" : q ? "No messages match" : tab === "New" ? "No new messages" : "No messages here"}
+            description={messages.length === 0 ? "When a customer writes to you from the website, the message shows up here." : q ? "Try a different name or phone number." : "Messages move here as you update them."}
+          />
+        </AxCard>
+      ) : (
+        <AxCard padding={0}>
+          <List hasDividers>
+            {shown.map((m) => (
+              <ListItem
+                key={m.id}
+                align="start"
+                onClick={() => openMessage(m)}
+                label={<Text weight={m.status === "New" ? "bold" : "medium"} maxLines={1}>{m.name || "Customer"}</Text>}
+                description={
+                  <VStack gap={1}>
+                    <Text type="supporting" color="secondary" maxLines={2}>{m.message}</Text>
+                    <HStack gap={1} wrap="wrap">
+                      <Badge variant={TONE[m.status] || "neutral"} label={m.status} />
+                      {m.topic ? <Badge label={m.topic} /> : null}
+                      <Text type="supporting" color="secondary">{m.date}</Text>
+                    </HStack>
+                  </VStack>
+                }
+              />
+            ))}
+          </List>
+        </AxCard>
+      )}
+
+      {open && (
+        <Drawer title={open.name || "Customer"} subtitle={`${initialOf(open.name)} · received ${open.date}`} onClose={() => setOpenId(null)}>
+          <HStack gap={1} wrap="wrap">
+            <Badge variant={TONE[open.status] || "neutral"} label={open.status} />
+            {open.topic ? <Badge label={open.topic} /> : null}
+          </HStack>
+          <MetadataList>
+            <MetadataListItem label="Email">
+              <Link href={`mailto:${open.email}`}>{open.email}</Link>
+            </MetadataListItem>
+            {open.phone ? (
+              <MetadataListItem label="Phone">
+                <Link href={`tel:+${waNumber(open.phone)}`}>{open.phone}</Link>
+              </MetadataListItem>
+            ) : null}
+          </MetadataList>
+          <Text className="whitespace-pre-wrap break-words">{open.message}</Text>
+          {open.phone && (
+            <Button
+              label="Reply on WhatsApp"
+              variant="primary"
+              icon={<Icon icon={MessageCircle} />}
+              width="100%"
+              href={waLink(open.phone, `Hi ${open.name || ""}, thank you for contacting LK Honey Products.`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => open.status !== "Replied" && setStatus(open, "Replied", true)}
+            />
+          )}
+          {open.status !== "Replied" ? (
+            <Button label="Mark as replied" icon={<Icon icon={CheckCircle2} />} width="100%" isLoading={busyId === open.id} onClick={() => setStatus(open, "Replied")} />
+          ) : (
+            <Button label="Mark as new again" width="100%" isLoading={busyId === open.id} onClick={() => setStatus(open, "New")} />
+          )}
+          <Button label="Delete message" variant="ghost" icon={<Icon icon={Trash2} />} width="100%" onClick={() => setToDelete(open)} />
+        </Drawer>
+      )}
+
+      <AlertDialog
+        isOpen={!!toDelete}
+        onOpenChange={(o) => !o && setToDelete(null)}
+        title={`Delete the message from ${toDelete?.name || "this customer"}?`}
+        description="It cannot be brought back."
+        actionLabel="Delete"
+        onAction={remove}
+        isActionLoading={!!toDelete && busyId === toDelete.id}
+      />
     </AdminShell>
   );
 }

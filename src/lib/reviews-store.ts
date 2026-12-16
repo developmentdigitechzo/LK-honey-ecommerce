@@ -16,6 +16,33 @@ export interface ReviewItem {
   date: string;
   verified: boolean;
   status: "approved" | "pending";
+  /** Admin-entered reviews only: where the review came from (WhatsApp, phone, in person...). */
+  source?: string;
+  addedByAdmin?: boolean;
+}
+
+/* Admin-entered review details live in the kv store (no schema change): { id: reviewId, source, addedByAdmin, orderId } */
+const META = "review_meta";
+export type ReviewMeta = { id: string; source: string; addedByAdmin: true; orderId?: string };
+
+export async function setReviewMeta(meta: ReviewMeta): Promise<void> {
+  const { kvPut } = await import("./kv-store");
+  await kvPut(META, meta);
+}
+
+/** Adds source / addedByAdmin to the reviews that have it (admin list only). */
+export async function withReviewMeta(reviews: ReviewItem[]): Promise<ReviewItem[]> {
+  try {
+    const { kvList } = await import("./kv-store");
+    const metas = await kvList<ReviewMeta>(META);
+    const byId = new Map(metas.map((m) => [m.id, m]));
+    return reviews.map((r) => {
+      const m = byId.get(r.id);
+      return m ? { ...r, source: m.source, addedByAdmin: true } : r;
+    });
+  } catch {
+    return reviews;
+  }
 }
 
 const DATA_FILE = dataDir("reviews.json");
@@ -181,6 +208,7 @@ export async function updateReviewInDb(id: string, updates: Partial<ReviewItem>)
 }
 
 export async function deleteReviewFromDb(id: string): Promise<boolean> {
+  import("./kv-store").then((k) => k.kvDelete(META, id)).catch(() => {});
   try {
     const pool = getDbPool();
     if (pool) {

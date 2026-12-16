@@ -1,239 +1,384 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { VStack } from "@astryxdesign/core/VStack";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Button } from "@astryxdesign/core/Button";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { DateTimeInput } from "@astryxdesign/core/DateTimeInput";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Card as AxCard } from "@astryxdesign/core/Card";
+import { ArrowDown, ArrowUp, Megaphone, MessageSquareText, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { Badge, Btn, Card, Field, PageHead, Toggle, inputCls, toLocalInput, fromLocalInput, useApi } from "@/components/admin/ui";
-import { ArrowDown, ArrowUp, Gift, Plus, Trash2, X } from "lucide-react";
+import { Card, Drawer, PageHead, LoadingState, ErrorState, toLocalInput, fromLocalInput, useApi } from "@/components/admin/ui";
 
 type Ann = { id: string; text: string; link?: string; active: boolean; order: number; startAt?: string; endAt?: string };
 type Popup = any;
+type DT = React.ComponentProps<typeof DateTimeInput>["value"];
 
 const TYPE_LABEL: Record<string, string> = { whatsapp_optin: "WhatsApp opt-in", offer: "Offer / coupon", announcement: "Announcement", push_optin: "Browser notifications" };
 const TRIGGER_LABEL = (p: Popup) => (p.trigger === "delay" ? `after ${p.triggerValue}s` : p.trigger === "scroll" ? `at ${p.triggerValue}% scroll` : "on exit intent");
+const PAGES_LABEL: Record<string, string> = { all: "all pages", home: "home page", shop: "shop pages", product: "product pages", custom: "custom pages" };
 
 export default function PopupsAdmin() {
-  const { call, say, ToastView } = useApi();
+  const { call, say } = useApi();
   const [anns, setAnns] = useState<Ann[] | null>(null);
   const [settings, setSettings] = useState({ rotateSeconds: 4, enabled: true });
-  const [newAnn, setNewAnn] = useState({ text: "", link: "" });
+  const [rotate, setRotate] = useState("4");
   const [popups, setPopups] = useState<Popup[] | null>(null);
   const [defaults, setDefaults] = useState<any>(null);
+  const [error, setError] = useState("");
+  const [newAnn, setNewAnn] = useState({ text: "", link: "" });
+  const [editAnn, setEditAnn] = useState<Ann | null>(null);
   const [edit, setEdit] = useState<Popup | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [delAnn, setDelAnn] = useState<Ann | null>(null);
+  const [delPopup, setDelPopup] = useState<Popup | null>(null);
 
   const load = useCallback(async () => {
-    const [a, p] = await Promise.all([call("/api/admin/announcements"), call("/api/admin/popups")]);
-    if (a) { setAnns(a.messages); setSettings(a.settings); }
-    if (p) { setPopups(p.popups); setDefaults(p.defaults); }
-  }, [call]);
-  useEffect(() => { load(); }, [load]);
+    setError("");
+    try {
+      const [a, p] = await Promise.all([
+        fetch("/api/admin/announcements", { cache: "no-store" }).then((x) => x.json()),
+        fetch("/api/admin/popups", { cache: "no-store" }).then((x) => x.json()),
+      ]);
+      if (!a?.success || !p?.success) throw new Error(a?.error || p?.error || "Could not load popups.");
+      setAnns(a.messages);
+      setSettings(a.settings);
+      setRotate(String(a.settings?.rotateSeconds ?? 4));
+      setPopups(p.popups);
+      setDefaults(p.defaults);
+    } catch (e: any) {
+      setError(e.message || "Could not load popups.");
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const saveAnn = async (m: Partial<Ann>, msg = "Saved") => {
+  const saveAnn = async (m: Partial<Ann>, msg: string) => {
+    setBusy(`ann-${m.id || "new"}`);
     const r = await call("/api/admin/announcements", { body: { message: m } });
-    if (r) { say("ok", msg); load(); }
+    setBusy("");
+    if (r) {
+      say("ok", msg);
+      await load();
+    }
     return r;
   };
+
   const move = async (i: number, d: number) => {
     if (!anns) return;
     const ids = anns.map((a) => a.id);
     const j = i + d;
     if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j], ids[i]];
-    await call("/api/admin/announcements", { body: { reorder: ids } });
-    load();
+    setBusy("reorder");
+    const r = await call("/api/admin/announcements", { body: { reorder: ids } });
+    setBusy("");
+    if (r) load();
   };
+
+  // Only say "saved" when the server accepted it; otherwise the switch goes back to what is really saved.
+  const saveSettings = async (next: { rotateSeconds: number; enabled: boolean }, msg: string) => {
+    setBusy("settings");
+    const r = await call("/api/admin/announcements", { body: { settings: next } });
+    setBusy("");
+    if (r) {
+      setSettings(next);
+      setRotate(String(next.rotateSeconds));
+      say("ok", msg);
+    } else {
+      setRotate(String(settings.rotateSeconds));
+    }
+  };
+
   const savePopup = async (p: Popup, msg = "Popup saved") => {
-    setBusy(true);
+    setBusy(`pop-${p.id || "new"}`);
     const r = await call("/api/admin/popups", { body: p });
-    setBusy(false);
-    if (r) { say("ok", msg); load(); }
+    setBusy("");
+    if (r) {
+      say("ok", msg);
+      await load();
+    }
     return r;
   };
 
+  const rotateNum = Math.min(30, Math.max(2, Number(rotate) || 0));
+  const rotateValid = Number(rotate) >= 2 && Number(rotate) <= 30;
+
   return (
-    <AdminShell>
-      <PageHead title="Popups & Announcement Bar" sub="Change the rotating top-bar text and run popups that collect WhatsApp opt-ins or push offers – no code needed. Changes show on the store within a minute." />
+    <AdminShell title="Popups & top bar">
+      <PageHead title="Popups & top bar" sub="The rotating message at the top of the store, and popups that collect WhatsApp sign-ups. Changes show within a minute." />
 
-      <Card
-        title="Announcement bar"
-        action={
-          <div className="flex items-center gap-3 text-xs text-stone-600">
-            <label className="flex items-center gap-2">Rotate every
-              <input type="number" min={2} max={30} className={`${inputCls} !w-16 !min-h-[32px]`} value={settings.rotateSeconds} onChange={(e) => setSettings({ ...settings, rotateSeconds: Number(e.target.value) })} onBlur={() => call("/api/admin/announcements", { body: { settings } })} /> s
-            </label>
-            <span className="flex items-center gap-2">Show bar <Toggle on={settings.enabled} label="Show announcement bar" onChange={async (v) => { setSettings({ ...settings, enabled: v }); await call("/api/admin/announcements", { body: { settings: { ...settings, enabled: v } } }); say("ok", v ? "Bar visible" : "Bar hidden"); }} /></span>
-          </div>
-        }
-      >
-        <div className="rounded-xl overflow-hidden border border-stone-200 mb-4">
-          <div className="bg-gradient-to-r from-honey-deep via-honey-deep to-honey-deep text-white text-center text-xs font-medium py-2 px-3">
-            {anns?.find((a) => a.active)?.text || "No active message yet. Add one below."}
-          </div>
-          <p className="text-[11px] text-stone-400 px-3 py-1.5 bg-stone-50">Live preview · {anns?.filter((a) => a.active).length || 0} active message(s)</p>
-        </div>
-        <ul className="divide-y divide-stone-100">
-          {anns?.map((a, i) => (
-            <li key={a.id} className="py-2.5 flex flex-wrap items-center gap-3">
-              <div className="flex flex-col">
-                <button aria-label="Move up" onClick={() => move(i, -1)} className="p-0.5 text-stone-400 hover:text-honey-deep"><ArrowUp className="w-3.5 h-3.5" /></button>
-                <button aria-label="Move down" onClick={() => move(i, 1)} className="p-0.5 text-stone-400 hover:text-honey-deep"><ArrowDown className="w-3.5 h-3.5" /></button>
-              </div>
-              <input className={`${inputCls} flex-1 min-w-[220px]`} defaultValue={a.text} maxLength={140} onBlur={(e) => e.target.value !== a.text && saveAnn({ ...a, text: e.target.value }, "Message updated")} aria-label="Message text" />
-              <input className={`${inputCls} !w-44`} placeholder="Link (optional)" defaultValue={a.link || ""} onBlur={(e) => e.target.value !== (a.link || "") && saveAnn({ ...a, link: e.target.value || undefined }, "Link updated")} aria-label="Link" />
-              <input type="datetime-local" className={`${inputCls} !w-48`} title="Show until (optional)" defaultValue={toLocalInput(a.endAt)} onBlur={(e) => saveAnn({ ...a, endAt: fromLocalInput(e.target.value) }, "Schedule updated")} aria-label="Show until" />
-              <Toggle on={a.active} label="Active" onChange={(v) => saveAnn({ ...a, active: v }, v ? "Message on" : "Message off")} />
-              <button aria-label="Delete message" onClick={async () => { await call(`/api/admin/announcements?id=${a.id}`, { method: "DELETE" }); load(); }} className="p-2 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50"><Trash2 className="w-4 h-4" /></button>
-            </li>
-          ))}
-        </ul>
-        <div className="flex flex-wrap gap-2 mt-3">
-          <input className={`${inputCls} flex-1 min-w-[220px]`} maxLength={140} placeholder="New message, e.g. Fresh batch of honey now in stock" value={newAnn.text} onChange={(e) => setNewAnn({ ...newAnn, text: e.target.value })} />
-          <input className={`${inputCls} !w-44`} placeholder="/shop (optional link)" value={newAnn.link} onChange={(e) => setNewAnn({ ...newAnn, link: e.target.value })} />
-          <Btn disabled={newAnn.text.trim().length < 3} onClick={async () => { const r = await saveAnn({ text: newAnn.text, link: newAnn.link || undefined, active: true }, "Message added"); if (r) setNewAnn({ text: "", link: "" }); }}><Plus className="w-3.5 h-3.5" /> Add</Btn>
-        </div>
-      </Card>
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : !anns || !popups ? (
+        <LoadingState rows={5} />
+      ) : (
+        <>
+          <Card title="Top bar" padding={4}>
+            <HStack gap={4} wrap="wrap" vAlign="end">
+              <Switch label="Show the top bar" value={settings.enabled} isLoading={busy === "settings"} onChange={(v) => saveSettings({ ...settings, enabled: v }, v ? "Top bar is visible" : "Top bar is hidden")} />
+              <HStack gap={2} vAlign="end">
+                <TextInput label="Change message every (seconds)" description="Between 2 and 30" inputMode="numeric" value={rotate} onChange={(v) => setRotate(v.replace(/\D/g, ""))} status={rotateValid ? undefined : { type: "error", message: "Enter 2 to 30" }} width={150} />
+                <Button label="Save" isDisabled={!rotateValid || rotateNum === settings.rotateSeconds} isLoading={busy === "settings"} onClick={() => saveSettings({ ...settings, rotateSeconds: rotateNum }, "Timing saved")} />
+              </HStack>
+            </HStack>
 
-      <div className="flex items-center justify-between mt-6 mb-3">
-        <h2 className="text-sm font-bold text-primary">Popups</h2>
-        <Btn onClick={() => setEdit({ ...defaults })}><Plus className="w-3.5 h-3.5" /> New popup</Btn>
-      </div>
-      {popups && popups.length === 0 && <Card><p className="text-sm text-stone-500 text-center py-4">No popups yet. Start with the ready-made “WhatsApp welcome offer”.</p></Card>}
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {popups?.map((p) => {
-          const rate = p.views ? Math.round((p.conversions / p.views) * 1000) / 10 : 0;
-          return (
-            <div key={p.id} className="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 flex flex-col gap-3">
-              <div className="flex items-start justify-between gap-2">
-                <div><p className="font-bold text-primary text-sm">{p.name}</p><p className="text-[11px] text-stone-500">{TYPE_LABEL[p.type]} · {TRIGGER_LABEL(p)} · {p.pages} pages</p></div>
-                <Toggle on={p.active} label={`${p.name} live`} onChange={(v) => savePopup({ ...p, active: v }, v ? "Popup is live" : "Popup paused")} />
-              </div>
-              <div className="flex gap-2">{p.active ? <Badge tone="green">Live</Badge> : <Badge>Paused</Badge>}{p.endAt && <Badge tone="blue">until {new Date(p.endAt).toLocaleDateString("en-IN")}</Badge>}</div>
-              <div className="grid grid-cols-3 text-center bg-stone-50 rounded-xl py-2">
-                <div><p className="font-bold text-primary">{p.views}</p><p className="text-[10px] text-stone-400">Views</p></div>
-                <div><p className="font-bold text-primary">{p.conversions}</p><p className="text-[10px] text-stone-400">{p.type === "whatsapp_optin" ? "Opt-ins" : "Clicks"}</p></div>
-                <div><p className="font-bold text-primary">{rate}%</p><p className="text-[10px] text-stone-400">Rate</p></div>
-              </div>
-              <div className="flex gap-2 justify-end mt-auto">
-                <Btn variant="danger" onClick={async () => { if (confirm("Delete this popup?")) { await call(`/api/admin/popups?id=${p.id}`, { method: "DELETE" }); load(); } }}>Delete</Btn>
-                <Btn variant="ghost" onClick={() => setEdit(p)}>Edit</Btn>
-              </div>
+            <div className="overflow-hidden rounded-element border border-border">
+              <div className="bg-ink px-3 py-2 text-center text-xs font-medium text-cream">{anns.find((a) => a.active)?.text || "No active message yet. Add one below."}</div>
             </div>
-          );
-        })}
-      </div>
+            <Text type="supporting" color="secondary">Preview of the first message that is on. {anns.filter((a) => a.active).length} message(s) on.</Text>
 
-      {edit && <PopupEditor p={edit} busy={busy} onClose={() => setEdit(null)} onSave={async (p: Popup) => { const r = await savePopup(p); if (r) setEdit(null); }} />}
-      {ToastView}
+            {anns.length === 0 ? (
+              <EmptyState icon={<Icon icon={Megaphone} size="lg" color="secondary" />} title="No messages yet" description="Add a short message, for example about a fresh batch of honey." />
+            ) : (
+              <List hasDividers>
+                {anns.map((a, i) => (
+                  <ListItem
+                    key={a.id}
+                    align="start"
+                    label={<Text className="break-words">{a.text}</Text>}
+                    description={
+                      <HStack gap={1} wrap="wrap">
+                        {a.active ? <Badge variant="success" label="On" /> : <Badge label="Off" />}
+                        {a.link ? <Badge label={`Link ${a.link}`} /> : null}
+                        {a.endAt ? <Badge variant="info" label={`until ${new Date(a.endAt).toLocaleDateString("en-IN")}`} /> : null}
+                      </HStack>
+                    }
+                    endContent={
+                      <HStack gap={1} vAlign="center" wrap="wrap" hAlign="end">
+                        <Switch label={`${a.text} on`} isLabelHidden value={a.active} isLoading={busy === `ann-${a.id}`} onChange={(v) => saveAnn({ ...a, active: v }, v ? "Message on" : "Message off")} />
+                        <IconButton label="Move up" variant="ghost" icon={<Icon icon={ArrowUp} />} isDisabled={i === 0 || busy === "reorder"} onClick={() => move(i, -1)} />
+                        <IconButton label="Move down" variant="ghost" icon={<Icon icon={ArrowDown} />} isDisabled={i === anns.length - 1 || busy === "reorder"} onClick={() => move(i, 1)} />
+                        <IconButton label="Edit message" variant="ghost" icon={<Icon icon={Pencil} />} onClick={() => setEditAnn(a)} />
+                        <IconButton label="Delete message" variant="ghost" icon={<Icon icon={Trash2} />} onClick={() => setDelAnn(a)} />
+                      </HStack>
+                    }
+                  />
+                ))}
+              </List>
+            )}
+
+            <Grid columns={{ minWidth: 220, repeat: "fill" }} gap={3}>
+              <TextInput label="New message" placeholder="e.g. Fresh batch of honey now in stock" value={newAnn.text} onChange={(v) => setNewAnn({ ...newAnn, text: v })} width="100%" />
+              <TextInput label="Link" isOptional placeholder="/shop" value={newAnn.link} onChange={(v) => setNewAnn({ ...newAnn, link: v })} width="100%" />
+            </Grid>
+            <Button
+              label="Add message"
+              variant="primary"
+              icon={<Icon icon={Plus} />}
+              isDisabled={newAnn.text.trim().length < 3}
+              isLoading={busy === "ann-new"}
+              onClick={async () => {
+                const r = await saveAnn({ text: newAnn.text.trim(), link: newAnn.link.trim() || undefined, active: true }, "Message added");
+                if (r) setNewAnn({ text: "", link: "" });
+              }}
+            />
+          </Card>
+
+          <PageHead title="Popups" action={<Button label="New popup" variant="primary" icon={<Icon icon={Plus} />} onClick={() => setEdit({ ...defaults })} />} />
+          {popups.length === 0 ? (
+            <AxCard>
+              <EmptyState
+                icon={<Icon icon={MessageSquareText} size="lg" color="secondary" />}
+                title="No popups yet"
+                description="A popup can ask visitors for their WhatsApp number or point them to an offer."
+                actions={<Button label="New popup" variant="primary" onClick={() => setEdit({ ...defaults })} />}
+              />
+            </AxCard>
+          ) : (
+            <AxCard padding={0}>
+              <List hasDividers>
+                {popups.map((p) => {
+                  const rate = p.views ? Math.round((p.conversions / p.views) * 1000) / 10 : 0;
+                  return (
+                    <ListItem
+                      key={p.id}
+                      align="start"
+                      label={<Text weight="bold" className="break-words">{p.name}</Text>}
+                      description={
+                        <VStack gap={1}>
+                          <Text type="supporting" color="secondary">
+                            {TYPE_LABEL[p.type] || p.type} · {TRIGGER_LABEL(p)} · {PAGES_LABEL[p.pages] || p.pages}
+                          </Text>
+                          <HStack gap={1} wrap="wrap">
+                            {p.active ? <Badge variant="success" label="Live" /> : <Badge label="Paused" />}
+                            {p.endAt ? <Badge variant="info" label={`until ${new Date(p.endAt).toLocaleDateString("en-IN")}`} /> : null}
+                            <Badge label={`${p.views || 0} views`} />
+                            <Badge label={`${p.conversions || 0} ${p.type === "whatsapp_optin" ? "sign-ups" : "clicks"}`} />
+                            <Badge label={`${rate}%`} />
+                          </HStack>
+                        </VStack>
+                      }
+                      endContent={
+                        <HStack gap={1} vAlign="center">
+                          <Switch label={`${p.name} live`} isLabelHidden value={!!p.active} isLoading={busy === `pop-${p.id}`} onChange={(v) => savePopup({ ...p, active: v }, v ? "Popup is live" : "Popup paused")} />
+                          <IconButton label={`Edit ${p.name}`} variant="ghost" icon={<Icon icon={Pencil} />} onClick={() => setEdit(p)} />
+                          <IconButton label={`Delete ${p.name}`} variant="ghost" icon={<Icon icon={Trash2} />} onClick={() => setDelPopup(p)} />
+                        </HStack>
+                      }
+                    />
+                  );
+                })}
+              </List>
+            </AxCard>
+          )}
+        </>
+      )}
+
+      {editAnn && <AnnEditor ann={editAnn} busy={busy === `ann-${editAnn.id}`} onClose={() => setEditAnn(null)} onSave={async (a) => { const r = await saveAnn(a, "Message updated"); if (r) setEditAnn(null); }} />}
+      {edit && <PopupEditor p={edit} busy={busy === `pop-${edit.id || "new"}`} onClose={() => setEdit(null)} onSave={async (p) => { const r = await savePopup(p); if (r) setEdit(null); }} />}
+
+      <AlertDialog
+        isOpen={!!delAnn}
+        onOpenChange={(o) => !o && setDelAnn(null)}
+        title="Delete this message?"
+        description={delAnn?.text || ""}
+        actionLabel="Delete"
+        isActionLoading={busy === "del"}
+        onAction={async () => {
+          if (!delAnn) return;
+          setBusy("del");
+          const r = await call(`/api/admin/announcements?id=${encodeURIComponent(delAnn.id)}`, { method: "DELETE" });
+          setBusy("");
+          setDelAnn(null);
+          if (r) {
+            say("ok", "Message deleted");
+            load();
+          }
+        }}
+      />
+      <AlertDialog
+        isOpen={!!delPopup}
+        onOpenChange={(o) => !o && setDelPopup(null)}
+        title={`Delete ${delPopup?.name || "this popup"}?`}
+        description="Visitors stop seeing it and its view counts are lost."
+        actionLabel="Delete"
+        isActionLoading={busy === "del"}
+        onAction={async () => {
+          if (!delPopup) return;
+          setBusy("del");
+          const r = await call(`/api/admin/popups?id=${encodeURIComponent(delPopup.id)}`, { method: "DELETE" });
+          setBusy("");
+          setDelPopup(null);
+          if (r) {
+            say("ok", "Popup deleted");
+            load();
+          }
+        }}
+      />
     </AdminShell>
   );
 }
 
-function PopupEditor({ p: init, onClose, onSave, busy }: any) {
-  const [p, setP] = useState<Popup>(init);
-  const set = (k: string, v: any) => setP((x: any) => ({ ...x, [k]: v }));
+function AnnEditor({ ann, onClose, onSave, busy }: { ann: Ann; onClose: () => void; onSave: (a: Ann) => void; busy: boolean }) {
+  const [text, setText] = useState(ann.text);
+  const [link, setLink] = useState(ann.link || "");
+  const [endAt, setEndAt] = useState(toLocalInput(ann.endAt));
+  const bad = text.trim().length < 3;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-4xl max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-stone-200 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 bg-stone-50/70 shrink-0">
-          <h3 className="text-base font-bold text-primary">
-            {init.id ? "Edit popup" : "New popup"}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl text-stone-400 hover:text-primary hover:bg-stone-200/60 transition cursor-pointer"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <Drawer title="Edit message" onClose={onClose}>
+      <TextInput label="Message" value={text} onChange={setText} status={bad ? { type: "error", message: "Write at least 3 letters" } : undefined} width="100%" />
+      <TextInput label="Link" isOptional placeholder="/shop" value={link} onChange={setLink} width="100%" />
+      <DateTimeInput label="Show until" isOptional description="Empty = no end" value={(endAt || undefined) as DT} onChange={(v) => setEndAt(v || "")} />
+      <Button label="Save message" variant="primary" width="100%" isDisabled={bad} isLoading={busy} onClick={() => onSave({ ...ann, text: text.trim(), link: link.trim() || undefined, endAt: fromLocalInput(endAt) })} />
+    </Drawer>
+  );
+}
 
-        {/* Scrollable Body */}
-        <div className="p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Live Preview */}
-          <div className="lg:col-span-5 lg:sticky lg:top-0">
-            <div className="rounded-2xl bg-honey-tint p-5 border border-border">
-              <div className="bg-white rounded-2xl p-6 shadow-md">
-                <div className="w-10 h-10 rounded-full bg-honey-tint text-honey-deep flex items-center justify-center mb-3">
-                  <Gift className="w-5 h-5" />
-                </div>
-                <p className="font-serif text-lg font-bold text-primary leading-tight">
-                  {p.title || "Headline"}
-                </p>
-                <p className="text-xs text-secondary mt-1.5 leading-relaxed">{p.text}</p>
-                {p.type === "whatsapp_optin" && (
-                  <div className="mt-3 h-9 rounded-lg border border-stone-200 text-xs text-stone-400 flex items-center px-3">
-                    +91 WhatsApp number
-                  </div>
-                )}
-                <div className="mt-3 h-9 rounded-full bg-ink-soft text-white text-xs font-semibold flex items-center justify-center">
-                  {p.buttonText || "Button"}
-                </div>
-              </div>
-              <p className="text-[11px] text-stone-500 mt-2.5 text-center font-medium">
-                Live preview
-              </p>
-            </div>
-          </div>
-
-          {/* Right: Form Fields */}
-          <div className="lg:col-span-7 space-y-3.5">
-        <Field label="Internal name"><input className={inputCls} value={p.name} onChange={(e) => set("name", e.target.value)} /></Field>
-        <Field label="Type">
-          <select className={inputCls} value={p.type} onChange={(e) => set("type", e.target.value)}>
-            <option value="whatsapp_optin">WhatsApp opt-in (collects number + consent)</option>
-            <option value="offer">Offer / coupon (button to a page)</option>
-            <option value="announcement">Announcement (button to a page)</option>
-            <option value="push_optin">Browser notifications (asks to allow alerts)</option>
-          </select>
-        </Field>
-        <Field label="Headline"><input className={inputCls} maxLength={70} value={p.title} onChange={(e) => set("title", e.target.value)} /></Field>
-        <Field label="Text"><textarea rows={3} className={`${inputCls} py-2`} maxLength={260} value={p.text} onChange={(e) => set("text", e.target.value)} /></Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Button text"><input className={inputCls} maxLength={30} value={p.buttonText} onChange={(e) => set("buttonText", e.target.value)} /></Field>
-          <Field label="Coupon code (optional)"><input className={inputCls} value={p.couponCode || ""} onChange={(e) => set("couponCode", e.target.value.toUpperCase())} /></Field>
-        </div>
-        {p.type !== "whatsapp_optin" && p.type !== "push_optin" && <Field label="Button link"><input className={inputCls} placeholder="/shop" value={p.buttonLink || ""} onChange={(e) => set("buttonLink", e.target.value)} /></Field>}
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Show">
-            <select className={inputCls} value={p.trigger} onChange={(e) => set("trigger", e.target.value)}>
-              <option value="delay">After a delay</option><option value="scroll">After scrolling</option><option value="exit">When leaving (exit intent)</option>
-            </select>
-          </Field>
-          {p.trigger !== "exit" && <Field label={p.trigger === "delay" ? "Seconds" : "Scroll %"}><input type="number" className={inputCls} value={p.triggerValue} onChange={(e) => set("triggerValue", Number(e.target.value))} /></Field>}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Pages">
-            <select className={inputCls} value={p.pages} onChange={(e) => set("pages", e.target.value)}>
-              <option value="all">All pages</option><option value="home">Home only</option><option value="shop">Shop & categories</option><option value="product">Product pages</option><option value="custom">Custom paths</option>
-            </select>
-          </Field>
-          <Field label="Visitors">
-            <select className={inputCls} value={p.audience} onChange={(e) => set("audience", e.target.value)}>
-              <option value="all">Everyone</option><option value="new">First visit</option><option value="returning">Returning</option>
-            </select>
-          </Field>
-        </div>
-        {p.pages === "custom" && <Field label="Paths (comma separated)" hint="e.g. /blog, /shop"><input className={inputCls} value={p.customPaths || ""} onChange={(e) => set("customPaths", e.target.value)} /></Field>}
-        <Field label="Show again after (days)" hint="0 = once per visit"><input type="number" min={0} className={inputCls} value={p.frequencyDays} onChange={(e) => set("frequencyDays", Number(e.target.value))} /></Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Start (optional)"><input type="datetime-local" className={inputCls} value={toLocalInput(p.startAt)} onChange={(e) => set("startAt", fromLocalInput(e.target.value))} /></Field>
-          <Field label="End (optional)"><input type="datetime-local" className={inputCls} value={toLocalInput(p.endAt)} onChange={(e) => set("endAt", fromLocalInput(e.target.value))} /></Field>
-        </div>
-        <label className="flex items-center justify-between text-sm text-stone-700">Live on the store <Toggle on={!!p.active} label="Live" onChange={(v) => set("active", v)} /></label>
-        <div className="flex gap-2 justify-end pt-2 border-t border-stone-100">
-          <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-          <Btn busy={busy} onClick={() => onSave(p)}>Save popup</Btn>
-        </div>
-          </div>
-        </div>
+function PopupEditor({ p: init, onClose, onSave, busy }: { p: Popup; onClose: () => void; onSave: (p: Popup) => void; busy: boolean }) {
+  const [p, setP] = useState<Popup>({ ...init, triggerValue: String(init.triggerValue ?? ""), frequencyDays: String(init.frequencyDays ?? "") });
+  const set = (k: string, v: any) => setP((x: any) => ({ ...x, [k]: v }));
+  const digits = (v: string) => v.replace(/\D/g, "");
+  const bad = !String(p.name || "").trim() || !String(p.title || "").trim();
+  const link = p.type !== "whatsapp_optin" && p.type !== "push_optin";
+  return (
+    <Drawer title={init.id ? "Edit popup" : "New popup"} onClose={onClose} width={560}>
+      <div className="rounded-element border border-border bg-honey-tint p-4">
+        <VStack gap={2}>
+          <Text weight="bold">{p.title || "Headline"}</Text>
+          <Text type="supporting" color="secondary">{p.text}</Text>
+          {p.type === "whatsapp_optin" && <span className="flex h-10 items-center rounded-element border border-border bg-surface px-3 text-sm text-secondary">+91 WhatsApp number</span>}
+          <span className="flex h-11 items-center justify-center rounded-element bg-ink text-sm font-semibold text-cream">{p.buttonText || "Button"}</span>
+          <Text type="supporting" color="secondary">Preview</Text>
+        </VStack>
       </div>
-    </div>
+      <TextInput label="Name (for you)" value={p.name || ""} onChange={(v) => set("name", v)} width="100%" status={!String(p.name || "").trim() ? { type: "error", message: "Give it a name" } : undefined} />
+      <Selector
+        label="What does it do?"
+        value={p.type}
+        onChange={(v) => v && set("type", v)}
+        options={[
+          { value: "whatsapp_optin", label: "WhatsApp sign-up (collects number and consent)" },
+          { value: "offer", label: "Offer / coupon (button to a page)" },
+          { value: "announcement", label: "Announcement (button to a page)" },
+          { value: "push_optin", label: "Browser notifications (asks to allow alerts)" },
+        ]}
+      />
+      <TextInput label="Headline" value={p.title || ""} onChange={(v) => set("title", v)} width="100%" status={!String(p.title || "").trim() ? { type: "error", message: "Write a headline" } : undefined} />
+      <TextArea label="Text" rows={3} value={p.text || ""} onChange={(v) => set("text", v)} width="100%" />
+      <Grid columns={{ minWidth: 160, repeat: "fill" }} gap={3}>
+        <TextInput label="Button text" value={p.buttonText || ""} onChange={(v) => set("buttonText", v)} width="100%" />
+        <TextInput label="Coupon code" isOptional value={p.couponCode || ""} onChange={(v) => set("couponCode", v.toUpperCase().replace(/\s/g, ""))} width="100%" />
+      </Grid>
+      {link && <TextInput label="Button link" placeholder="/shop" value={p.buttonLink || ""} onChange={(v) => set("buttonLink", v)} width="100%" />}
+      <Grid columns={{ minWidth: 160, repeat: "fill" }} gap={3}>
+        <Selector
+          label="When does it show?"
+          value={p.trigger}
+          onChange={(v) => v && set("trigger", v)}
+          options={[
+            { value: "delay", label: "After a delay" },
+            { value: "scroll", label: "After scrolling" },
+            { value: "exit", label: "When leaving the page" },
+          ]}
+        />
+        {p.trigger !== "exit" && <TextInput label={p.trigger === "delay" ? "Seconds" : "Scroll %"} inputMode="numeric" value={p.triggerValue} onChange={(v) => set("triggerValue", digits(v))} width="100%" />}
+      </Grid>
+      <Grid columns={{ minWidth: 160, repeat: "fill" }} gap={3}>
+        <Selector
+          label="Pages"
+          value={p.pages}
+          onChange={(v) => v && set("pages", v)}
+          options={[
+            { value: "all", label: "All pages" },
+            { value: "home", label: "Home page only" },
+            { value: "shop", label: "Shop and categories" },
+            { value: "product", label: "Product pages" },
+            { value: "custom", label: "Pages I choose" },
+          ]}
+        />
+        <Selector
+          label="Visitors"
+          value={p.audience}
+          onChange={(v) => v && set("audience", v)}
+          options={[
+            { value: "all", label: "Everyone" },
+            { value: "new", label: "First visit" },
+            { value: "returning", label: "Returning visitors" },
+          ]}
+        />
+      </Grid>
+      {p.pages === "custom" && <TextInput label="Pages" description="Separate with commas, e.g. /blog, /shop" value={p.customPaths || ""} onChange={(v) => set("customPaths", v)} width="100%" />}
+      <TextInput label="Show again after (days)" description="0 = once per visit" inputMode="numeric" value={p.frequencyDays} onChange={(v) => set("frequencyDays", digits(v))} width="100%" />
+      <DateTimeInput label="Start" isOptional value={(toLocalInput(p.startAt) || undefined) as DT} onChange={(v) => set("startAt", fromLocalInput(v || ""))} />
+      <DateTimeInput label="End" isOptional value={(toLocalInput(p.endAt) || undefined) as DT} onChange={(v) => set("endAt", fromLocalInput(v || ""))} />
+      <Switch label="Live on the store" value={!!p.active} onChange={(v) => set("active", v)} />
+      {bad && <Banner status="warning" title="Give it a name and a headline to save." collapsible={false} />}
+      <Button label="Save popup" variant="primary" width="100%" isDisabled={bad} isLoading={busy} onClick={() => onSave({ ...p, triggerValue: Number(p.triggerValue) || 0, frequencyDays: Number(p.frequencyDays) || 0 })} />
+    </Drawer>
   );
 }
