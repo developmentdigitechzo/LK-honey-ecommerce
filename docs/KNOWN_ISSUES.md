@@ -126,3 +126,8 @@ Nothing was built (`next build` is not run here) and no screen was opened at 375
   real devices and screen readers.
 
 - **Nuts story artwork:** the jar layers are AI composites; the label prints "Net Wt. 350gm" and "Pure Natural Honey" (client packaging text, shown as supplied). The lid and falling pieces are illustrative only. The jar images crossfade only above the label so the real label never doubles. NOT VERIFIED: fresh code review and bug hunt of NutsScroll, reduced-motion screenshot, 1920 width.
+
+## Hero and nuts review (2026-12-16, fresh reviewer; fixes applied by lead)
+Fixed: landscape headline hidden behind the header (copy top now 92px), "Illustrative artwork" note hidden under the phone tab bar (raised; darker; moved right in landscape), `sin()` wobble and `abs()` splash now degrade gracefully (`@supports`, parabola), `vh` fallback before `svh`, nut pieces fall with `transform` (no `top` animation), real clockwise twist on the lid, reduced-motion on then off re-attaches the scroll driver, tablet-portrait nuts art no longer behind the buttons, five unused image files removed.
+Open (not fixed): slow-network first paint shows plain art backdrop until images arrive; many `will-change` layers (low); landscape phones show a small jar (art is 215x250 px); iOS Safari address-bar collapse (JS uses innerHeight, CSS uses svh) NOT VERIFIED on a real device; 320px header wordmark touches the search icon (header, out of hero scope); no automated test for the scroll stories yet; the nuts label text ("Net Wt. 350gm", "Pure Natural Honey ...") is inside AI artwork and needs client sign-off.
+Full report: docs/REVIEW_HERO_2026-12-16.md (in the reviewer worktree branch).

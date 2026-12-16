@@ -21,6 +21,8 @@ const PIECES: { img: string; x: number; w: number; t0: number; r0: number; dr: n
   { img: "amla-b", x: 51, w: 12, t0: 0.6, r0: -10, dr: 90 },
 ];
 
+const PIECE_H: Record<string, number> = {"almond-a": 419, "almond-b": 145, "cashew-a": 220, "cashew-b": 185, "walnut-a": 281, "walnut-b": 182, "pistachio-a": 405, "pistachio-b": 156, "raisin-a": 393, "raisin-b": 160, "amla-a": 376, "amla-b": 165};
+
 /**
  * Pinned scroll story for Honey Mixed Nuts: nuts and dry fruits drop into the jar, then the
  * lid slides in, settles and twists shut. Only one number (--p, 0 to 1) is written from JS;
@@ -34,7 +36,7 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
     const el = root.current;
     if (!el) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduce.matches) return;
+    // reduced motion: CSS shows the finished frame; the observer below never attaches the scroll listener
 
     let raf = 0;
     let listening = false;
@@ -61,12 +63,23 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-    const io = new IntersectionObserver(([e]) => (e.isIntersecting ? attach() : detach()), { rootMargin: "100px 0px" });
+    let near = false;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        near = e.isIntersecting;
+        if (reduce.matches) return;
+        if (near) attach();
+        else detach();
+      },
+      { rootMargin: "100px 0px" },
+    );
     io.observe(el);
     const onPref = () => {
       if (reduce.matches) {
         detach();
         el.style.removeProperty("--p");
+      } else if (near) {
+        attach(); // motion allowed again: resume without a reload
       }
     };
     reduce.addEventListener("change", onPref);
@@ -112,7 +125,7 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
                 className="lk-ns-piece"
                 style={{ "--x": `${p.x}%`, "--w": `${p.w}%`, "--t0": p.t0, "--r0": p.r0, "--dr": p.dr } as CSSProperties}
               >
-                <img src={`${IMG}/${p.img}.webp`} alt="" loading="lazy" decoding="async" />
+                <img src={`${IMG}/${p.img}.webp`} alt="" width={260} height={PIECE_H[p.img]} loading="lazy" decoding="async" />
               </div>
             ))}
           </div>

@@ -27,6 +27,7 @@
   --bee-x0: -130%;
 
   position: relative;
+  height: 330vh;
   height: 330svh;
   background: #f6e3c4;
 }
@@ -34,6 +35,7 @@
 .lk-hs-stage {
   position: sticky;
   top: 0;
+  height: 100vh;
   height: 100svh;
   min-height: 560px;
   overflow: hidden;
@@ -139,9 +141,18 @@
   inset: 0;
   transform: translate(
     calc(var(--bee-x0) + var(--e-bee) * (57.5% - var(--bee-x0))),
-    calc(58% - var(--e-bee) * 59.4% + sin(calc(var(--t-bee) * 9.4rad)) * 2.4%)
+    calc(58% - var(--e-bee) * 59.4%)
   );
   will-change: transform;
+}
+/* gentle wobble on the flight path only where CSS trig functions exist; otherwise a straight path */
+@supports (width: calc(sin(1rad) * 1px)) {
+  .lk-hs-bee {
+    transform: translate(
+      calc(var(--bee-x0) + var(--e-bee) * (57.5% - var(--bee-x0))),
+      calc(58% - var(--e-bee) * 59.4% + sin(calc(var(--t-bee) * 9.4rad)) * 2.4%)
+    );
+  }
 }
 .lk-hs-bee-fly {
   position: absolute;
@@ -298,8 +309,8 @@
   left: 14px;
   bottom: 8px;
   margin: 0;
-  font-size: 10px;
-  color: rgb(21 22 25 / 0.5);
+  font-size: 11px;
+  color: rgb(21 22 25 / 0.72);
 }
 
 @keyframes lk-hs-in {
@@ -397,7 +408,7 @@
   }
   .lk-hs-note {
     left: 10px;
-    bottom: 4px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
   .lk-hs-hint {
     display: none;
@@ -426,12 +437,17 @@
 
 /* landscape phones: copy left, art right, no stacking */
 @media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
+  .lk-hs-note {
+    left: auto;
+    right: 14px;
+    bottom: 70px;
+  }
   .lk-hs-stage {
     min-height: 0;
   }
   .lk-hs-copy {
     right: auto;
-    top: 62px;
+    top: 92px;
     width: 46vw;
     gap: 0.6rem;
   }

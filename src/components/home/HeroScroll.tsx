@@ -17,7 +17,7 @@ export function HeroScroll({ children, alt }: { children: ReactNode; alt: string
     const el = root.current;
     if (!el) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduce.matches) return; // CSS already shows the final frame
+    // reduced motion: CSS shows the finished frame; the observer below never attaches the scroll listener
 
     let raf = 0;
     let listening = false;
@@ -44,12 +44,23 @@ export function HeroScroll({ children, alt }: { children: ReactNode; alt: string
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-    const io = new IntersectionObserver(([entry]) => (entry.isIntersecting ? attach() : detach()), { rootMargin: "100px 0px" });
+    let near = false;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        near = e.isIntersecting;
+        if (reduce.matches) return;
+        if (near) attach();
+        else detach();
+      },
+      { rootMargin: "100px 0px" },
+    );
     io.observe(el);
     const onPref = () => {
       if (reduce.matches) {
         detach();
         el.style.removeProperty("--p");
+      } else if (near) {
+        attach(); // motion allowed again: resume without a reload
       }
     };
     reduce.addEventListener("change", onPref);
