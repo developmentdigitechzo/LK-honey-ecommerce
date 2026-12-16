@@ -1,0 +1,69 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Next.js build
+.next/
+out/
+build/
+dist/
+
+# Testing
+coverage/
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE / Editor
+.vscode/
+.idea/
+.claude/
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Vercel
+.vercel/
+
+# Misc
+*.log
+*.zip
+
+# Local secrets / runtime data
+src/data/session-secret.txt
+src/data/pending-checkouts.json
+src/data/password-resets.json
+src/data/checkout-feedback.json
+
+# Netlify
+.netlify
+tmp/
+public/uploads/
+
+# LK Honey: runtime data written by the JSON fallback store (never commit customer data)
+src/data/admin-credentials.json
+src/data/kv/
+src/data/uploads/
+.env*
+!.env.example

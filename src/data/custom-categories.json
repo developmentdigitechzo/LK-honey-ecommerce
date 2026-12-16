@@ -1,0 +1,20 @@
+[
+  {
+    "id": "cat-lk-honey",
+    "slug": "honey",
+    "name": "Pure Honey",
+    "image": "/images/lk/categories/honey.webp",
+    "description": "Eucalyptus, Wild Forest and Kashmir Saffron honey in 500 g and 1 kg packs.",
+    "itemCount": 3,
+    "status": "Published"
+  },
+  {
+    "id": "cat-lk-nuts",
+    "slug": "honey-mixed-nuts",
+    "name": "Honey Mixed Nuts",
+    "image": "/images/lk/categories/honey-mixed-nuts.webp",
+    "description": "Nuts with honey, in a 350 g pack.",
+    "itemCount": 1,
+    "status": "Published"
+  }
+]

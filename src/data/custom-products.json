@@ -1,0 +1,141 @@
+[
+  {
+    "id": "lk-eucalyptus-honey",
+    "slug": "eucalyptus-honey",
+    "name": "Eucalyptus Honey",
+    "weight": "500 g",
+    "price": 750,
+    "mrp": 0,
+    "originalPrice": 0,
+    "image": "/images/lk/products/eucalyptus-honey.webp",
+    "images": [
+      "/images/lk/products/eucalyptus-honey.webp"
+    ],
+    "category": "Pure Honey",
+    "categorySlug": "honey",
+    "rating": 0,
+    "reviewCount": 0,
+    "description": "Eucalyptus Honey from LK Honey Products, Tirunelveli. Available in 500 g and 1 kg packs.",
+    "inStock": true,
+    "status": "Published",
+    "isFeatured": true,
+    "variants": [
+      {
+        "size": "500 g",
+        "price": 750,
+        "sku": "LK-EUC-500"
+      },
+      {
+        "size": "1 kg",
+        "price": 1499,
+        "sku": "LK-EUC-1KG"
+      }
+    ],
+    "benefits": [],
+    "metaTitle": "Eucalyptus Honey | LK Honey Products",
+    "metaDescription": "Buy Eucalyptus Honey online from LK Honey Products, Tirunelveli. Available in 500 g and 1 kg packs."
+  },
+  {
+    "id": "lk-wild-forest-honey",
+    "slug": "wild-forest-honey",
+    "name": "Wild Forest Honey",
+    "weight": "500 g",
+    "price": 850,
+    "mrp": 0,
+    "originalPrice": 0,
+    "image": "/images/lk/products/wild-forest-honey.webp",
+    "images": [
+      "/images/lk/products/wild-forest-honey.webp"
+    ],
+    "category": "Pure Honey",
+    "categorySlug": "honey",
+    "rating": 0,
+    "reviewCount": 0,
+    "description": "Wild Forest Honey from LK Honey Products, Tirunelveli. Available in 500 g and 1 kg packs.",
+    "inStock": true,
+    "status": "Published",
+    "isFeatured": true,
+    "variants": [
+      {
+        "size": "500 g",
+        "price": 850,
+        "sku": "LK-WIL-500"
+      },
+      {
+        "size": "1 kg",
+        "price": 1700,
+        "sku": "LK-WIL-1KG"
+      }
+    ],
+    "benefits": [],
+    "metaTitle": "Wild Forest Honey | LK Honey Products",
+    "metaDescription": "Buy Wild Forest Honey online from LK Honey Products, Tirunelveli. Available in 500 g and 1 kg packs."
+  },
+  {
+    "id": "lk-kashmir-saffron-honey",
+    "slug": "kashmir-saffron-honey",
+    "name": "Kashmir Saffron Honey",
+    "weight": "500 g",
+    "price": 950,
+    "mrp": 0,
+    "originalPrice": 0,
+    "image": "/images/lk/products/kashmir-saffron-honey.webp",
+    "images": [
+      "/images/lk/products/kashmir-saffron-honey.webp"
+    ],
+    "category": "Pure Honey",
+    "categorySlug": "honey",
+    "rating": 0,
+    "reviewCount": 0,
+    "description": "Kashmir Saffron Honey from LK Honey Products, Tirunelveli. Available in 500 g and 1 kg packs.",
+    "inStock": true,
+    "status": "Published",
+    "isFeatured": true,
+    "variants": [
+      {
+        "size": "500 g",
+        "price": 950,
+        "sku": "LK-KAS-500"
+      },
+      {
+        "size": "1 kg",
+        "price": 1900,
+        "sku": "LK-KAS-1KG"
+      }
+    ],
+    "benefits": [],
+    "metaTitle": "Kashmir Saffron Honey | LK Honey Products",
+    "metaDescription": "Buy Kashmir Saffron Honey online from LK Honey Products, Tirunelveli. Available in 500 g and 1 kg packs."
+  },
+  {
+    "id": "lk-honey-mixed-nuts",
+    "slug": "honey-mixed-nuts",
+    "name": "Honey Mixed Nuts",
+    "weight": "350 g",
+    "price": 0,
+    "mrp": 0,
+    "originalPrice": 0,
+    "image": "/images/lk/products/honey-mixed-nuts.webp",
+    "images": [
+      "/images/lk/products/honey-mixed-nuts.webp"
+    ],
+    "category": "Honey Mixed Nuts",
+    "categorySlug": "honey-mixed-nuts",
+    "rating": 0,
+    "reviewCount": 0,
+    "description": "Honey Mixed Nuts from LK Honey Products, Tirunelveli, in a 350 g pack. Price coming soon: ask us on WhatsApp.",
+    "inStock": false,
+    "status": "Published",
+    "isFeatured": true,
+    "badge": "Coming soon",
+    "variants": [
+      {
+        "size": "350 g",
+        "sku": "LK-HMN-350"
+      }
+    ],
+    "benefits": [],
+    "metaTitle": "Honey Mixed Nuts | LK Honey Products",
+    "metaDescription": "Honey Mixed Nuts from LK Honey Products, Tirunelveli, 350 g pack."
+  }
+]

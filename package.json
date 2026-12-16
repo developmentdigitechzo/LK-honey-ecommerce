@@ -1,0 +1,36 @@
+{
+  "name": "zuhi-hijabs",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "zip": "powershell -Command \"New-Item -ItemType Directory -Force -Path 'tmp' | Out-Null; Set-Content -Path 'tmp/restart.txt' -Value (Get-Date).ToString(); Remove-Item -Recurse -Force '.next/cache' -ErrorAction SilentlyContinue; Compress-Archive -Path '.next', 'public', 'src', 'tmp', 'server.js', 'app.js', 'package.json', 'package-lock.json', 'next.config.mjs', 'cpanel_zuhi_hijabs_schema.sql' -DestinationPath 'zuhi-deploy.zip' -Force\""
+  },
+  "dependencies": {
+    "@types/web-push": "^3.6.4",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.468.0",
+    "next": "^15.1.0",
+    "nodemailer": "^10.1.1",
+    "pg": "^8.23.1",
+    "razorpay": "^2.9.8",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^2.5.5",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.16",
+    "typescript": "^5.7.2"
+  }
+}

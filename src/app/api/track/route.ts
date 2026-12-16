@@ -1,0 +1,60 @@
+import { NextRequest, NextResponse } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
+import { currentCustomer } from "@/lib/customer-context";
+import { recordView, saveWishlist } from "@/lib/engagement";
+import { getProductBySlugFromDb } from "@/lib/products-store";
+import { emitEvent } from "@/lib/automations";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/track — behaviour signals from SIGNED-IN customers only (guests are never tracked server-side).
+ *   { type: "view", slug, inCart }          → interest + browse nudge
+ *   { type: "wishlist", slugs: [] }        → server copy of her wishlist (price-drop / low-stock alerts)
+ *   { type: "cart", items: [{name,quantity}], total } → cart reminder (same as checkout capture)
+ */
+export async function POST(req: NextRequest) {
+  const limited = rateLimit(req, "track", 120, 10 * 60_000);
+  if (limited) return limited;
+  const me = await currentCustomer(req);
+  if (!me?.phone) return NextResponse.json({ success: true, tracked: false });
+  try {
+    const b = await req.json();
+    if (b.type === "view" && typeof b.slug === "string") {
+      const p = await getProductBySlugFromDb(b.slug.slice(0, 120));
+      if (!p || String(p.status || "").toLowerCase() === "unpublished") return NextResponse.json({ success: true, tracked: false });
+      await recordView(me.phone, p, b.inCart === true);
+      return NextResponse.json({ success: true, tracked: true });
+    }
+    if (b.type === "wishlist" && Array.isArray(b.slugs)) {
+      // the storefront keeps product IDs in the wishlist; store slugs (what the alerts match on)
+      const { getProductsFromDb } = await import("@/lib/products-store");
+      const all = await getProductsFromDb();
+      const toSlug = new Map<string, string>();
+      for (const p of all) {
+        toSlug.set(p.id, p.slug);
+        toSlug.set(p.slug, p.slug);
+      }
+      const slugs = b.slugs.slice(0, 100).map((x: any) => toSlug.get(String(x))).filter(Boolean) as string[];
+      const n = await saveWishlist(me.phone, slugs);
+      return NextResponse.json({ success: true, tracked: true, count: n });
+    }
+    if (b.type === "cart" && Array.isArray(b.items)) {
+      const items = b.items.slice(0, 30);
+      if (!items.length) return NextResponse.json({ success: true, tracked: false });
+      const scheduled = await emitEvent("cart_abandoned", {
+        phone: me.phone,
+        name: me.name,
+        email: me.email,
+        refId: `cart-${Date.now()}`,
+        product: String(items[0]?.name || "").slice(0, 80),
+        itemCount: items.reduce((n: number, i: any) => n + (Number(i?.quantity) || 1), 0),
+        cartValue: Number(b.total) || 0,
+      });
+      return NextResponse.json({ success: true, tracked: true, scheduled });
+    }
+    return NextResponse.json({ success: false, error: "Unknown type" }, { status: 400 });
+  } catch {
+    return NextResponse.json({ success: false }, { status: 400 });
+  }
+}
