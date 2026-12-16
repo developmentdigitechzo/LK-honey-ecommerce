@@ -21,10 +21,9 @@ import {
   ImagePlus,
   Undo2,
   Redo2,
-  Sparkles,
   Loader2,
 } from "lucide-react";
-import { sanitizeHtml, markdownToEditorHtml } from "@/lib/rich-html";
+import { sanitizeHtml } from "@/lib/rich-html";
 import { prepareImageForUpload } from "@/lib/compress-image";
 
 /**
@@ -70,14 +69,14 @@ const Btn = ({
     aria-pressed={active}
     onMouseDown={(e) => e.preventDefault()}
     onClick={onClick}
-    className={`p-2 rounded-lg transition-colors cursor-pointer ${
-      active ? "bg-amber-100 text-amber-800" : "text-stone-600 hover:bg-stone-200/70"
+    className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-element border-0 transition-colors duration-fast ${
+      active ? "bg-honey-tint text-honey-deep" : "bg-transparent text-secondary hover:bg-muted"
     }`}
   >
     {children}
   </button>
 );
-const Sep = () => <div className="w-px h-5 bg-stone-300 mx-1" />;
+const Sep = () => <div className="mx-1 h-5 w-px shrink-0 bg-border" />;
 
 export function RichEditor({ value, onChange, say }: Props) {
   const [mode, setMode] = useState<"text" | "html">("text");
@@ -96,7 +95,7 @@ export function RichEditor({ value, onChange, say }: Props) {
   useEffect(() => {
     // editor (re)appears: fill it from the current value
     if (mode !== "text" || !editorRef.current) return;
-    editorRef.current.innerHTML = value || "";
+    editorRef.current.innerHTML = sanitizeHtml(value || "");
     lastHtml.current = value;
     setEmpty(isEmptyHtml(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,7 +105,7 @@ export function RichEditor({ value, onChange, say }: Props) {
     // value changed from outside (another post, AI draft)
     if (mode !== "text" || !editorRef.current) return;
     if (value !== lastHtml.current) {
-      editorRef.current.innerHTML = value || "";
+      editorRef.current.innerHTML = sanitizeHtml(value || "");
       lastHtml.current = value;
       setEmpty(isEmptyHtml(value));
     }
@@ -225,27 +224,15 @@ export function RichEditor({ value, onChange, say }: Props) {
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       const d = await res.json().catch(() => ({}));
       if (!d.success || !d.url) throw new Error(d.error || `Upload failed (${res.status})`);
-      insertHtml(`<img src="${d.url}" alt=""><p><br></p>`);
+      const altRaw = window.prompt("Describe the picture in a few words (for screen readers and Google):", "") || "";
+      const alt = altRaw.trim().replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      insertHtml(`<img src="${d.url}" alt="${alt}"><p><br></p>`);
       say("ok", "Image added to the article.");
     } catch (err: any) {
       say("err", err.message || "Could not upload the image.");
     } finally {
       setUploading(false);
     }
-  };
-
-  const formatMarkdown = () => {
-    const el = editorRef.current;
-    if (!el) return;
-    const text = el.innerText || "";
-    if (!/(^|\n)\s{0,3}(#{1,3}\s|[-*]\s|\d+[.)]\s|>\s)|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)/.test(text)) {
-      say("ok", "Nothing to format. Your text has no Markdown symbols.");
-      return;
-    }
-    if (!window.confirm("Turn the Markdown symbols (**bold**, # heading, - list…) into real formatting?")) return;
-    el.innerHTML = markdownToEditorHtml(text);
-    emit();
-    say("ok", "Markdown converted to formatted text.");
   };
 
   const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
@@ -279,29 +266,28 @@ export function RichEditor({ value, onChange, say }: Props) {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="text-xs font-bold text-stone-700">
-          Article Body Content <span className="text-amber-600">*</span>
-        </label>
+        <span className="text-xs font-semibold text-secondary">
+          Article text <span className="text-error-text">*</span>
+        </span>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={uploading || mode !== "text"}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-element border border-border bg-surface px-3 text-xs font-semibold text-primary transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5 text-amber-700" />}
-            <span>Add Media</span>
+            {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
+            <span>Add picture</span>
           </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} />
-          <div className="inline-flex rounded-lg border border-stone-200 bg-stone-100 p-0.5 text-xs font-semibold">
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} aria-label="Upload a picture for the article" />
+          <div className="inline-flex rounded-element border border-border bg-muted p-0.5 text-xs font-semibold" role="group" aria-label="Editor mode">
             {(["text", "html"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
+                aria-pressed={mode === m}
                 onClick={() => setMode(m)}
-                className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                  mode === m ? "bg-ink text-white shadow-2xs" : "text-stone-600 hover:text-stone-900"
-                }`}
+                className={`min-h-[40px] cursor-pointer rounded-inner border-0 px-3 transition-colors ${mode === m ? "bg-ink text-cream" : "bg-transparent text-secondary hover:text-primary"}`}
               >
                 {m === "text" ? "Text" : "HTML"}
               </button>
@@ -311,14 +297,14 @@ export function RichEditor({ value, onChange, say }: Props) {
       </div>
 
       {/* Toolbar */}
-      <div className={`flex flex-wrap items-center gap-1 p-2 rounded-t-xl border border-stone-200 bg-stone-50 text-xs ${mode === "html" ? "opacity-50 pointer-events-none" : ""}`}>
+      <div role="toolbar" aria-label="Formatting" className={`flex flex-nowrap items-center gap-1 overflow-x-auto rounded-t-element border border-border bg-muted p-1.5 text-xs ${mode === "html" ? "pointer-events-none opacity-50" : ""}`}>
         <Btn title="Undo" onClick={() => exec("undo")}><Undo2 className="w-4 h-4" /></Btn>
         <Btn title="Redo" onClick={() => exec("redo")}><Redo2 className="w-4 h-4" /></Btn>
         <Sep />
         <select
           value={blockValue}
           onChange={(e) => setBlock(e.target.value)}
-          className="px-2 py-1.5 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-stone-700 outline-none cursor-pointer"
+          className="min-h-[44px] shrink-0 cursor-pointer rounded-element border border-border-control bg-surface px-2 text-xs font-semibold text-primary outline-none"
           aria-label="Text style"
         >
           <option value="p">Paragraph</option>
@@ -355,24 +341,13 @@ export function RichEditor({ value, onChange, say }: Props) {
         >
           <RemoveFormatting className="w-4 h-4" />
         </Btn>
-        <Sep />
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={formatMarkdown}
-          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-orange-300 bg-white text-orange-700 text-[11px] font-bold hover:bg-orange-50 transition-colors cursor-pointer"
-          title="Convert Markdown symbols to formatting"
-        >
-          <Sparkles className="w-3 h-3 text-orange-500" />
-          <span>Format Markdown</span>
-        </button>
       </div>
 
       {/* Editing area */}
       {mode === "text" ? (
         <div className="relative">
           {empty && (
-            <p className="absolute left-5 top-5 text-sm text-stone-400 pointer-events-none select-none">
+            <p className="pointer-events-none absolute left-5 top-5 select-none text-sm text-secondary">
               Write your recipe, storage tips or farm story here…
             </p>
           )}
@@ -388,7 +363,7 @@ export function RichEditor({ value, onChange, say }: Props) {
             onFocus={onEditorFocus}
             onPaste={onPaste}
             onBlur={emit}
-            className="lk-prose lk-editor w-full min-h-[340px] max-h-[640px] overflow-y-auto p-5 rounded-b-xl border border-stone-200 border-t-0 bg-white text-stone-800 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
+            className="lk-prose lk-editor max-h-[640px] min-h-[340px] w-full overflow-y-auto rounded-b-element border border-t-0 border-border bg-surface p-4 text-primary transition-all focus:border-honey-deep focus:outline-none focus:ring-2 focus:ring-honey/30 sm:p-5"
           />
         </div>
       ) : (
@@ -401,7 +376,7 @@ export function RichEditor({ value, onChange, say }: Props) {
           }}
           spellCheck={false}
           placeholder="<p>HTML of your article…</p>"
-          className="w-full p-4 rounded-b-xl border border-stone-200 border-t-0 bg-white font-mono text-xs sm:text-sm text-stone-800 leading-relaxed focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
+          className="w-full rounded-b-element border border-t-0 border-border bg-surface p-4 font-mono text-xs leading-relaxed text-primary focus:border-honey-deep focus:outline-none focus:ring-2 focus:ring-honey/30 sm:text-sm"
         />
       )}
     </div>

@@ -26,7 +26,7 @@ export const WishlistClient: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      <Heading level={1}>{`Wishlist${isHydrated && wishlistIds.length ? ` (${wishlistIds.length})` : ""}`}</Heading>
+      <Heading level={1}>{`Wishlist${state.kind === "ready" && items.length ? ` (${items.length})` : ""}`}</Heading>
       {state.kind === "loading" || !isHydrated ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4" aria-busy aria-label="Loading wishlist">
           {[0, 1, 2, 3].map((i) => (

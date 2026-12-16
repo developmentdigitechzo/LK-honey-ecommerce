@@ -64,7 +64,7 @@ export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } =
             {/* Brand */}
             <div className="flex flex-col gap-5 lg:col-span-4">
               <Logo size="md" withWordmark showTagline tone="cream" href="/" />
-              <p className="m-0 max-w-xs font-serif text-xl leading-snug text-cream">Honey, the way it should taste.</p>
+              <p className="m-0 max-w-xs font-serif text-xl leading-snug text-cream">{BRAND.tagline}</p>
               <div className="flex flex-wrap items-center gap-3">
                 <WhatsAppButton variant="honey" label="Chat on WhatsApp" message={`Hi ${BRAND.shortName}, I have a question.`} />
                 {socials.map(({ href, label, Icon }) => (

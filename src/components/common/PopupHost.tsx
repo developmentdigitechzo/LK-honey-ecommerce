@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { safeHref } from "@/lib/safe-url";
 import { usePathname } from "next/navigation";
 import { Bell, Check, Gift } from "lucide-react";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -129,7 +130,7 @@ export function PopupHost() {
   const [popups, setPopups] = useState<Popup[] | null>(null);
   const [show, setShow] = useState<Popup | null>(null);
   const [phone, setPhone] = useState("");
-  const [consent, setConsent] = useState(true);
+  const [consent, setConsent] = useState(false); // consent is never pre-ticked
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [err, setErr] = useState("");
   const returning = useRef(false);
@@ -299,7 +300,7 @@ export function PopupHost() {
                 <Button
                   label={show.buttonText || "Shop now"}
                   variant="primary"
-                  href={show.buttonLink || "/shop"}
+                  href={safeHref(show.buttonLink) || "/shop"}
                   as={Link}
                   width="100%"
                   onClick={() => {

@@ -257,6 +257,8 @@ CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON orders(LOWER(customer_em
 -- One-time backfill for orders created before stock_deducted existed
 UPDATE orders SET stock_deducted = FALSE WHERE stock_deducted IS NULL AND review_reason LIKE '%Stock was NOT reduced%';
 
+ALTER TABLE products ADD COLUMN IF NOT EXISTS related_ids JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS taste_note VARCHAR(200) DEFAULT NULL;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS show_on_site BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ DEFAULT NULL;
 ALTER TABLE coupon_redemptions ADD COLUMN IF NOT EXISTS phone_key VARCHAR(20) DEFAULT NULL;

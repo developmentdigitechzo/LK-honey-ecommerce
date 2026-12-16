@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
-import { useCart } from "@/context/CartContext";
+import { useCartState, useToasts } from "@/context/CartContext";
 
 function ToastThumb({ src, alt }: { src?: string; alt: string }) {
   const [broken, setBroken] = useState(false);
@@ -22,7 +22,8 @@ function ToastThumb({ src, alt }: { src?: string; alt: string }) {
 
 /** Add-to-cart / wishlist confirmations (from CartContext.showToast). */
 export function ToastContainer() {
-  const { toasts, removeToast, isCartOpen } = useCart();
+  const { toasts, removeToast } = useToasts();
+  const { isCartOpen } = useCartState();
   if (toasts.length === 0) return null;
 
   return (

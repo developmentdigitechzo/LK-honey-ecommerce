@@ -56,6 +56,10 @@ export interface Product {
   sortOrder?: number;
   metaTitle?: string;
   metaDescription?: string;
+  /** Owner-editable "Pairs well with" list: ids of other products. Empty = the storefront falls back to the other honeys. */
+  relatedIds?: string[];
+  /** Short owner-written taste / use line for the "Find your honey" guide. Empty until the client supplies it (never invented). */
+  tasteNote?: string;
   /** Last change (ISO). Send it back on admin saves for conflict detection (409 when outdated). */
   updatedAt?: string;
 }

@@ -14,6 +14,7 @@ import {
 } from "@/lib/products-store";
 import { getVerifiedAdmin, requireAdmin } from "@/lib/admin-guard";
 import { readJsonObject } from "@/lib/http";
+import { withUsableImages } from "@/lib/product-images";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +29,14 @@ export async function GET(req: NextRequest) {
       if (!product || (!isAdmin && product.status !== "Published")) {
         return NextResponse.json({ success: false, error: "Product not found" }, { status: 404 });
       }
-      return NextResponse.json({ success: true, product });
+      return NextResponse.json({ success: true, product: isAdmin ? product : withUsableImages(product) });
     }
 
     // Visitors only ever get published products; admins can filter by any status
     const status = isAdmin ? searchParams.get("status") || undefined : "published";
     const products = await getProductsFromDb(status);
-    return NextResponse.json({ success: true, products });
+    // Visitors only get photo paths that really exist (the storefront then never requests a missing file).
+    return NextResponse.json({ success: true, products: isAdmin ? products : products.map(withUsableImages) });
   } catch (err: any) {
     console.error("GET /api/products:", err);
     return NextResponse.json(

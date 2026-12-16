@@ -147,6 +147,8 @@ export function normalizeProduct(input: Partial<Product> & Record<string, any>, 
     sortOrder: toNum(merged.sortOrder) !== undefined ? Math.floor(Number(merged.sortOrder)) : undefined,
     metaTitle: merged.metaTitle ? String(merged.metaTitle).slice(0, 160) : undefined,
     metaDescription: merged.metaDescription ? String(merged.metaDescription).slice(0, 320) : undefined,
+    relatedIds: strList(parseJson<unknown>(merged.relatedIds, [])).map((x) => x.slice(0, 50)).slice(0, 12),
+    tasteNote: merged.tasteNote ? String(merged.tasteNote).trim().slice(0, 200) : undefined,
     ...(merged.updatedAt ? { updatedAt: String(merged.updatedAt) } : {}),
   };
 }
@@ -186,6 +188,8 @@ export function mapDbRowToProduct(row: any): Product {
     sortOrder: row.sort_order,
     metaTitle: row.meta_title,
     metaDescription: row.meta_description,
+    relatedIds: parseJson<string[]>(row.related_ids, []),
+    tasteNote: row.taste_note,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
   } as any);
 }
@@ -195,6 +199,7 @@ const COLUMNS = [
   "rating", "review_count", "description", "in_stock", "stock", "certification", "badge", "hsn_code", "is_featured",
   "benefits", "highlights", "nutrition", "variants", "status", "sales_count_mode", "manual_sales_count",
   "max_order_quantity", "price_tiers", "sort_order", "weight_grams", "meta_title", "meta_description",
+  "related_ids", "taste_note",
 ] as const;
 
 function productToRow(p: Product): any[] {
@@ -206,6 +211,7 @@ function productToRow(p: Product): any[] {
     p.nutrition ? JSON.stringify(p.nutrition) : null, JSON.stringify(p.variants || []), p.status || "Draft",
     p.salesCountMode || "website", p.manualSalesCount || 0, p.maxOrderQuantity ?? null, JSON.stringify(p.priceTiers || []),
     p.sortOrder ?? null, p.weightGrams ?? null, p.metaTitle || null, p.metaDescription || null,
+    JSON.stringify(p.relatedIds || []), p.tasteNote || null,
   ];
 }
 

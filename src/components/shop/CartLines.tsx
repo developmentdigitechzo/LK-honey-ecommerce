@@ -62,7 +62,7 @@ export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => 
                 className={`relative shrink-0 overflow-hidden rounded-element border border-border ${compact ? "size-16" : "size-20 sm:size-24"}`}
                 aria-label={item.product.name}
               >
-                <ProductImage src={item.product.image} slug={item.product.slug} name={item.product.name} sizes="96px" />
+                <ProductImage src={item.product.image} slug={item.product.slug} name={item.product.name} sizes="96px" showIllustrationLabel={false} />
               </Link>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex items-start justify-between gap-2">

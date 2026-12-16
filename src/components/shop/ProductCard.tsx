@@ -7,7 +7,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Text } from "@astryxdesign/core/Text";
 import type { Product } from "@/types";
-import { useCart } from "@/context/CartContext";
+import { useCartActions } from "@/context/CartContext";
+import { BRAND } from "@/config/brand";
 import { getAvailability, isEnquiryOnly } from "@/lib/catalog";
 import { PriceTag } from "@/components/brand/PriceTag";
 import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
@@ -31,7 +32,7 @@ export interface ProductCardProps {
  * the price inline, quick add with fly-to-cart, wishlist heart, and a "Coming soon" enquiry state.
  */
 export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
-  const { addToCart } = useCart();
+  const { addToCart } = useCartActions();
   const [size, setSize] = useState(() => defaultPackSize(product));
   const [justAdded, setJustAdded] = useState(false);
   const a = getAvailability(product, size || null);
@@ -107,7 +108,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           </span>
           {enquiry ? (
             <WhatsAppButton
-              message={`Hi LK Honey, I'd like to know the price of ${product.name}${variants[0]?.size ? ` (${variants[0].size})` : ""}.`}
+              message={`Hi ${BRAND.shortName}, I'd like to know the price of ${product.name}${variants[0]?.size ? ` (${variants[0].size})` : ""}.`}
               label="Enquire"
               variant="secondary"
               size="sm"

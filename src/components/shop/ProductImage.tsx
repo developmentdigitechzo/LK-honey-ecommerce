@@ -1,27 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import { ProductVisual } from "@/components/brand/ProductVisual";
-
-/* Local catalogue photos (/images/lk/…) are only requested when they exist (see /shop/image-manifest),
-   so missing photos never cause 404s. Uploads and remote URLs are tried directly with an onError fallback. */
-let manifest: Set<string> | null = null;
-let manifestPromise: Promise<Set<string>> | null = null;
-function loadManifest(): Promise<Set<string>> {
-  if (manifest) return Promise.resolve(manifest);
-  if (!manifestPromise) {
-    manifestPromise = fetch("/shop/image-manifest")
-      .then((r) => (r.ok ? r.json() : { files: [] }))
-      .then((d) => (manifest = new Set<string>(Array.isArray(d?.files) ? d.files : [])))
-      .catch(() => {
-        manifestPromise = null;
-        return new Set<string>();
-      });
-  }
-  return manifestPromise;
-}
-const needsManifest = (src: string) => src.startsWith("/images/");
 
 export interface ProductImageProps {
   src?: string | null;
@@ -31,36 +12,48 @@ export interface ProductImageProps {
   sizes?: string;
   priority?: boolean;
   className?: string;
+  /**
+   * Show a visible "Illustration" tag when the drawn jar is shown instead of a real photo.
+   * Leave on for cards, the product page and the gallery; turn off for tiny thumbnails (cart, search, checkout).
+   */
+  showIllustrationLabel?: boolean;
 }
 
 /**
- * Square product image that falls back to the illustrated ProductVisual jar when the photo is
- * missing or fails to load, so a broken-image icon is never shown. Fills its (relative) parent.
+ * Square product image that falls back to the illustrated ProductVisual jar when there is no photo or it fails to
+ * load, so a broken-image icon is never shown. Fills its (relative) parent.
+ *
+ * Whether a local photo exists is decided on the SERVER (see src/lib/product-images.ts, applied by the catalogue
+ * pages and GET /api/products): callers receive an empty `src` for a missing photo, so the first HTML already has the
+ * right picture, with no client manifest request and no swap. The onError path only covers remote/uploaded URLs
+ * that break later.
+ *
+ * The drawn jar is an illustration, never a photo of the real LK pack, and says so on screen.
  */
-export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw, 25vw", priority, className = "" }: ProductImageProps) {
+export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw, 25vw", priority, className = "", showIllustrationLabel = true }: ProductImageProps) {
   const [failed, setFailed] = useState(false);
-  const valid = !!src && /^(\/|https?:\/\/)/.test(src);
-  const [known, setKnown] = useState<boolean>(() => (valid && needsManifest(src!) ? !!manifest?.has(src!) : valid));
+  const valid = !!src && /^(\/(?!\/)|https?:\/\/)/.test(src);
 
-  useEffect(() => {
-    setFailed(false);
-    if (!valid) return setKnown(false);
-    if (!needsManifest(src!)) return setKnown(true);
-    let alive = true;
-    loadManifest().then((m) => alive && setKnown(m.has(src!)));
-    return () => {
-      alive = false;
-    };
-  }, [src, valid]);
+  useEffect(() => setFailed(false), [src]);
 
-  if (!valid || !known || failed) {
+  // An <img> that already failed before React hydrated never fires onError: check it once it mounts.
+  const imgRef = useCallback((el: HTMLImageElement | null) => {
+    if (el && el.complete && el.naturalWidth === 0) setFailed(true);
+  }, []);
+
+  if (!valid || failed) {
     return (
       <span className={`absolute inset-0 flex items-center justify-center bg-honey-tint ${className}`}>
         <span className="block w-[72%]">
           <ProductVisual slug={slug} name={name} />
         </span>
+        {showIllustrationLabel && (
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
+            Illustration
+          </span>
+        )}
       </span>
     );
   }
-  return <Image src={src!} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />;
+  return <Image ref={imgRef} src={src!} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />;
 }

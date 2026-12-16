@@ -32,6 +32,7 @@ const PUBLIC_GET = [
   "/api/cron/whatsapp", // automation worker (CRON_SECRET checked in route)
   "/api/push/key", // VAPID public key
   "/api/order-status", // public order tracking: needs order id + matching phone/email (rate-limited in route)
+  "/api/bestsellers", // product ids ranked by real sales (no counts, no customer data)
 ];
 
 const PUBLIC_POST = [
@@ -46,6 +47,7 @@ const PUBLIC_POST = [
   "/api/subscribers",
   "/api/create-order",
   "/api/order-status", // public order tracking (POST keeps phone/email out of URLs and logs)
+  "/api/reorder", // pack lines of an earlier order: owner session, or order id + matching phone/email (rate-limited in route)
   "/api/quote", // server-side cart price before payment; creates nothing (rate-limited in route)
   "/api/meta-event", // Meta Conversions API mirror of Pixel events (route allow-lists events, never Purchase)
   "/api/verify-payment",

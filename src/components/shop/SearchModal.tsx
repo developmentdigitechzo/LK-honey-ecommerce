@@ -100,7 +100,7 @@ export const SearchModal: React.FC = () => {
                       className="flex items-center gap-3 rounded-element p-2 hover:bg-muted focus-visible:bg-muted"
                     >
                       <span className="relative size-14 shrink-0 overflow-hidden rounded-element border border-border">
-                        <ProductImage src={p.image} slug={p.slug} name={p.name} sizes="56px" />
+                        <ProductImage src={p.image} slug={p.slug} name={p.name} sizes="56px" showIllustrationLabel={false} />
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <Text weight="semibold" maxLines={1}>

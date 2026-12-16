@@ -1,5 +1,10 @@
 import { kvDelete, kvGet, kvList, kvPut } from "./kv-store";
 import { graph, isTemplateApiConfigured } from "./whatsapp";
+import {
+  DEFAULT_EMAIL_FOOTER, DEFAULT_FOOTER, SAMPLE, VARIABLES, checkTemplateText, paramOrderOf, renderText,
+} from "./notify-template-core";
+
+export { SAMPLE, VARIABLES, paramOrderOf };
 
 /**
  * WhatsApp message templates, written in the admin panel with friendly {{variables}}.
@@ -7,11 +12,18 @@ import { graph, isTemplateApiConfigured } from "./whatsapp";
  */
 export type TemplateCategory = "UTILITY" | "MARKETING";
 export type TemplateStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "PAUSED" | "DISABLED";
+export type TemplateChannel = "whatsapp" | "email";
 
 export interface WaTemplate {
-  id: string; // = key + "__" + language
-  key: string; // Meta template name: lowercase, digits, underscores
+  id: string; // WhatsApp: key + "__" + language. Email: key + "__email__" + language
+  key: string; // our name for the message (also the Meta template name unless metaName is set): lowercase, digits, underscores
   language: string; // "en" | "ta" | …
+  /** Default "whatsapp". Email templates share the key of their WhatsApp twin. */
+  channel?: TemplateChannel;
+  /** Email subject (email templates only). */
+  subject?: string;
+  /** Name of the template as approved in Meta WhatsApp Manager, when it differs from `key`. Used when the Cloud API is live. */
+  metaName?: string;
   category: TemplateCategory;
   body: string;
   footer?: string;
@@ -26,110 +38,151 @@ export interface WaTemplate {
   submittedAt?: string;
 }
 
-export const VARIABLES: { key: string; label: string; sample: string }[] = [
-  { key: "name", label: "Customer first name", sample: "Priya" },
-  { key: "order_id", label: "Order ID", sample: "LK-1001" },
-  { key: "amount", label: "Order total", sample: "₹1,499" },
-  { key: "product", label: "First product in the order/cart", sample: "Wild Forest Honey 500 g" },
-  { key: "item_count", label: "Number of items", sample: "2" },
-  { key: "coupon", label: "Coupon code set on the automation", sample: "SAMPLE10" },
-  { key: "tracking_link", label: "Order tracking link", sample: "https://example.com/track-order" },
-  { key: "cart_link", label: "Link back to the cart", sample: "https://example.com/checkout" },
-  { key: "shop_link", label: "Shop link", sample: "https://example.com/shop" },
-  { key: "product_link", label: "Product page link", sample: "https://example.com/product/wild-forest-honey" },
-  { key: "account_link", label: "My Account link", sample: "https://example.com/account" },
-  { key: "price", label: "Current price", sample: "₹750" },
-  { key: "old_price", label: "Earlier price", sample: "₹850" },
-  { key: "store_name", label: "Store name", sample: "LK Honey Products" },
-  { key: "store_phone", label: "Store phone / WhatsApp", sample: "+91 90806 29743" },
-];
-const SAMPLE: Record<string, string> = Object.fromEntries(VARIABLES.map((v) => [v.key, v.sample]));
-
 const C = "wa_templates";
 const now = () => new Date().toISOString();
-const FOOTER_MKT = "Reply STOP to unsubscribe";
+const FOOTER = DEFAULT_FOOTER;
+
+type Seed = Omit<WaTemplate, "id" | "paramOrder" | "createdAt" | "updatedAt" | "status">;
 
 // Meta rejects bodies that start or end with a {{variable}}, so every default opens with words and ends with words.
 // No buttons by default: the store domain is not final yet (links are sent inside the text instead).
-export const DEFAULT_TEMPLATES: Omit<WaTemplate, "id" | "paramOrder" | "createdAt" | "updatedAt" | "status">[] = [
-  { key: "order_confirmation", language: "en", category: "UTILITY", body: "Hi {{name}}, thank you for ordering from {{store_name}}. Your order {{order_id}} of {{amount}} is confirmed. Track it here: {{tracking_link}} and we will message you when it ships." },
-  { key: "order_shipped", language: "en", category: "UTILITY", body: "Good news, {{name}}! Your {{store_name}} order {{order_id}} is on its way. Track it here: {{tracking_link}} and reply to this chat if you need any help." },
-  { key: "order_delivered", language: "en", category: "UTILITY", body: "Hi {{name}}, your {{store_name}} order {{order_id}} has been delivered. If anything is not right, reply to this chat and we will help." },
-  { key: "review_request", language: "en", category: "MARKETING", body: "Hi {{name}}, how are you enjoying your {{product}}? A short review on {{product_link}} helps other customers choose. Thank you for supporting {{store_name}}.", footer: FOOTER_MKT },
-  { key: "abandoned_cart", language: "en", category: "MARKETING", body: "Hi {{name}}, your {{product}} is still in your cart at {{store_name}}. Complete your order here: {{cart_link}} whenever you are ready.", footer: FOOTER_MKT },
-  { key: "payment_recovery", language: "en", category: "UTILITY", body: "Hi {{name}}, your {{store_name}} order of {{amount}} is almost done, but the payment did not complete. Finish it here: {{cart_link}} or reply to this chat for help." },
-  { key: "winback_offer", language: "en", category: "MARKETING", body: "Hi {{name}}, it has been a while since your last order from {{store_name}}. Our honey is waiting for you here: {{shop_link}} whenever you need a refill.", footer: FOOTER_MKT },
-  { key: "back_in_stock", language: "en", category: "MARKETING", body: "Good news, {{name}}! {{product}} is back in stock at {{store_name}}. Order here: {{product_link}} while stock lasts.", footer: FOOTER_MKT },
-  { key: "welcome_new", language: "en", category: "MARKETING", body: "Hi {{name}}, welcome to {{store_name}}. Browse our honey here: {{shop_link}} and message us on this number for any questions.", footer: FOOTER_MKT },
-  { key: "price_drop", language: "en", category: "MARKETING", body: "Good news, {{name}}! The {{product}} on your wishlist is now {{price}} instead of {{old_price}}. Order here: {{product_link}} today.", footer: FOOTER_MKT },
-  { key: "new_offer", language: "en", category: "MARKETING", body: "Hi {{name}}, a new offer is live at {{store_name}}. Use code {{coupon}} on your next order here: {{shop_link}} while it lasts.", footer: FOOTER_MKT },
+// Wording rules: warm and short; no health claims; no pressure ("only 2 left") unless real stock says so.
+const D = (key: string, category: TemplateCategory, body: string): Seed => ({ key, language: "en", category, body, footer: FOOTER });
+
+export const DEFAULT_TEMPLATES: Seed[] = [
+  D("order_confirmation", "UTILITY", "Hi {{name}}, thank you for ordering from {{store_name}}. Your order {{order_id}} of {{total}} is confirmed. Track it here: {{tracking_link}} and we will message you when it ships."),
+  D("order_packed", "UTILITY", "Hi {{name}}, your {{store_name}} order {{order_id}} is packed and getting ready to ship. We will send the tracking details as soon as it is on its way."),
+  D("order_shipped", "UTILITY", "Good news, {{name}}! Your {{store_name}} order {{order_id}} is on its way with {{courier}}, tracking number {{tracking_id}}. Follow it here: {{tracking_link}} and reply to this chat if you need any help."),
+  D("order_delivered", "UTILITY", "Hi {{name}}, your {{store_name}} order {{order_id}} has been delivered. We hope you enjoy it. If anything is not right, reply to this chat and we will help."),
+  D("review_request", "MARKETING", "Hi {{name}}, we hope you are enjoying your {{product}} from {{store_name}}. If you have a minute, a short review here helps other customers: {{product_link}} Thank you for supporting a small business."),
+  D("abandoned_cart", "MARKETING", "Hi {{name}}, you left {{product}} in your cart at {{store_name}}. You can finish your order here: {{cart_link}} and reply to this chat if you have any questions."),
+  D("abandoned_cart_24h", "MARKETING", "Hi {{name}}, a gentle reminder that {{product}} is still in your cart at {{store_name}}. Finish your order here: {{cart_link}} or reply to this chat if you would like help choosing."),
+  D("abandoned_cart_24h_coupon", "MARKETING", "Hi {{name}}, {{product}} is still in your cart at {{store_name}}. Use code {{coupon_code}} at checkout: {{cart_link}} and reply to this chat if you have any questions."),
+  D("payment_recovery", "UTILITY", "Hi {{name}}, your {{store_name}} order of {{total}} is almost done, but the payment did not complete. Finish it here: {{cart_link}} or reply to this chat for help."),
+  D("signup_nudge_1d", "MARKETING", "Hi {{name}}, thank you for creating an account at {{store_name}}. Whenever you are ready, you can browse our honey here: {{shop_link}} and reply to this chat if you would like help choosing."),
+  D("signup_nudge_5d", "MARKETING", "Hi {{name}}, a quick hello from {{store_name}}. Your account is ready and our honey is here when you are: {{shop_link}} Reply to this chat if you have any questions."),
+  D("browse_followup", "MARKETING", "Hi {{name}}, you were looking at {{product}} at {{store_name}}. If you would like another look, it is here: {{product_link}} and we are happy to answer any questions in this chat."),
+  D("refill_reminder", "MARKETING", "Hi {{name}}, your {{product}} ({{size}}) from {{store_name}} may be running low by now. Reorder the same items in one tap: {{reorder_link}} or reply to this chat to change anything."),
+  D("winback_offer", "MARKETING", "Hi {{name}}, it has been a while since your last order from {{store_name}}. If you need a refill, you can order here: {{shop_link}} and we would love to have you back."),
+  D("back_in_stock", "MARKETING", "Good news, {{name}}! {{product}} is back in stock at {{store_name}}. You can order here: {{product_link}} and reply to this chat if you need help."),
+  D("welcome_new", "MARKETING", "Hi {{name}}, welcome to {{store_name}}. You can browse our honey here: {{shop_link}} and message us on this chat for any questions."),
+  D("price_drop", "MARKETING", "Good news, {{name}}! The {{product}} on your wishlist is now {{price}} instead of {{old_price}}. See it here: {{product_link}} and reply to this chat for any help."),
+  D("new_offer", "MARKETING", "Hi {{name}}, a new offer is live at {{store_name}}. Use code {{coupon}} on your next order here: {{shop_link}} and reply to this chat for any help."),
 ];
 
-/** Ordered list of variables used in a body (first appearance wins). */
-export function paramOrderOf(body: string): string[] {
-  const out: string[] = [];
-  for (const m of body.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)) if (!out.includes(m[1])) out.push(m[1]);
-  return out;
-}
+const EF = DEFAULT_EMAIL_FOOTER;
+const E = (key: string, category: TemplateCategory, subject: string, body: string): Seed => ({ key, language: "en", channel: "email", category, subject, body, footer: EF });
+
+/** Email versions of the flows (same key as the WhatsApp message). Plain paragraphs: blank line = new paragraph. */
+export const DEFAULT_EMAIL_TEMPLATES: Seed[] = [
+  E("order_confirmation", "UTILITY", "Your {{store_name}} order {{order_id}} is confirmed", "Hi {{name}},\n\nThank you for ordering from {{store_name}}. Your order {{order_id}} of {{total}} is confirmed.\n\nYou can follow it any time here:\n{{tracking_link}}\n\nWe will let you know when it ships. Questions? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("order_packed", "UTILITY", "Your order {{order_id}} is packed", "Hi {{name}},\n\nYour {{store_name}} order {{order_id}} is packed and getting ready to ship. We will send the tracking details as soon as it is on its way.\n\nQuestions? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("order_shipped", "UTILITY", "Your order {{order_id}} is on its way", "Hi {{name}},\n\nYour {{store_name}} order {{order_id}} is on its way with {{courier}}. Tracking number: {{tracking_id}}.\n\nFollow it here:\n{{tracking_link}}\n\nNeed help? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("order_delivered", "UTILITY", "Your order {{order_id}} has been delivered", "Hi {{name}},\n\nYour {{store_name}} order {{order_id}} has been delivered. We hope you enjoy it.\n\nIf anything is not right, message us on WhatsApp and we will help: {{whatsapp_link}}"),
+  E("review_request", "MARKETING", "How is your {{product}}?", "Hi {{name}},\n\nWe hope you are enjoying your {{product}} from {{store_name}}. If you have a minute, a short review helps other customers choose:\n{{product_link}}\n\nThank you for supporting a small business."),
+  E("abandoned_cart", "MARKETING", "You left something in your cart", "Hi {{name}},\n\nYou left {{product}} in your cart at {{store_name}}. You can finish your order here:\n{{cart_link}}\n\nQuestions? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("abandoned_cart_24h", "MARKETING", "Your cart is still waiting", "Hi {{name}},\n\nA gentle reminder that {{product}} is still in your cart at {{store_name}}.\n\nFinish your order here:\n{{cart_link}}\n\nWould you like help choosing? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("abandoned_cart_24h_coupon", "MARKETING", "Your cart and a code to use", "Hi {{name}},\n\n{{product}} is still in your cart at {{store_name}}. Use code {{coupon_code}} at checkout:\n{{cart_link}}\n\nQuestions? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("payment_recovery", "UTILITY", "Your payment did not complete", "Hi {{name}},\n\nYour {{store_name}} order of {{total}} is almost done, but the payment did not complete. You can finish it here:\n{{cart_link}}\n\nNeed help? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("signup_nudge_1d", "MARKETING", "Welcome to {{store_name}}", "Hi {{name}},\n\nThank you for creating an account at {{store_name}}. Whenever you are ready, you can browse our honey here:\n{{shop_link}}\n\nWould you like help choosing? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("signup_nudge_5d", "MARKETING", "A quick hello from {{store_name}}", "Hi {{name}},\n\nYour account is ready and our honey is here when you are:\n{{shop_link}}\n\nQuestions? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("browse_followup", "MARKETING", "Still thinking about {{product}}?", "Hi {{name}},\n\nYou were looking at {{product}} at {{store_name}}. If you would like another look, it is here:\n{{product_link}}\n\nHappy to answer any questions on WhatsApp: {{whatsapp_link}}"),
+  E("refill_reminder", "MARKETING", "Time for a refill?", "Hi {{name}},\n\nYour {{product}} ({{size}}) from {{store_name}} may be running low by now. Reorder the same items in one tap:\n{{reorder_link}}\n\nWant to change anything? Message us on WhatsApp: {{whatsapp_link}}"),
+  E("winback_offer", "MARKETING", "We miss you at {{store_name}}", "Hi {{name}},\n\nIt has been a while since your last order from {{store_name}}. If you need a refill, you can order here:\n{{shop_link}}\n\nWe would love to have you back."),
+  E("back_in_stock", "MARKETING", "{{product}} is back in stock", "Hi {{name}},\n\nGood news: {{product}} is back in stock at {{store_name}}. You can order here:\n{{product_link}}\n\nQuestions? Message us on WhatsApp: {{whatsapp_link}}"),
+];
+
+export const templateId = (key: string, language = "en", channel: TemplateChannel = "whatsapp") =>
+  channel === "email" ? `${key}__email__${language}` : `${key}__${language}`;
+const idOfSeed = (d: Seed) => templateId(d.key, d.language, d.channel || "whatsapp");
+const ALL_SEEDS = [...DEFAULT_TEMPLATES, ...DEFAULT_EMAIL_TEMPLATES];
+const channelOf = (t: Pick<WaTemplate, "channel">): TemplateChannel => (t.channel === "email" ? "email" : "whatsapp");
 
 export function validateTemplate(t: Partial<WaTemplate>): string | null {
   if (!t.key || !/^[a-z0-9_]{3,60}$/.test(t.key)) return "Name must be 3–60 characters: lowercase letters, numbers and underscores.";
-  if (!t.body || t.body.trim().length < 10) return "Message body is too short.";
-  if (t.body.length > 1024) return "Message body must be 1024 characters or less.";
-  const unknown = paramOrderOf(t.body).filter((k) => !SAMPLE[k]);
-  if (unknown.length) return `Unknown variable(s): ${unknown.map((u) => `{{${u}}}`).join(", ")}`;
-  if (/^\s*\{\{|\}\}\s*$/.test(t.body)) return "Meta does not allow a variable at the very start or end of the message.";
+  const channel = t.channel === "email" ? "email" : "whatsapp";
+  const text = checkTemplateText({ body: t.body, subject: t.subject, footer: t.footer, channel, language: t.language, metaName: t.metaName });
+  if (text) return text;
   if (t.buttonText && !/^https:\/\//.test(t.buttonUrl || "")) return "A button needs an https:// link.";
   return null;
 }
 
 export function previewText(body: string, vars: Record<string, string> = SAMPLE): string {
-  return body.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, k) => vars[k] ?? SAMPLE[k] ?? `{{${k}}}`);
+  return renderText(body, vars);
 }
 
-export async function listTemplates(): Promise<WaTemplate[]> {
-  let all = await kvList<WaTemplate>(C);
+/** Every stored template, both channels (seeds the defaults on first use). */
+export async function listAllTemplates(): Promise<WaTemplate[]> {
+  const all = await kvList<WaTemplate>(C);
   // Seed each default template once (new defaults appear after upgrades; deleted ones stay deleted)
   const seededMeta = (await kvGet<any>("wa_meta", "seeded_templates")) || { id: "seeded_templates", ids: [] as string[] };
-  const missing = DEFAULT_TEMPLATES.filter((d) => !seededMeta.ids.includes(`${d.key}__${d.language}`) && !all.some((t) => t.id === `${d.key}__${d.language}`));
-  if (missing.length || seededMeta.ids.length < DEFAULT_TEMPLATES.length) {
+  const missing = ALL_SEEDS.filter((d) => !seededMeta.ids.includes(idOfSeed(d)) && !all.some((t) => t.id === idOfSeed(d)));
+  const unseen = ALL_SEEDS.some((d) => !seededMeta.ids.includes(idOfSeed(d)));
+  if (missing.length || unseen) {
     for (const d of missing) {
-      const s = { ...d, id: `${d.key}__${d.language}`, paramOrder: paramOrderOf(d.body), status: "DRAFT" as const, createdAt: now(), updatedAt: now() };
+      const s: WaTemplate = { ...d, id: idOfSeed(d), paramOrder: paramOrderOf(d.body), status: "DRAFT", createdAt: now(), updatedAt: now() };
       await kvPut(C, s);
       all.push(s);
     }
-    await kvPut("wa_meta", { ...seededMeta, ids: DEFAULT_TEMPLATES.map((d) => `${d.key}__${d.language}`) });
+    await kvPut("wa_meta", { ...seededMeta, ids: ALL_SEEDS.map(idOfSeed) });
   }
-  return all.sort((a, b) => a.key.localeCompare(b.key));
+  return all.sort((a, b) => a.key.localeCompare(b.key) || channelOf(a).localeCompare(channelOf(b)) || a.language.localeCompare(b.language));
 }
 
-export async function getTemplate(key: string, language = "en"): Promise<WaTemplate | null> {
-  const id = `${key}__${language}`;
-  return (await kvGet<WaTemplate>(C, id)) || (await listTemplates()).find((t) => t.id === id) || null; // seeds defaults on a fresh store
+/** WhatsApp templates only (what the WhatsApp page and broadcasts use). */
+export async function listTemplates(): Promise<WaTemplate[]> {
+  return (await listAllTemplates()).filter((t) => channelOf(t) === "whatsapp");
+}
+
+export async function getTemplate(key: string, language = "en", channel: TemplateChannel = "whatsapp"): Promise<WaTemplate | null> {
+  const id = templateId(key, language, channel);
+  return (await kvGet<WaTemplate>(C, id)) || (await listAllTemplates()).find((t) => t.id === id) || null; // seeds defaults on a fresh store
+}
+
+/**
+ * The template to send: the customer's language if it has been written, else English.
+ * (An empty Tamil slot means "not written yet", so the English message goes out.)
+ */
+export async function resolveTemplate(key: string, language = "en", channel: TemplateChannel = "whatsapp"): Promise<WaTemplate | null> {
+  const wanted = await getTemplate(key, language, channel);
+  if (wanted && wanted.body.trim()) return wanted;
+  if (language !== "en") {
+    const en = await getTemplate(key, "en", channel);
+    if (en && en.body.trim()) return en;
+  }
+  return null;
 }
 
 export async function saveTemplate(input: Partial<WaTemplate>): Promise<WaTemplate> {
-  const err = validateTemplate(input);
+  const channel: TemplateChannel = input.channel === "email" ? "email" : "whatsapp";
+  const language = (input.language || "en").trim().toLowerCase().slice(0, 8) || "en";
+  const footerIn = input.footer?.trim() || (String(input.body || "").trim() ? (channel === "email" ? EF : FOOTER) : "");
+  const candidate = { ...input, channel, language, footer: footerIn || undefined };
+  const err = validateTemplate(candidate);
   if (err) throw new Error(err);
-  const id = `${input.key}__${input.language || "en"}`;
+  const id = templateId(input.key!, language, channel);
   const existing = await kvGet<WaTemplate>(C, id);
+  const body = String(input.body || "").trim();
   const contentChanged =
-    !existing || existing.body !== input.body || existing.footer !== input.footer || existing.buttonText !== input.buttonText || existing.buttonUrl !== input.buttonUrl || existing.category !== input.category;
+    !existing || existing.body !== body || existing.footer !== candidate.footer || existing.buttonText !== input.buttonText || existing.buttonUrl !== input.buttonUrl || existing.category !== input.category || existing.metaName !== (input.metaName?.trim() || undefined);
   const t: WaTemplate = {
     ...(existing || ({ createdAt: now(), status: "DRAFT" } as any)),
     id,
     key: input.key!,
-    language: input.language || "en",
+    language,
+    channel,
     category: input.category === "UTILITY" ? "UTILITY" : "MARKETING",
-    body: input.body!.trim(),
-    footer: input.footer?.trim() || undefined,
+    subject: channel === "email" ? String(input.subject || "").trim() : undefined,
+    metaName: channel === "whatsapp" ? input.metaName?.trim() || undefined : undefined,
+    body,
+    footer: candidate.footer,
     buttonText: input.buttonText?.trim() || undefined,
     buttonUrl: input.buttonText ? input.buttonUrl?.trim() : undefined,
-    paramOrder: paramOrderOf(input.body!),
+    paramOrder: paramOrderOf(body),
     updatedAt: now(),
   };
-  // Any wording change needs Meta to approve it again
-  if (contentChanged && existing) {
+  // Any wording change needs Meta to approve it again (WhatsApp only)
+  if (contentChanged && existing && channel === "whatsapp") {
     t.status = "DRAFT";
     t.rejectedReason = undefined;
   }
@@ -139,7 +192,7 @@ export async function saveTemplate(input: Partial<WaTemplate>): Promise<WaTempla
 export async function deleteTemplate(id: string): Promise<boolean> {
   const t = await kvGet<WaTemplate>(C, id);
   if (t?.metaId && isTemplateApiConfigured()) {
-    await graph(`${process.env.WHATSAPP_WABA_ID}/message_templates?name=${encodeURIComponent(t.key)}`, { method: "DELETE" });
+    await graph(`${process.env.WHATSAPP_WABA_ID}/message_templates?name=${encodeURIComponent(t.metaName || t.key)}`, { method: "DELETE" });
   }
   return kvDelete(C, id);
 }
@@ -158,13 +211,15 @@ function toMetaComponents(t: WaTemplate) {
 export async function submitTemplate(id: string): Promise<WaTemplate> {
   const t = await kvGet<WaTemplate>(C, id);
   if (!t) throw new Error("Template not found.");
+  if (channelOf(t) === "email") throw new Error("Email messages do not need Meta approval.");
+  if (!t.body.trim()) throw new Error("Write the message first.");
   if (!isTemplateApiConfigured()) throw new Error("Add WHATSAPP_TOKEN and WHATSAPP_WABA_ID to the server environment to submit templates.");
   const components = toMetaComponents(t);
   const r = t.metaId
     ? await graph(t.metaId, { method: "POST", body: { components, category: t.category } })
     : await graph(`${process.env.WHATSAPP_WABA_ID}/message_templates`, {
         method: "POST",
-        body: { name: t.key, language: t.language, category: t.category, components },
+        body: { name: t.metaName || t.key, language: t.language, category: t.category, components },
       });
   if (!r.ok) {
     t.status = "REJECTED";
@@ -185,8 +240,9 @@ export async function syncTemplates(): Promise<{ updated: number }> {
   const r = await graph(`${process.env.WHATSAPP_WABA_ID}/message_templates?fields=id,name,status,language,category,rejected_reason&limit=250`);
   if (!r.ok) throw new Error(r.error);
   let updated = 0;
+  const mine = await listTemplates();
   for (const m of r.data?.data || []) {
-    const t = await kvGet<WaTemplate>(C, `${m.name}__${m.language}`);
+    const t = mine.find((x) => (x.metaName || x.key) === m.name && x.language === m.language);
     if (!t) continue;
     t.metaId = m.id;
     t.status = (m.status as TemplateStatus) || t.status;

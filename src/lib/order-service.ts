@@ -27,6 +27,7 @@ import { redeemCoupon, redeemCouponWithClient, releaseCouponRedemption } from ".
 import { publicSiteUrl } from "./whatsapp";
 import { getDbPool, withTransaction } from "./db";
 import { confirmOptIn } from "./contacts";
+import { giftNoteLine } from "./gift-note";
 
 type Priced = Extract<PriceResult, { ok: true }>;
 
@@ -335,6 +336,7 @@ export async function finalizeOnlineOrder(
     razorpayPaymentId: paymentId,
     reviewReason,
     customerId: pending.customerId,
+    notes: pending.giftNote ? giftNoteLine(pending.giftNote) : undefined,
   });
   await markPendingFulfilled(razorpayOrderId, order.id).catch(() => {});
   if (!created && reviewReason) return flagOrder(order, reviewReason);

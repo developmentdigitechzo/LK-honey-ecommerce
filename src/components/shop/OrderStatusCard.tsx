@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { formatINR } from "@/components/brand/PriceTag";
+import { isHttpsUrl } from "@/lib/safe-url";
 import { OrderTimeline } from "./OrderTimeline";
 import type { PublicOrder } from "./shop-api";
 
@@ -38,7 +39,7 @@ export function OrderStatusCard({ order, headingLevel = 2 }: { order: PublicOrde
               {[order.trackingCourier, order.trackingId ? `Tracking ID ${order.trackingId}` : ""].filter(Boolean).join(" · ")}
             </Text>
           </span>
-          {order.trackingUrl && (
+          {isHttpsUrl(order.trackingUrl) && (
             <Button size="sm" variant="secondary" label="Track with courier" href={order.trackingUrl} target="_blank" rel="noopener noreferrer" icon={<ExternalLink size={14} />} />
           )}
         </div>

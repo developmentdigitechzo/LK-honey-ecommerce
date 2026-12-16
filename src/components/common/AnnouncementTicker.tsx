@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { safeHref } from "@/lib/safe-url";
 
 type Msg = { id: string; text: string; link?: string };
 
@@ -29,7 +30,9 @@ export function AnnouncementTicker() {
 
   if (msgs.length === 0) return null;
 
-  const item = (m: Msg, key: string) => (
+  const item = (raw: Msg, key: string) => {
+    const m = { ...raw, link: safeHref(raw.link) };
+    return (
     <span key={key} className="inline-flex shrink-0 items-center">
       {m.link ? (
         <Link href={m.link} className="whitespace-nowrap text-xs font-medium tracking-wide text-cream underline-offset-4 hover:underline">
@@ -40,14 +43,15 @@ export function AnnouncementTicker() {
       )}
       <span aria-hidden="true" className="mx-5 inline-block size-1.5 rotate-45 rounded-inner bg-honey" />
     </span>
-  );
+    );
+  };
 
   return (
     <div role="region" aria-label="Announcements" className="relative z-50 w-full overflow-hidden bg-ink py-2">
       {msgs.length === 1 ? (
         <p className="m-0 px-4 text-center text-xs font-medium tracking-wide text-cream">
-          {msgs[0].link ? (
-            <Link href={msgs[0].link} className="underline-offset-4 hover:underline">
+          {safeHref(msgs[0].link) ? (
+            <Link href={safeHref(msgs[0].link)} className="underline-offset-4 hover:underline">
               {msgs[0].text}
             </Link>
           ) : (

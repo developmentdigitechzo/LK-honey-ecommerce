@@ -101,8 +101,8 @@ await check("BH-02", "A saved cart line whose product lacks slug/name must not c
   await seed(page, { lk_cart: JSON.stringify([{ product: { id: "lk-eucalyptus-honey" }, quantity: 1 }]) });
   const bad = [];
   for (const p of ["/", "/shop", "/login"]) {
-    await page.goto(`${BASE}${p}`, { waitUntil: "domcontentloaded" });
-    await settle(page, 2000);
+    await page.goto(`${BASE}${p}`, { waitUntil: "domcontentloaded" }).catch(() => {});
+    await settle(page, 2500);
     if (await crashed(page)) bad.push(p);
   }
   await context.close();
@@ -294,7 +294,7 @@ await check("BH-16", "A 150-char single-word account name must not overflow the 
     await f.getByLabel("Password", { exact: true }).fill("secret123");
     await f.getByRole("button", { name: "Log in" }).click();
     await page.waitForURL("**/account", { timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await page.locator("h1", { hasText: "Hello," }).waitFor({ timeout: 30000 });
     const w = await page.evaluate(() => ({ h1: document.querySelector("h1").getBoundingClientRect().width, vw: document.documentElement.clientWidth }));
     return { ok: w.h1 <= w.vw, detail: `h1 is ${Math.round(w.h1)}px wide in a ${w.vw}px viewport (AccountClient.tsx header has no break-words/truncate)` };
   } finally {
@@ -302,26 +302,29 @@ await check("BH-16", "A 150-char single-word account name must not overflow the 
   }
 });
 
-await check("BH-17", "1-use coupon must not be redeemed by two concurrent orders (JSON store only) (Low)", async () => {
+await check("BH-17", "1-use coupon must not be redeemed by two concurrent orders (JSON store only; timing dependent, 2 rounds) (Low)", async () => {
   const cookie = await adminCookie();
   if (!cookie) return "SKIP";
   const before = await (await adminFetch(cookie, "/api/settings", "GET")).json();
   await adminFetch(cookie, "/api/settings", "POST", { codEnabled: true, codMaxOrderValue: 0, codFee: 0 });
-  const made = await adminFetch(cookie, "/api/coupons", "POST", { code: "BHONCE", discountType: "fixed", discountValue: 50, usageLimit: 1 });
-  const id = (await made.json())?.coupon?.id;
+  const counts = [];
   try {
-    const mk = (n) => ({
-      customer: { fullName: `Once ${n}`, phone: `981111${String(1000 + n)}`.slice(0, 10), email: `once${n}-${Date.now()}@example.com`, address: "12 Main Street", city: "Tirunelveli", state: "Tamil Nadu", pincode: "627011" },
-      items: [{ id: "lk-wild-forest-honey", weight: "500 g", quantity: 1 }],
-      couponCode: "BHONCE",
-      paymentMethod: "Cash on Delivery",
-    });
-    const rs = await Promise.all([1, 2, 3, 4].map((n) => post("/api/orders", mk(n)).then((r) => r.json())));
-    const okCount = rs.filter((r) => r.success).length;
-    return { ok: okCount <= 1, detail: `${okCount} of 4 parallel orders got the 1-use coupon (coupons-store.ts redeemCoupon JSON path is check-then-insert; Postgres path locks the row)` };
+    for (const round of [1, 2]) {
+      const made = await adminFetch(cookie, "/api/coupons", "POST", { code: `BHONCE${round}${Date.now() % 10000}`, discountType: "fixed", discountValue: 50, usageLimit: 1 });
+      const coupon = (await made.json())?.coupon;
+      const mk = (n) => ({
+        customer: { fullName: `Once ${n}`, phone: `9${round}${n}${String(Date.now()).slice(-7)}`, email: `once${round}${n}-${Date.now()}@example.com`, address: "12 Main Street", city: "Tirunelveli", state: "Tamil Nadu", pincode: "627011" },
+        items: [{ id: "lk-wild-forest-honey", weight: "500 g", quantity: 1 }],
+        couponCode: coupon.code,
+        paymentMethod: "Cash on Delivery",
+      });
+      const rs = await Promise.all([1, 2, 3, 4].map((n) => post("/api/orders", mk(n)).then((r) => r.json())));
+      counts.push(rs.filter((r) => r.success).length);
+      await adminFetch(cookie, `/api/coupons?id=${coupon.id}`, "DELETE");
+    }
+    return { ok: counts.every((c) => c <= 1), detail: `successful orders per round with a usageLimit=1 coupon: ${JSON.stringify(counts)} (coupons-store.ts redeemCoupon JSON path is check-then-insert; the Postgres path locks the coupon row)` };
   } finally {
     await adminFetch(cookie, "/api/settings", "POST", { codEnabled: before.settings?.codEnabled === true, codMaxOrderValue: before.settings?.codMaxOrderValue || 0, codFee: before.settings?.codFee || 0 });
-    if (id) await adminFetch(cookie, `/api/coupons?id=${id}`, "DELETE");
   }
 });
 

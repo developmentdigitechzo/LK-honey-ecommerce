@@ -111,7 +111,7 @@ export function ProductImageGallery({ images, slug, name, activeIndex = 0 }: Pro
               onClick={() => go(i)}
               className={`relative aspect-square w-16 overflow-hidden rounded-element border-2 ${i === index ? "border-ink" : "border-transparent opacity-70 hover:opacity-100"}`}
             >
-              <ProductImage src={src} slug={slug} name={name} sizes="64px" />
+              <ProductImage src={src} slug={slug} name={name} sizes="64px" showIllustrationLabel={false} />
             </button>
           ))}
         </div>

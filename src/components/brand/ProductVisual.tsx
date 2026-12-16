@@ -1,7 +1,8 @@
 /**
  * Illustrated LK product placeholder (SVG), shown wherever a real product photo
  * is missing. It is a drawing, not a photo of the actual LK jar: keep alt text
- * generic ("Illustration of …").
+ * generic ("Illustration of …"), and show a visible "Illustration" tag wherever it stands in for a photo
+ * (ProductImage does this). The drawn label says only "HONEY", never the product name.
  *
  * Tinted per product slug:
  *  - eucalyptus-honey      pale gold honey + eucalyptus leaves
@@ -44,14 +45,8 @@ const HONEY: Record<Exclude<Kind, "nuts">, [string, string, string]> = {
   classic: ["fill-honey-300", "fill-honey-500", "fill-honey-100"],
 };
 
-function shortLabel(name: string): string {
-  const words = name.replace(/\bhoney\b/gi, "").trim().split(/\s+/).filter(Boolean);
-  return (words[0] || "Honey").slice(0, 12);
-}
-
-function Jar({ kind, name }: { kind: Exclude<Kind, "nuts">; name: string }) {
+function Jar({ kind }: { kind: Exclude<Kind, "nuts"> }) {
   const [main, low, shine] = HONEY[kind];
-  const label = shortLabel(name);
   return (
     <>
       {/* ground shadow */}
@@ -91,17 +86,8 @@ function Jar({ kind, name }: { kind: Exclude<Kind, "nuts">; name: string }) {
       {kind === "forest" && (
         <path d="M66 162l8-12 6 8 8-14 8 12 6-8 8 12 8-10 8 12z" className="fill-leaf-700" opacity="0.85" />
       )}
-      <text
-        x="100"
-        y={kind === "forest" ? 141 : 146}
-        textAnchor="middle"
-        className="fill-ink font-serif"
-        fontSize="13"
-        fontWeight="700"
-      >
-        {label}
-      </text>
-      <text x="100" y={kind === "forest" ? 154 : 159} textAnchor="middle" className="fill-honey-700 font-sans" fontSize="7" letterSpacing="2">
+      {/* Generic wording only: the drawn jar never carries the product name, so it cannot pass for the real LK pack. */}
+      <text x="100" y={kind === "forest" ? 148 : 150} textAnchor="middle" className="fill-honey-700 font-sans" fontSize="9" letterSpacing="3">
         HONEY
       </text>
 
@@ -167,7 +153,7 @@ export function ProductVisual({ slug, name, className = "", size, decorative = f
       className={`block h-auto ${size ? "" : "w-full"} ${className}`}
       {...a11y}
     >
-      <g transform="translate(0 8)">{kind === "nuts" ? <NutsBowl /> : <Jar kind={kind} name={name} />}</g>
+      <g transform="translate(0 8)">{kind === "nuts" ? <NutsBowl /> : <Jar kind={kind} />}</g>
     </svg>
   );
 }

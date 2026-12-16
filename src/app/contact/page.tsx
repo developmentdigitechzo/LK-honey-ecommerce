@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: { title: `Contact | ${BRAND.name}`, url: "/contact", siteName: BRAND.name, locale: "en_IN", type: "website" },
 };
 
-const MAP_EMBED = "https://www.google.com/maps?q=KTC%20Nagar%2C%20Tirunelveli&output=embed";
+const MAP_EMBED = `https://www.google.com/maps?q=${encodeURIComponent(BRAND.contact.mapsQuery)}&output=embed`;
 const MAP_LINK = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.contact.mapsQuery)}`;
 
 function ContactCard({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {

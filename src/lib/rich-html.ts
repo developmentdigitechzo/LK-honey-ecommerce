@@ -21,11 +21,11 @@ const decodeAttr = (s: string) =>
 
 const safeLink = (u: string) => {
   const t = decodeAttr(u).trim();
-  return /^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)[^\s"'<>]*$/i.test(t) ? t : "";
+  return /^(https?:\/\/|mailto:|tel:|\/(?![\/\\])|#)[^\s"'<>\\]*$/i.test(t) ? t : "";
 };
 const safeImg = (u: string) => {
   const t = decodeAttr(u).trim();
-  return /^(https?:\/\/|\/(?!\/))[^\s"'<>]*$/i.test(t) ? t : "";
+  return /^(https?:\/\/|\/(?![\/\\]))[^\s"'<>\\]*$/i.test(t) ? t : "";
 };
 
 function parseAttrs(raw: string): Record<string, string> {

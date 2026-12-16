@@ -21,3 +21,19 @@ export async function allowPaymentPendingMessage(phone: string, now = Date.now()
     return false; // fail closed: skipping a reminder is harmless
   }
 }
+
+/**
+ * Pacing for real WhatsApp sends, so a big batch never exceeds the number's rate limit.
+ * Every real send reserves the next free time slot (WA_SEND_INTERVAL_MS apart, default 250 ms = 4 messages a second,
+ * well inside Meta's limits for a new number). Safe when several workers run in the same process.
+ * Simulated messages do not wait. Set WA_SEND_INTERVAL_MS=0 to switch pacing off (tests).
+ */
+let nextSlot = 0;
+export async function paceSend(): Promise<void> {
+  const gap = Math.max(0, Number(process.env.WA_SEND_INTERVAL_MS ?? 250) || 0);
+  if (!gap) return;
+  const now = Date.now();
+  const slot = Math.max(now, nextSlot);
+  nextSlot = slot + gap;
+  if (slot > now) await new Promise((r) => setTimeout(r, slot - now));
+}

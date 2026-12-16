@@ -35,6 +35,25 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Wishlist heart with a count; visible on phones too (it used to be reachable only from the menu). */
+function WishlistLink() {
+  const { wishlistCount, isHydrated } = useCart();
+  const n = isHydrated ? wishlistCount : 0;
+  return (
+    <span className="relative inline-flex">
+      <IconButton label={n > 0 ? `Wishlist, ${n} saved` : "Wishlist"} tooltip="Wishlist" variant="ghost" href="/wishlist" as={Link} icon={<Heart className="size-5" />} />
+      {n > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-honey px-1 text-xs font-bold leading-none tabular-nums text-ink ring-2 ring-surface"
+        >
+          {n > 9 ? "9+" : n}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** Cart count with a bump when items are added (transform only). */
 function CartButton() {
   const { totalItems, openCart } = useCart();
@@ -129,9 +148,7 @@ export function Header({ overlay = false }: HeaderProps) {
 
           <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
             <IconButton label="Search" tooltip="Search" variant="ghost" icon={<Search className="size-5" />} onClick={openSearch} />
-            <span className="hidden sm:inline-flex">
-              <IconButton label="Wishlist" tooltip="Wishlist" variant="ghost" href="/wishlist" as={Link} icon={<Heart className="size-5" />} />
-            </span>
+            <WishlistLink />
             <span className="hidden sm:inline-flex">
               <IconButton label="Account" tooltip="Account" variant="ghost" href="/account" as={Link} icon={<User className="size-5" />} />
             </span>

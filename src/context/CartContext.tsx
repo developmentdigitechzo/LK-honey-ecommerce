@@ -8,7 +8,7 @@ import { getTieredUnitPrice } from "@/lib/bulk-pricing";
 import { getAvailability, MAX_QTY_PER_LINE, resolveVariant, unitPriceOf } from "@/lib/catalog";
 import { flyToCart } from "@/lib/fly-to-cart";
 import { trackAddToCart } from "@/lib/meta-pixel";
-import { fetchCatalog, STORAGE_KEYS, WISHLIST_EVENT } from "@/components/shop/shop-api";
+import { fetchCatalog, STORAGE_KEYS } from "@/components/shop/shop-api";
 
 /**
  * Cart, wishlist and global overlay state for the storefront.
@@ -17,7 +17,7 @@ import { fetchCatalog, STORAGE_KEYS, WISHLIST_EVENT } from "@/components/shop/sh
  * server's answer from POST /api/quote and /api/create-order (see src/lib/pricing.ts).
  */
 
-interface ToastMessage {
+export interface ToastMessage {
   id: string;
   title: string;
   message: string;
@@ -70,9 +70,13 @@ interface CartContextType {
   quickViewProduct: Product | null;
   openQuickView: (product: Product) => void;
   closeQuickView: () => void;
-  toasts: ToastMessage[];
-  removeToast: (id: string) => void;
   showToast: (title: string, message: string, image?: string, type?: ToastMessage["type"]) => void;
+  /** Re-check the cart against the live catalogue (drops removed products, lowers quantities to current stock). */
+  syncWithCatalogue: () => Promise<void>;
+  /** Put several packs in the cart at once (reorder). One toast; returns what was added and what could not be. */
+  addMany: (lines: AddManyLine[]) => AddManyResult;
+  /** Move a cart line to another pack size of the same product (keeps the quantity, merges into an existing line). */
+  changeLineSize: (productId: string, fromSize: string, toSize: string) => boolean;
   /** Increments on every successful add: bind it to a `data-pulse`/key on the cart icon for a bump. */
   cartBump: number;
   wishlistIds: string[];
@@ -81,7 +85,32 @@ interface CartContextType {
   toggleWishlist: (product: Product) => void;
 }
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
+export interface AddManyLine {
+  product: Product;
+  size: string;
+  quantity: number;
+}
+export interface AddManyResult {
+  added: { name: string; size: string; quantity: number; wanted: number }[];
+  skipped: { name: string; size: string; reason: string }[];
+}
+
+/**
+ * Three contexts so a component re-renders only for what it reads:
+ *  - actions: stable callbacks (never change identity), for buttons that only add / remove / open things
+ *  - state: the cart, derived totals, overlays, wishlist
+ *  - toasts: only the toast host listens
+ * `useCart()` returns the merged view for older callers.
+ */
+type CartActions = Pick<
+  CartContextType,
+  | "syncWithCatalogue" | "addToCart" | "removeFromCart" | "restoreItem" | "updateQuantity" | "clearCart" | "addMany" | "changeLineSize"
+  | "openCart" | "closeCart" | "openSearch" | "closeSearch" | "openQuickView" | "closeQuickView" | "showToast" | "toggleWishlist"
+>;
+type CartState = Omit<CartContextType, keyof CartActions>;
+const CartActionsContext = createContext<CartActions | undefined>(undefined);
+const CartStateContext = createContext<CartState | undefined>(undefined);
+const ToastContext = createContext<{ toasts: ToastMessage[]; removeToast: (id: string) => void } | undefined>(undefined);
 
 const sizeOf = (item: CartItem) => item.selectedWeight || item.product.weight || "";
 const sameLine = (item: CartItem, productId: string, size?: string) =>
@@ -123,7 +152,7 @@ function lineMaxFor(cart: CartItem[], product: Product, size: string): number {
 }
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCartState] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -133,7 +162,59 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [cartBump, setCartBump] = useState(0);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const cartRef = useRef<CartItem[]>([]);
-  cartRef.current = cart;
+  const wishlistRef = useRef<string[]>([]);
+  const wishlistReady = useRef(false);
+
+  /** The one way the cart changes: the ref is updated synchronously so two rapid clicks see each other (no over-add). */
+  const commit = useCallback((updater: (prev: CartItem[]) => CartItem[]) => {
+    const next = updater(cartRef.current);
+    cartRef.current = next;
+    setCartState(next);
+  }, []);
+
+  /* ---------- toasts */
+  const removeToast = useCallback((id: string) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
+  const showToast = useCallback(
+    (title: string, message: string, image?: string, type: ToastMessage["type"] = "success") => {
+      const id = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, title, message, image, type }]);
+      setTimeout(() => removeToast(id), 4000);
+    },
+    [removeToast]
+  );
+
+  /** Re-checks every cart line against the live catalogue (removed products, new stock limits, fresh prices and photos). */
+  const syncWithCatalogue = useCallback(async () => {
+    if (!cartRef.current.length) return;
+    const r = await fetchCatalog();
+    if (!r.ok || !Array.isArray(r.products)) return; // catalogue unreachable: keep the saved cart as it is
+    const byId = new Map(r.products.map((p) => [p.id, p]));
+    const gone: string[] = [];
+    let reduced = false;
+    commit((prev) =>
+      prev
+        .filter((i) => {
+          if (byId.has(i.product.id)) return true;
+          gone.push(i.product.name);
+          return false;
+        })
+        .map((i) => {
+          const fresh = { ...byId.get(i.product.id)!, weight: sizeOf(i) };
+          const max = lineMaxFor(prev, fresh, sizeOf(i));
+          // Only clamp lines that can still be bought; unavailable ones are flagged in the cart instead.
+          const quantity = max > 0 && i.quantity > max ? max : i.quantity;
+          if (quantity !== i.quantity) reduced = true;
+          return { ...i, product: fresh, quantity };
+        })
+    );
+    if (gone.length) {
+      showToast("Cart updated", `${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer available and ${gone.length === 1 ? "was" : "were"} removed.`, undefined, "info");
+    } else if (reduced) {
+      showToast("Cart updated", "We lowered a quantity to what is in stock now.", undefined, "info");
+    }
+  }, [commit, showToast]);
+  const syncRef = useRef(syncWithCatalogue);
+  syncRef.current = syncWithCatalogue;
 
   /* ---------- load settings, saved cart, wishlist; refresh cart against the live catalogue */
   useEffect(() => {
@@ -144,21 +225,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const valid = Array.isArray(saved)
       ? saved.filter((i) => i?.product?.id && Number.isInteger(i.quantity) && i.quantity > 0)
       : [];
-    setCart(valid);
-    setWishlistIds(readJson<string[]>(STORAGE_KEYS.wishlist, []).filter((x) => typeof x === "string"));
+    cartRef.current = valid;
+    setCartState(valid);
+    const wl = readJson<string[]>(STORAGE_KEYS.wishlist, []).filter((x) => typeof x === "string");
+    wishlistRef.current = wl;
+    wishlistReady.current = true;
+    setWishlistIds(wl);
     setIsHydrated(true);
 
-    if (valid.length) {
-      fetchCatalog().then((r) => {
-        if (!alive || !r.ok || !Array.isArray(r.products)) return;
-        const byId = new Map(r.products.map((p) => [p.id, p]));
-        setCart((prev) =>
-          prev
-            .filter((i) => byId.has(i.product.id))
-            .map((i) => ({ ...i, product: { ...byId.get(i.product.id)!, weight: sizeOf(i) } }))
-        );
-      });
-    }
+    if (valid.length) void syncRef.current();
     return () => {
       alive = false;
     };
@@ -171,7 +246,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
   }, [cart, isHydrated]);
 
-  /* ---------- sync to a signed-in customer's record (only when this browser has signed in) */
+  useEffect(() => {
+    if (!wishlistReady.current) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlistIds));
+    } catch {}
+  }, [wishlistIds]);
+
+  /* ---------- sync to a signed-in customer's record (only when this browser has signed in; the marker is just a flag) */
   useEffect(() => {
     if (!isHydrated) return;
     try {
@@ -192,21 +274,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items }),
-      }).catch(() => {});
+      })
+        .then((r) => {
+          // The session ended (expired / signed out elsewhere): forget the "signed in" flag so guests are not asked again.
+          if (r.status === 401) {
+            try {
+              localStorage.removeItem(STORAGE_KEYS.user);
+            } catch {}
+          }
+        })
+        .catch(() => {});
     }, 800);
     return () => clearTimeout(t);
   }, [cart, isHydrated]);
-
-  /* ---------- toasts */
-  const removeToast = useCallback((id: string) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
-  const showToast = useCallback(
-    (title: string, message: string, image?: string, type: ToastMessage["type"] = "success") => {
-      const id = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev.slice(-2), { id, title, message, image, type }]);
-      setTimeout(() => removeToast(id), 4000);
-    },
-    [removeToast]
-  );
 
   /* ---------- cart actions */
   const addToCart = useCallback(
@@ -233,7 +313,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
 
-      setCart((prev) => {
+      commit((prev) => {
         const idx = prev.findIndex((i) => sameLine(i, product.id, size));
         if (idx > -1) {
           const next = [...prev];
@@ -255,21 +335,70 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       showToast(add < quantity ? `Added ${add}` : "Added to cart", `${product.name} · ${size}`);
       return true;
     },
-    [showToast]
+    [commit, showToast]
   );
 
-  const removeFromCart = useCallback((productId: string, selectedWeight?: string) => {
-    setCart((prev) => prev.filter((i) => !sameLine(i, productId, selectedWeight)));
-  }, []);
+  const addMany = useCallback(
+    (lines: AddManyLine[]): AddManyResult => {
+      const result: AddManyResult = { added: [], skipped: [] };
+      for (const l of lines) {
+        const { product } = l;
+        const variant = resolveVariant(product, l.size || product.weight || null);
+        const size = variant?.size || l.size || product.weight || "";
+        const a = getAvailability(product, size || null);
+        if (!a.purchasable) {
+          result.skipped.push({ name: product.name, size, reason: a.reason === "enquiry_only" ? "price coming soon" : a.label.toLowerCase() });
+          continue;
+        }
+        const current = cartRef.current;
+        const have = current.find((i) => sameLine(i, product.id, size))?.quantity || 0;
+        const max = lineMaxFor(current, product, size);
+        const add = Math.max(0, Math.min(Math.floor(l.quantity) || 1, max - have));
+        if (add <= 0) {
+          result.skipped.push({ name: product.name, size, reason: "already the most we can send" });
+          continue;
+        }
+        commit((prev) => {
+          const idx = prev.findIndex((i) => sameLine(i, product.id, size));
+          if (idx > -1) {
+            const next = [...prev];
+            next[idx] = { ...next[idx], product: { ...product, weight: size }, quantity: next[idx].quantity + add };
+            return next;
+          }
+          return [...prev, { product: { ...product, weight: size }, quantity: add, selectedWeight: size }];
+        });
+        result.added.push({ name: product.name, size, quantity: add, wanted: Math.floor(l.quantity) || 1 });
+        try {
+          trackAddToCart({ id: product.id, name: `${product.name} (${size})`, price: a.price, quantity: add } as any);
+        } catch {}
+      }
+      if (result.added.length) {
+        setCartBump((n) => n + 1);
+        showToast("Added to cart", `${result.added.length} item${result.added.length === 1 ? "" : "s"} from your earlier order`);
+      }
+      return result;
+    },
+    [commit, showToast]
+  );
 
-  const restoreItem = useCallback((item: CartItem, index: number) => {
-    setCart((prev) => {
-      if (prev.some((i) => sameLine(i, item.product.id, sizeOf(item)))) return prev;
-      const next = [...prev];
-      next.splice(Math.min(Math.max(0, index), next.length), 0, item);
-      return next;
-    });
-  }, []);
+  const removeFromCart = useCallback(
+    (productId: string, selectedWeight?: string) => {
+      commit((prev) => prev.filter((i) => !sameLine(i, productId, selectedWeight)));
+    },
+    [commit]
+  );
+
+  const restoreItem = useCallback(
+    (item: CartItem, index: number) => {
+      commit((prev) => {
+        if (prev.some((i) => sameLine(i, item.product.id, sizeOf(item)))) return prev;
+        const next = [...prev];
+        next.splice(Math.min(Math.max(0, index), next.length), 0, item);
+        return next;
+      });
+    },
+    [commit]
+  );
 
   const updateQuantity = useCallback(
     (productId: string, quantity: number, selectedWeight?: string) => {
@@ -277,7 +406,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         removeFromCart(productId, selectedWeight);
         return;
       }
-      setCart((prev) =>
+      commit((prev) =>
         prev.map((i) => {
           if (!sameLine(i, productId, selectedWeight)) return i;
           const max = lineMaxFor(prev, i.product, sizeOf(i));
@@ -285,28 +414,63 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         })
       );
     },
-    [removeFromCart]
+    [commit, removeFromCart]
   );
 
-  const clearCart = useCallback(() => setCart([]), []);
-
-  /* ---------- wishlist */
-  const toggleWishlist = useCallback(
-    (product: Product) => {
-      setWishlistIds((prev) => {
-        const has = prev.includes(product.id);
-        const next = has ? prev.filter((x) => x !== product.id) : [...prev, product.id];
-        try {
-          localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(next));
-          window.dispatchEvent(new Event(WISHLIST_EVENT));
-        } catch {}
+  const changeLineSize = useCallback(
+    (productId: string, fromSize: string, toSize: string): boolean => {
+      const line = cartRef.current.find((i) => sameLine(i, productId, fromSize));
+      if (!line || fromSize === toSize) return false;
+      const a = getAvailability(line.product, toSize);
+      if (!a.purchasable) {
+        showToast("Not available", `${line.product.name} ${toSize} is ${a.label.toLowerCase()}.`, undefined, "info");
+        return false;
+      }
+      const without = cartRef.current.filter((i) => !sameLine(i, productId, fromSize));
+      const have = without.find((i) => sameLine(i, productId, toSize))?.quantity || 0;
+      const max = lineMaxFor(without, line.product, toSize);
+      const qty = Math.min(line.quantity + have, max);
+      if (qty <= 0) return false;
+      commit((prev) => {
+        const rest = prev.filter((i) => !sameLine(i, productId, fromSize));
+        const idx = rest.findIndex((i) => sameLine(i, productId, toSize));
+        if (idx > -1) {
+          const next = [...rest];
+          next[idx] = { ...next[idx], quantity: qty };
+          return next;
+        }
+        const at = prev.findIndex((i) => sameLine(i, productId, fromSize));
+        const next = [...rest];
+        next.splice(Math.min(at, next.length), 0, { product: { ...line.product, weight: toSize }, quantity: qty, selectedWeight: toSize });
         return next;
       });
-      const has = wishlistIds.includes(product.id);
+      showToast("Pack changed", `${line.product.name} · ${toSize}`);
+      return true;
+    },
+    [commit, showToast]
+  );
+
+  const clearCart = useCallback(() => commit(() => []), [commit]);
+
+  /* ---------- wishlist (pure state update; saving happens in the effect above) */
+  const toggleWishlist = useCallback(
+    (product: Product) => {
+      const has = wishlistRef.current.includes(product.id);
+      const next = has ? wishlistRef.current.filter((x) => x !== product.id) : [...wishlistRef.current, product.id];
+      wishlistRef.current = next;
+      setWishlistIds(next);
       showToast(has ? "Removed from wishlist" : "Saved to wishlist", product.name, undefined, "info");
     },
-    [wishlistIds, showToast]
+    [showToast]
   );
+  const isWishlisted = useCallback((id: string) => wishlistIds.includes(id), [wishlistIds]);
+
+  const openCart = useCallback(() => setIsCartOpen(true), []);
+  const closeCart = useCallback(() => setIsCartOpen(false), []);
+  const openSearch = useCallback(() => setIsSearchOpen(true), []);
+  const closeSearch = useCallback(() => setIsSearchOpen(false), []);
+  const openQuickView = useCallback((p: Product) => setQuickViewProduct(p), []);
+  const closeQuickView = useCallback(() => setQuickViewProduct(null), []);
 
   /* ---------- derived values */
   const productQty = useMemo(() => {
@@ -328,58 +492,105 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     () => cart.filter((i) => !getAvailability(i.product, sizeOf(i) || null).purchasable),
     [cart]
   );
-  const totalItems = cart.reduce((s, i) => s + i.quantity, 0);
-  const subtotal = Math.round(cart.reduce((s, i) => s + getItemUnitPrice(i) * i.quantity, 0) * 100) / 100;
-  const shippingInfo = calculateShipping(
-    cart.map((i) => ({ quantity: i.quantity, categorySlug: i.product.categorySlug })),
-    undefined,
-    settings,
-    subtotal
+  const totalItems = useMemo(() => cart.reduce((s, i) => s + i.quantity, 0), [cart]);
+  const subtotal = useMemo(
+    () => Math.round(cart.reduce((s, i) => s + getItemUnitPrice(i) * i.quantity, 0) * 100) / 100,
+    [cart, getItemUnitPrice]
+  );
+  const shippingInfo = useMemo(
+    () =>
+      calculateShipping(
+        cart.map((i) => ({ quantity: i.quantity, categorySlug: i.product.categorySlug })),
+        undefined,
+        settings,
+        subtotal
+      ),
+    [cart, settings, subtotal]
   );
 
-  const value: CartContextType = {
-    cart,
-    isHydrated,
-    addToCart,
-    removeFromCart,
-    restoreItem,
-    updateQuantity,
-    clearCart,
-    totalItems,
-    subtotal,
-    getItemUnitPrice,
-    getLineMax,
-    unavailableItems,
-    settings,
-    shippingInfo,
-    deliveryCharge: subtotal > 0 ? shippingInfo.fee : 0,
-    freeShippingThreshold: shippingInfo.freeShippingThreshold,
-    freeShippingRemaining: shippingInfo.freeShippingRemaining,
-    freeShippingProgress: shippingInfo.freeShippingProgress,
-    isCartOpen,
-    openCart: () => setIsCartOpen(true),
-    closeCart: () => setIsCartOpen(false),
-    isSearchOpen,
-    openSearch: () => setIsSearchOpen(true),
-    closeSearch: () => setIsSearchOpen(false),
-    quickViewProduct,
-    openQuickView: (p: Product) => setQuickViewProduct(p),
-    closeQuickView: () => setQuickViewProduct(null),
-    toasts,
-    removeToast,
-    showToast,
-    cartBump,
-    wishlistIds,
-    wishlistCount: wishlistIds.length,
-    isWishlisted: (id: string) => wishlistIds.includes(id),
-    toggleWishlist,
-  };
+  const actions = useMemo<CartActions>(
+    () => ({
+      syncWithCatalogue,
+      addToCart,
+      addMany,
+      removeFromCart,
+      restoreItem,
+      updateQuantity,
+      changeLineSize,
+      clearCart,
+      openCart,
+      closeCart,
+      openSearch,
+      closeSearch,
+      openQuickView,
+      closeQuickView,
+      showToast,
+      toggleWishlist,
+    }),
+    [syncWithCatalogue, addToCart, addMany, removeFromCart, restoreItem, updateQuantity, changeLineSize, clearCart, openCart, closeCart, openSearch, closeSearch, openQuickView, closeQuickView, showToast, toggleWishlist]
+  );
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+  const state = useMemo<CartState>(
+    () => ({
+      cart,
+      isHydrated,
+      totalItems,
+      subtotal,
+      getItemUnitPrice,
+      getLineMax,
+      unavailableItems,
+      settings,
+      shippingInfo,
+      deliveryCharge: subtotal > 0 ? shippingInfo.fee : 0,
+      freeShippingThreshold: shippingInfo.freeShippingThreshold,
+      freeShippingRemaining: shippingInfo.freeShippingRemaining,
+      freeShippingProgress: shippingInfo.freeShippingProgress,
+      isCartOpen,
+      isSearchOpen,
+      quickViewProduct,
+      cartBump,
+      wishlistIds,
+      wishlistCount: wishlistIds.length,
+      isWishlisted,
+    }),
+    [cart, isHydrated, totalItems, subtotal, getItemUnitPrice, getLineMax, unavailableItems, settings, shippingInfo, isCartOpen, isSearchOpen, quickViewProduct, cartBump, wishlistIds, isWishlisted]
+  );
+
+  const toastValue = useMemo(() => ({ toasts, removeToast }), [toasts, removeToast]);
+
+  return (
+    <CartActionsContext.Provider value={actions}>
+      <CartStateContext.Provider value={state}>
+        <ToastContext.Provider value={toastValue}>{children}</ToastContext.Provider>
+      </CartStateContext.Provider>
+    </CartActionsContext.Provider>
+  );
 };
 
-export function useCart() {
-  const context = useContext(CartContext);
-  if (!context) throw new Error("useCart must be used within a CartProvider");
-  return context;
+/** Stable cart actions only. Use this in components that just add / open / toast: they do not re-render on cart changes. */
+export function useCartActions(): CartActions {
+  const c = useContext(CartActionsContext);
+  if (!c) throw new Error("useCartActions must be used within a CartProvider");
+  return c;
+}
+
+/** Cart state and derived totals (no actions). */
+export function useCartState(): CartState {
+  const c = useContext(CartStateContext);
+  if (!c) throw new Error("useCartState must be used within a CartProvider");
+  return c;
+}
+
+/** Toasts for the toast host. */
+export function useToasts() {
+  const c = useContext(ToastContext);
+  if (!c) throw new Error("useToasts must be used within a CartProvider");
+  return c;
+}
+
+/** Everything (state + actions) for components that need both. */
+export function useCart(): CartContextType {
+  const actions = useCartActions();
+  const state = useCartState();
+  return useMemo(() => ({ ...state, ...actions }), [state, actions]);
 }

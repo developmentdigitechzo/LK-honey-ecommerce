@@ -97,7 +97,6 @@ export async function GET(request: NextRequest) {
 
     // Strip password if any before sending to client
     const { password, ...safeCustomer } = customer;
-    const customerJson = JSON.stringify(safeCustomer);
 
     // 4. Return an elegant transitional page that writes to localStorage and redirects to /account
     const html = `<!DOCTYPE html>
@@ -160,8 +159,8 @@ export async function GET(request: NextRequest) {
   </div>
   <script>
     try {
-      var user = ${JSON.stringify(safeCustomer).replace(/</g, "\\u003c")};
-      localStorage.setItem("lk_user", JSON.stringify(user));
+      // Only a "signed in before" marker: no profile data is kept in the browser.
+      localStorage.setItem("lk_user", "1");
       // Dispatch storage event so open tabs/components sync immediately
       window.dispatchEvent(new Event("storage"));
       setTimeout(function() {

@@ -130,7 +130,7 @@ function SummaryItems({ cart, unit }: { cart: CartItem[]; unit: (i: CartItem) =>
       {cart.map((i) => (
         <li key={`${i.product.id}-${i.selectedWeight}`} className="flex items-center gap-3">
           <span className="relative size-14 shrink-0 overflow-hidden rounded-element border border-border">
-            <ProductImage src={i.product.image} slug={i.product.slug} name={i.product.name} sizes="56px" />
+            <ProductImage src={i.product.image} slug={i.product.slug} name={i.product.name} sizes="56px" showIllustrationLabel={false} />
             <span className="absolute right-0.5 top-0.5 flex min-w-5 items-center justify-center rounded-full bg-ink px-1 text-xs font-bold text-cream">{i.quantity}</span>
           </span>
           <span className="flex min-w-0 flex-1 flex-col">

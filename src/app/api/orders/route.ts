@@ -22,6 +22,7 @@ import { validateCustomerDetails } from "@/lib/validation";
 import { requireAdmin } from "@/lib/admin-guard";
 import { getVerifiedCustomer } from "@/lib/customer-session";
 import { readJsonObject } from "@/lib/http";
+import { giftNoteLine, parseGiftNote } from "@/lib/gift-note";
 
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,100}$/;
 const DEDUPE_WINDOW_MS = 2 * 60_000;
@@ -148,6 +149,8 @@ export async function POST(req: NextRequest) {
     if (!lines) {
       return NextResponse.json({ success: false, error: "At least one valid item is required in the order." }, { status: 400 });
     }
+    const gift = parseGiftNote(body.giftNote);
+    if (!gift.ok) return NextResponse.json({ success: false, code: "invalid_gift_note", error: gift.error }, { status: 400 });
     const couponCode = typeof body.couponCode === "string" ? body.couponCode.trim().slice(0, 40) : "";
 
     // priceCart rejects COD when settings.codEnabled is false (and applies the COD limit / fee)
@@ -196,6 +199,7 @@ export async function POST(req: NextRequest) {
         paymentStatus: "Pending",
         customerId: me?.id,
         idempotencyKey,
+        notes: gift.note ? giftNoteLine(gift.note) : undefined,
         onShortage: "reject", // nothing is paid yet: never oversell a COD order
       });
     } catch (e) {

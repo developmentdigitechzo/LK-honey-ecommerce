@@ -68,6 +68,15 @@ export function LoginClient() {
     if (err) setError(GOOGLE_ERRORS[err] || "Google sign-in failed. Please try again.");
   }, [searchParams]);
 
+  // Coming back from Google with the Back button restores this page from the bfcache with the spinner on: reset it.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setLoading(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   const switchMode = (m: Mode) => {
     setMode(m);
     setError(null);
@@ -81,9 +90,10 @@ export function LoginClient() {
     return data;
   };
 
-  const remember = (customer: unknown) => {
+  // Only a "signed in before" marker is kept in the browser (no profile data); the session is an httpOnly cookie.
+  const remember = () => {
     try {
-      localStorage.setItem("lk_user", JSON.stringify(customer));
+      localStorage.setItem("lk_user", "1");
     } catch {}
   };
 
@@ -105,18 +115,18 @@ export function LoginClient() {
     setLoading(true);
     try {
       if (mode === "login") {
-        const data = await post("/api/customers/login", { identifier: id, password });
-        remember(data.customer);
+        await post("/api/customers/login", { identifier: id, password });
+        remember();
         setSuccess("Welcome back. Taking you to your account…");
         router.push("/account");
       } else if (mode === "signup") {
-        const data = await post("/api/customers", {
+        await post("/api/customers", {
           name: fullName.trim(),
           email: id,
           password,
           ...(phone.length === 10 ? { phone, waOptIn } : {}),
         });
-        remember(data.customer);
+        remember();
         setSuccess("Account created. Taking you to your account…");
         router.push("/account");
       } else if (mode === "forgot") {

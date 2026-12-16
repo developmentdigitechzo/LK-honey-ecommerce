@@ -9,6 +9,7 @@ import { emitEvent } from "@/lib/automations";
 import { readJsonObject } from "@/lib/http";
 import { getVerifiedCustomer } from "@/lib/customer-session";
 import { allowPaymentPendingMessage } from "@/lib/wa-throttle";
+import { parseGiftNote } from "@/lib/gift-note";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,9 @@ export async function POST(req: NextRequest) {
 
     const lines = parseCartLines(body.items);
     if (!lines) return NextResponse.json({ success: false, error: "Your cart is empty or invalid." }, { status: 400 });
+
+    const gift = parseGiftNote(body.giftNote);
+    if (!gift.ok) return NextResponse.json({ success: false, code: "invalid_gift_note", error: gift.error }, { status: 400 });
 
     const priced = await priceCart(lines, typeof body.couponCode === "string" ? body.couponCode : undefined, {
       phone: details.customer.phone,
@@ -69,6 +73,7 @@ export async function POST(req: NextRequest) {
       createdAt: Date.now(),
       meta: contextFromRequest(req),
       customerId: (await getVerifiedCustomer(req).catch(() => null))?.id,
+      giftNote: gift.note,
     });
 
     // WhatsApp: a retry link if no payment arrives within 5 minutes (cancelled once the order is placed).

@@ -8,18 +8,17 @@ export const STORAGE_KEYS = {
   cart: "lk_cart",
   wishlist: "lk_wishlist",
   checkoutContact: "lk_checkout_contact",
-  /** Set by LoginClient after sign-in (public profile only; the session itself is an httpOnly cookie). */
+  /** Marker ("1") set after sign-in: only says "this browser has signed in before". No profile is stored; the session is an httpOnly cookie. */
   user: "lk_user",
 } as const;
-
-/** Fired on window whenever the wishlist changes (Header listens for the count). */
-export const WISHLIST_EVENT = "wishlistUpdated";
 
 export interface ApiError {
   ok: false;
   error: string;
   code?: string;
   status: number;
+  /** Extra fields the server sent with the error (e.g. the new `total` on a price change). */
+  data?: Record<string, any>;
 }
 export type ApiResult<T> = ({ ok: true } & T) | ApiError;
 
@@ -35,6 +34,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
         ok: false,
         status: res.status,
         code: data?.code,
+        data: data && typeof data === "object" ? data : undefined,
         error: data?.error || (res.status === 429 ? "Too many attempts. Please wait a minute and try again." : "Something went wrong. Please try again."),
       };
     }
@@ -122,7 +122,7 @@ export interface CreateOrderResponse {
   key_id?: string;
 }
 
-export function createRazorpayOrder(body: { customer: CustomerDetails; items: CartLinePayload[]; couponCode?: string; expectedTotal?: number }) {
+export function createRazorpayOrder(body: { customer: CustomerDetails; items: CartLinePayload[]; couponCode?: string; expectedTotal?: number; giftNote?: string }) {
   return call<CreateOrderResponse>("/api/create-order", { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -133,7 +133,23 @@ export function verifyPayment(body: { razorpay_order_id: string; razorpay_paymen
   });
 }
 
-export function placeCodOrder(body: { customer: CustomerDetails; items: CartLinePayload[]; couponCode?: string }) {
+/**
+ * One id per checkout ATTEMPT. The server uses it to return the same order for a retry or double submit instead of
+ * creating a second one. Matches the server's /^[A-Za-z0-9_-]{8,100}$/ rule. crypto.randomUUID only exists on secure
+ * origins, so fall back to random bytes.
+ */
+export function newAttemptKey(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
+export function placeCodOrder(body: { customer: CustomerDetails; items: CartLinePayload[]; couponCode?: string; giftNote?: string; idempotencyKey: string }) {
   return call<{ order: { id: string; totalAmount: number; status: OrderStatus } }>("/api/orders", {
     method: "POST",
     body: JSON.stringify({ ...body, paymentMethod: "Cash on Delivery" }),
@@ -169,3 +185,97 @@ export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim()
 export const phoneDigits = (s: string) => s.replace(/\D/g, "").slice(-10);
 export const isIndianMobile = (s: string) => /^[6-9]\d{9}$/.test(phoneDigits(s));
 export const isPincode = (s: string) => /^[1-9][0-9]{5}$/.test(s.replace(/\D/g, ""));
+
+/* ------------------------------------------------------------------ reorder, bestsellers, on-site coupons, opt-in */
+
+export interface ReorderLine {
+  id: string;
+  name: string;
+  weight?: string;
+  quantity: number;
+}
+
+/** Pack lines of an earlier order. Allowed for the signed-in owner, or with the phone/email used on the order. */
+export function fetchReorderLines(orderId: string, contact?: string) {
+  return call<{ orderId: string; lines: ReorderLine[] }>("/api/reorder", {
+    method: "POST",
+    body: JSON.stringify({ orderId, ...(contact ? { contact } : {}) }),
+  });
+}
+
+/** Hand-off for "Buy again" from pages that already know the shopper's phone/email (kept out of URLs). Tab only. */
+const REORDER_CTX = "lk_reorder_ctx";
+export function saveReorderContext(orderId: string, contact: string) {
+  try {
+    sessionStorage.setItem(REORDER_CTX, JSON.stringify({ orderId, contact }));
+  } catch {}
+}
+export function takeReorderContext(orderId: string): string {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(REORDER_CTX) || "null");
+    sessionStorage.removeItem(REORDER_CTX);
+    return d && String(d.orderId).toUpperCase() === orderId.toUpperCase() && typeof d.contact === "string" ? d.contact : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Product ids ranked by real sales (empty until there is real history). */
+export async function fetchBestsellerIds(): Promise<string[]> {
+  const r = await call<{ productIds: string[] }>("/api/bestsellers");
+  return r.ok && Array.isArray(r.productIds) ? r.productIds.filter((x) => typeof x === "string") : [];
+}
+
+export interface SiteCoupon {
+  code: string;
+  description?: string;
+  discountType: "fixed" | "percentage";
+  discountValue: number;
+  minOrderValue?: number;
+  maxDiscount?: number;
+  expiresAt?: string;
+}
+let couponsPromise: Promise<SiteCoupon[]> | null = null;
+/** Coupons the admin chose to show on the site (showOnSite = true). One request per page load. */
+export function fetchSiteCoupons(): Promise<SiteCoupon[]> {
+  if (!couponsPromise) {
+    couponsPromise = call<{ coupons: SiteCoupon[] }>("/api/coupons").then((r) => {
+      if (!r.ok) {
+        couponsPromise = null;
+        return [];
+      }
+      return Array.isArray(r.coupons) ? r.coupons : [];
+    });
+  }
+  return couponsPromise;
+}
+
+/** WhatsApp consent (POST /api/optin). Only ever called after the shopper ticked a box. */
+export function postOptIn(body: { phone: string; name?: string; email?: string; source: string }) {
+  return call<{ optedOut?: boolean }>("/api/optin", { method: "POST", body: JSON.stringify({ ...body, consent: true }) });
+}
+
+/** Whether this browser has signed in before (a flag only; the server decides on every request). */
+export function hasSignedInBefore(): boolean {
+  try {
+    return !!localStorage.getItem(STORAGE_KEYS.user);
+  } catch {
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ catalogue cache (client) */
+let catalogPromise: Promise<Product[]> | null = null;
+/** The published catalogue for client-side widgets (recently viewed, pairs, reorder). One request, retried after a failure. */
+export function loadCatalogOnce(): Promise<Product[]> {
+  if (!catalogPromise) {
+    catalogPromise = fetchCatalog().then((r) => {
+      if (!r.ok) {
+        catalogPromise = null;
+        return [];
+      }
+      return Array.isArray(r.products) ? r.products : [];
+    });
+  }
+  return catalogPromise;
+}
