@@ -6,6 +6,7 @@ import { VARIABLES, validateTemplate } from "@/lib/wa-templates";
 import { logAudit } from "@/lib/audit";
 import { BRAND as BRAND_CONFIG } from "@/config/brand";
 import { publicSiteUrl } from "@/lib/whatsapp";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,8 @@ Hard rules for everything you write: do NOT make health, medical, nutritional or
  * Only brand/product text is sent to the AI — never customer data.
  */
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "blog");
+  if (denied) return denied;
   const limited = rateLimit(req, "ai-writer", 20, 10 * 60_000);
   if (limited) return limited;
   try {

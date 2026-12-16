@@ -1,5 +1,7 @@
 import { dataDir } from "./data-dir";
+import crypto from "crypto";
 import fs from "fs";
+import { readJsonFileStrict } from "./json-file";
 import path from "path";
 import { Customer, CustomerCartItem } from "@/types";
 import { getAllOrders } from "@/lib/orders-store";
@@ -24,8 +26,26 @@ export function mapDbRowToCustomer(c: any): Customer {
     createdAt: new Date(c.created_at || Date.now()).getTime(),
     cartItems: Array.isArray(c.cart_items) ? c.cart_items : [],
     cartUpdatedAt: c.cart_updated_at ? new Date(c.cart_updated_at).toISOString() : undefined,
+    sessionVersion: Number(c.session_version) || 0,
   };
 }
+
+/** New customer id (random UUID: two sign-ups in the same millisecond can never share one). */
+export function newCustomerId(prefix = "cust-"): string {
+  return `${prefix}${crypto.randomUUID()}`;
+}
+
+/** How an identifier is matched: an email (contains "@") exactly, or a phone by its last 10 digits exactly. */
+export function parseIdentifier(identifier: string): { email: string } | { phone10: string } | null {
+  const raw = String(identifier || "").trim();
+  if (!raw) return null;
+  if (raw.includes("@")) return { email: raw.toLowerCase() };
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 15) return null;
+  return { phone10: digits.slice(-10) };
+}
+
+const phone10 = (p?: string | null) => String(p || "").replace(/\D/g, "").slice(-10);
 
 let cartColumnsEnsured = false;
 async function ensureCustomerCartColumns(): Promise<void> {
@@ -65,12 +85,9 @@ export async function updateCustomerCartInDb(
 export async function getCustomersFromDb(): Promise<Customer[]> {
   const pool = getDbPool();
   if (pool) {
-    try {
-      const res = await pool.query("SELECT * FROM customers ORDER BY created_at DESC");
-      return res.rows.map(mapDbRowToCustomer);
-    } catch (err: any) {
-      console.error("Error fetching customers from DB:", err.message);
-    }
+    // Fail closed: a database error is an error, never a silent switch to the local JSON file.
+    const res = await pool.query("SELECT * FROM customers ORDER BY created_at DESC");
+    return res.rows.map(mapDbRowToCustomer);
   }
   return getAllCustomers();
 }
@@ -78,56 +95,84 @@ export async function getCustomersFromDb(): Promise<Customer[]> {
 export async function getCustomerByIdFromDb(id: string): Promise<Customer | null> {
   const pool = getDbPool();
   if (pool) {
-    try {
-      const res = await pool.query("SELECT * FROM customers WHERE id = $1", [id]);
-      if (res.rows.length > 0) return mapDbRowToCustomer(res.rows[0]);
-      return null;
-    } catch (err: any) {
-      console.error("Error fetching customer by ID from DB:", err.message);
-    }
+    const res = await pool.query("SELECT * FROM customers WHERE id = $1", [id]);
+    return res.rows.length > 0 ? mapDbRowToCustomer(res.rows[0]) : null;
   }
   return getCustomerById(id) || null;
 }
 
 export async function getCustomerByIdentifierFromDb(identifier: string): Promise<Customer | null> {
-  const clean = identifier.trim().toLowerCase();
-  const digits = identifier.replace(/\D/g, "");
+  const id = parseIdentifier(identifier);
+  if (!id) return null;
   const pool = getDbPool();
 
   if (pool) {
-    try {
-      const res = await pool.query(
-        "SELECT * FROM customers WHERE LOWER(TRIM(email)) = $1 OR phone = $2 OR (LENGTH($3) >= 10 AND RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 10) = RIGHT($3, 10)) LIMIT 1",
-        [clean, identifier.trim(), digits]
-      );
-      if (res.rows.length > 0) return mapDbRowToCustomer(res.rows[0]);
+    const byEmail = "email" in id;
+    const res = byEmail
+      ? await pool.query("SELECT * FROM customers WHERE LOWER(TRIM(email)) = $1 LIMIT 1", [id.email])
+      : await pool.query("SELECT * FROM customers WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $1 LIMIT 1", [id.phone10]);
+    if (res.rows.length > 0) return mapDbRowToCustomer(res.rows[0]);
 
-      // Fallback: check recent orders for this email or phone to get address and name
-      const ordRes = await pool.query(
-        "SELECT customer_name, customer_email, customer_phone, shipping_address, created_at FROM orders WHERE LOWER(TRIM(customer_email)) = $1 OR customer_phone = $2 OR (LENGTH($3) >= 10 AND RIGHT(REGEXP_REPLACE(COALESCE(customer_phone, ''), '\\D', '', 'g'), 10) = RIGHT($3, 10)) ORDER BY created_at DESC LIMIT 1",
-        [clean, identifier.trim(), digits]
-      );
-      if (ordRes.rows.length > 0) {
-        const o = ordRes.rows[0];
-        return {
-          id: `ord-cust-${Date.now()}`,
-          name: o.customer_name || "Customer",
-          email: o.customer_email || clean,
-          phone: o.customer_phone || identifier.trim(),
-          password: "",
-          address: o.shipping_address || "",
-          orders: 1,
-          spent: 0,
-          status: "Active",
-          joined: new Date(o.created_at || Date.now()).toISOString().split("T")[0],
-          createdAt: new Date(o.created_at || Date.now()).getTime(),
-        };
-      }
-    } catch (err: any) {
-      console.error("Error fetching customer by identifier from DB:", err.message);
+    // Guest shoppers: an order with this exact email / phone counts as an existing (password-less) record,
+    // so nobody can register someone else's order email and read their orders.
+    const ordRes = byEmail
+      ? await pool.query(
+          "SELECT customer_name, customer_email, customer_phone, shipping_address, created_at FROM orders WHERE LOWER(TRIM(customer_email)) = $1 ORDER BY created_at DESC LIMIT 1",
+          [id.email]
+        )
+      : await pool.query(
+          "SELECT customer_name, customer_email, customer_phone, shipping_address, created_at FROM orders WHERE RIGHT(REGEXP_REPLACE(COALESCE(customer_phone, ''), '\\D', '', 'g'), 10) = $1 ORDER BY created_at DESC LIMIT 1",
+          [id.phone10]
+        );
+    if (ordRes.rows.length > 0) {
+      const o = ordRes.rows[0];
+      return {
+        id: `ord-cust-${crypto.randomUUID()}`,
+        name: o.customer_name || "Customer",
+        email: o.customer_email || ("email" in id ? id.email : ""),
+        phone: o.customer_phone || "",
+        password: "",
+        address: o.shipping_address || "",
+        orders: 1,
+        spent: 0,
+        status: "Active",
+        joined: new Date(o.created_at || Date.now()).toISOString().split("T")[0],
+        createdAt: new Date(o.created_at || Date.now()).getTime(),
+      };
     }
+    return null;
   }
   return getCustomerByIdentifier(identifier) || null;
+}
+
+/** Another account (not `exceptId`) that already uses this phone number (last 10 digits), or null. */
+export async function findCustomerByPhone(phone: string, exceptId?: string): Promise<Customer | null> {
+  const p = phone10(phone);
+  if (p.length !== 10) return null;
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM customers WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $1 AND id <> $2 LIMIT 1",
+      [p, exceptId || ""]
+    );
+    return res.rows[0] ? mapDbRowToCustomer(res.rows[0]) : null;
+  }
+  return getCustomCustomers().find((c) => c.id !== exceptId && phone10(c.phone) === p) || null;
+}
+
+/** Ends every session of this customer (password reset). Returns false when the customer does not exist. */
+export async function bumpCustomerSessionVersion(id: string): Promise<boolean> {
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("UPDATE customers SET session_version = COALESCE(session_version, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING id", [id]);
+    return res.rows.length > 0;
+  }
+  const all = getCustomCustomers();
+  const idx = all.findIndex((c) => c.id === id);
+  if (idx === -1) return false;
+  all[idx].sessionVersion = (Number(all[idx].sessionVersion) || 0) + 1;
+  saveCustomCustomers(all);
+  return true;
 }
 
 export async function addCustomerToDb(data: {
@@ -140,6 +185,9 @@ export async function addCustomerToDb(data: {
   const pool = getDbPool();
   const emailClean = data.email.trim().toLowerCase();
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (emailClean.length > 191 || (data.phone && data.phone.trim().length > 20) || data.name.trim().length > 150) {
+    return { success: false, error: "Some details are too long. Please check and try again." };
+  }
   if (!emailRegex.test(emailClean)) {
     return {
       success: false,
@@ -167,7 +215,7 @@ export async function addCustomerToDb(data: {
 
   const now = new Date();
   const joinedDate = fmtShortDate(now);
-  const id = `cust-${Date.now()}`;
+  const id = newCustomerId();
 
   if (pool) {
     try {
@@ -190,40 +238,39 @@ export async function addCustomerToDb(data: {
       ]);
       return { success: true, customer: mapDbRowToCustomer(res.rows[0]) };
     } catch (err: any) {
-      console.error("Error inserting customer into DB:", err.message);
+      // Fail closed: never "succeed" into the local JSON file when the database refused the row.
+      if (err?.code === "23505") return { success: false, error: "An account with this email already exists. Please log in." };
+      if (err?.code === "22001") return { success: false, error: "Some details are too long. Please check and try again." };
+      throw err;
     }
   }
-  return addCustomer(data);
+  return addCustomer(data, id);
 }
 
 export async function updateCustomerInDb(id: string, updates: Partial<Customer>): Promise<Customer | null> {
   const pool = getDbPool();
   if (pool) {
-    try {
-      const existingRes = await pool.query("SELECT * FROM customers WHERE id = $1", [id]);
-      if (existingRes.rows.length === 0) return null;
-      const existing = existingRes.rows[0];
+    const existingRes = await pool.query("SELECT * FROM customers WHERE id = $1", [id]);
+    if (existingRes.rows.length === 0) return null;
+    const existing = existingRes.rows[0];
 
-      const name = updates.name !== undefined ? updates.name.trim() : existing.name;
-      const phone = updates.phone !== undefined ? updates.phone.trim() : existing.phone;
-      const address = updates.address !== undefined ? updates.address.trim() : existing.address;
-      const status = updates.status || existing.status;
+    const name = updates.name !== undefined ? updates.name.trim() : existing.name;
+    const phone = updates.phone !== undefined ? updates.phone.trim() : existing.phone;
+    const address = updates.address !== undefined ? updates.address.trim() : existing.address;
+    const status = updates.status || existing.status;
 
-      const query = `
-        UPDATE customers SET
-          name = $2,
-          phone = $3,
-          address = $4,
-          status = $5,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = $1
-        RETURNING *;
-      `;
-      const res = await pool.query(query, [id, name, phone, address, status]);
-      return mapDbRowToCustomer(res.rows[0]);
-    } catch (err: any) {
-      console.error("Error updating customer in DB:", err.message);
-    }
+    const query = `
+      UPDATE customers SET
+        name = $2,
+        phone = $3,
+        address = $4,
+        status = $5,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+      RETURNING *;
+    `;
+    const res = await pool.query(query, [id, name, phone, address, status]);
+    return mapDbRowToCustomer(res.rows[0]);
   }
   return updateCustomer(id, updates);
 }
@@ -231,40 +278,25 @@ export async function updateCustomerInDb(id: string, updates: Partial<Customer>)
 export async function deleteCustomerFromDb(id: string): Promise<boolean> {
   const pool = getDbPool();
   if (pool) {
-    try {
-      const res = await pool.query("DELETE FROM customers WHERE id = $1 RETURNING id", [id]);
-      return res.rows.length > 0;
-    } catch (err: any) {
-      console.error("Error deleting customer from DB:", err.message);
-    }
+    const res = await pool.query("DELETE FROM customers WHERE id = $1 RETURNING id", [id]);
+    return res.rows.length > 0;
   }
   return deleteCustomer(id);
 }
 
 
 export function getCustomCustomers(): Customer[] {
-  try {
-    if (!fs.existsSync(DATA_FILE)) {
-      return [];
-    }
-    const content = fs.readFileSync(DATA_FILE, "utf-8");
-    return JSON.parse(content || "[]");
-  } catch (err) {
-    console.error("Error reading customers DB:", err);
-    return [];
-  }
+  const list = readJsonFileStrict<unknown>(DATA_FILE, []);
+  if (!Array.isArray(list)) throw new Error(`Customers file ${DATA_FILE} does not contain a list.`);
+  return list as Customer[];
 }
 
 export function saveCustomCustomers(customers: Customer[]): void {
-  try {
-    const dir = path.dirname(DATA_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(customers, null, 2), "utf-8");
-  } catch (err) {
-    console.error("Error saving customers DB:", err);
-  }
+  const dir = path.dirname(DATA_FILE);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${DATA_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(customers, null, 2), "utf-8");
+  fs.renameSync(tmp, DATA_FILE);
 }
 
 // Compute live order counts and total spent for all customers
@@ -273,13 +305,13 @@ function attachLiveCustomerStats(customers: Customer[]): Customer[] {
     const allOrders = getAllOrders();
     return customers.map((c) => {
       const emailLower = (c.email || "").trim().toLowerCase();
-      const phoneClean = (c.phone || "").replace(/\D/g, "");
+      const phoneClean = phone10(c.phone);
 
       const matchingOrders = allOrders.filter((o) => {
         const orderEmail = (o.customer?.email || "").trim().toLowerCase();
-        const orderPhone = (o.customer?.phone || "").replace(/\D/g, "");
+        const orderPhone = phone10(o.customer?.phone);
         const emailMatch = emailLower && orderEmail && emailLower === orderEmail;
-        const phoneMatch = phoneClean && orderPhone && (phoneClean.endsWith(orderPhone) || orderPhone.endsWith(phoneClean));
+        const phoneMatch = phoneClean.length === 10 && orderPhone === phoneClean;
         return emailMatch || phoneMatch;
       });
 
@@ -323,16 +355,11 @@ export function getCustomerById(id: string): Customer | undefined {
 }
 
 export function getCustomerByIdentifier(identifier: string): Customer | undefined {
-  const customers = getCustomCustomers();
-  const clean = identifier.trim().toLowerCase();
-  const digits = identifier.replace(/\D/g, "");
-
-  return customers.find((c) => {
-    const emailMatch = c.email && c.email.toLowerCase() === clean;
-    const phoneDigits = (c.phone || "").replace(/\D/g, "");
-    const phoneMatch = digits && phoneDigits && (phoneDigits.endsWith(digits) || digits.endsWith(phoneDigits));
-    return emailMatch || phoneMatch;
-  });
+  const id = parseIdentifier(identifier);
+  if (!id) return undefined;
+  return getCustomCustomers().find((c) =>
+    "email" in id ? (c.email || "").trim().toLowerCase() === id.email : phone10(c.phone) === id.phone10
+  );
 }
 
 export function addCustomer(data: {
@@ -341,7 +368,7 @@ export function addCustomer(data: {
   phone?: string;
   password?: string;
   address?: string;
-}): { success: boolean; customer?: Customer; error?: string } {
+}, id: string = newCustomerId()): { success: boolean; customer?: Customer; error?: string } {
   const customers = getCustomCustomers();
   const emailClean = data.email.trim().toLowerCase();
 
@@ -365,7 +392,7 @@ export function addCustomer(data: {
   const formattedDate = fmtShortDate(now);
 
   const newCustomer: Customer = {
-    id: `cust-${Date.now()}`,
+    id,
     name: data.name.trim() || "Valued Customer",
     email: emailClean,
     phone: data.phone?.trim() || "",
@@ -415,15 +442,11 @@ export async function setCustomerPassword(id: string, plain: string): Promise<bo
   const hash = hashPassword(plain);
   const pool = getDbPool();
   if (pool) {
-    try {
-      const res = await pool.query(
-        "UPDATE customers SET password = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING id",
-        [hash, id]
-      );
-      if (res.rows.length > 0) return true;
-    } catch (err: any) {
-      console.error("Error setting customer password in DB:", err.message);
-    }
+    const res = await pool.query(
+      "UPDATE customers SET password = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING id",
+      [hash, id]
+    );
+    return res.rows.length > 0;
   }
   const all = getCustomCustomers();
   const idx = all.findIndex((c) => c.id === id);
@@ -570,7 +593,7 @@ export function findOrCreateGoogleCustomer(profile: {
   const formattedDate = fmtShortDate(now);
 
   const newCustomer: Customer = {
-    id: `cust-g-${Date.now()}`,
+    id: newCustomerId("cust-g-"),
     name: profile.name?.trim() || "Google User",
     email: emailClean,
     phone: "",
@@ -609,7 +632,7 @@ export async function findOrCreateGoogleCustomerInDb(profile: {
         return existing;
       }
 
-      const id = `cust-g-${Date.now()}`;
+      const id = newCustomerId("cust-g-");
       const name = profile.name?.trim() || "Google User";
       const now = new Date();
       const joinedDate = fmtShortDate(now);
@@ -625,6 +648,7 @@ export async function findOrCreateGoogleCustomerInDb(profile: {
       return created;
     } catch (err: any) {
       console.error("Error in findOrCreateGoogleCustomerInDb:", err.message);
+      throw err; // fail closed: no silent JSON fallback when a database is configured
     }
   }
   return findOrCreateGoogleCustomer(profile);

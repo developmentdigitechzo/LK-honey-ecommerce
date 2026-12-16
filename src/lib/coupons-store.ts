@@ -1,3 +1,5 @@
+import crypto from "crypto";
+import type { PoolClient } from "pg";
 import { getDbPool, withTransaction } from "./db";
 import { kvGet, kvInsertIfAbsent, kvList, kvPut, kvDelete } from "./kv-store";
 
@@ -27,6 +29,10 @@ export interface Coupon {
   perCustomerLimit?: number | null;
   usedCount?: number;
   createdAt: number;
+  /** Listed publicly (GET /api/coupons without a code). Default false: codes stay private unless the admin opts in. */
+  showOnSite?: boolean;
+  /** Not valid before this moment. A date-only value ("YYYY-MM-DD") means 00:00 IST that day. */
+  startsAt?: string;
 }
 
 export interface CouponLine {
@@ -47,6 +53,32 @@ export function customerKey(phone?: string, email?: string): string {
   return e ? `e:${e}` : "";
 }
 
+/** Both identity keys of a customer: a redemption counts against the phone AND the email. */
+export function customerKeys(phone?: string, email?: string): { phoneKey: string; emailKey: string } {
+  const digits = String(phone || "").replace(/\D/g, "").slice(-10);
+  return { phoneKey: digits.length === 10 ? digits : "", emailKey: String(email || "").trim().toLowerCase().slice(0, 200) };
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Coupon dates are entered as calendar days in India. "2026-12-16" as an expiry means the END of that day IST
+ * (23:59:59.999 +05:30); as a start date it means the START of that day IST. Full timestamps are kept as given.
+ */
+export function couponDateMs(value: string | undefined | null, edge: "start" | "end"): number | null {
+  const v = String(value || "").trim();
+  if (!v) return null;
+  const ms = DATE_ONLY.test(v) ? Date.parse(`${v}T${edge === "end" ? "23:59:59.999" : "00:00:00.000"}+05:30`) : Date.parse(v);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Normalises an admin-entered date to an ISO timestamp (see couponDateMs). Empty -> undefined. */
+export function normalizeCouponDate(value: unknown, edge: "start" | "end"): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const ms = couponDateMs(String(value), edge);
+  return ms === null ? undefined : new Date(ms).toISOString();
+}
+
 const posIntOrNull = (v: unknown): number | null => {
   const n = Number(v);
   return v !== null && v !== undefined && v !== "" && Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
@@ -64,11 +96,13 @@ export function evaluateCoupon(
   if (coupon.status !== "Active") {
     return { valid: false, discount: 0, error: `Coupon '${coupon.code}' is no longer active.` };
   }
-  if (coupon.expiresAt) {
-    const exp = new Date(coupon.expiresAt).getTime();
-    if (!Number.isNaN(exp) && exp < Date.now()) {
-      return { valid: false, discount: 0, error: `Coupon '${coupon.code}' has expired.` };
-    }
+  const exp = couponDateMs(coupon.expiresAt, "end");
+  if (exp !== null && exp < Date.now()) {
+    return { valid: false, discount: 0, error: `Coupon '${coupon.code}' has expired.` };
+  }
+  const start = couponDateMs(coupon.startsAt, "start");
+  if (start !== null && start > Date.now()) {
+    return { valid: false, discount: 0, error: `Coupon '${coupon.code}' is not active yet.` };
   }
   const total = usage?.total ?? coupon.usedCount ?? 0;
   if (coupon.usageLimit && total >= coupon.usageLimit) {
@@ -120,7 +154,14 @@ export function mapDbRowToCoupon(row: any): Coupon {
     perCustomerLimit: posIntOrNull(row.per_customer_limit),
     usedCount: Number(row.used_count) || 0,
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+    showOnSite: row.show_on_site === true,
+    startsAt: row.starts_at ? new Date(row.starts_at).toISOString() : undefined,
   };
+}
+
+async function setCouponStartsAt(id: string, startsAt?: string): Promise<void> {
+  const pool = getDbPool();
+  if (pool) await pool.query("UPDATE coupons SET starts_at = $2 WHERE id = $1", [id, startsAt ?? null]);
 }
 
 export interface CouponInput {
@@ -135,6 +176,8 @@ export interface CouponInput {
   status?: "Active" | "Inactive";
   usageLimit?: number | null;
   perCustomerLimit?: number | null;
+  showOnSite?: boolean;
+  startsAt?: string;
 }
 
 export function validateCouponInput(data: Partial<CouponInput>, partial = false): string | null {
@@ -172,17 +215,29 @@ export async function getCouponByCode(code: string): Promise<Coupon | null> {
   return ((await kvList<any>(C)).find((c) => c.code === normalized) as Coupon) || null;
 }
 
-async function usageOf(code: string, key: string): Promise<{ total: number; byCustomer: number }> {
+type Keys = { phoneKey: string; emailKey: string };
+
+const USAGE_SQL =
+  "SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE ($2 <> '' AND phone_key = $2) OR ($3 <> '' AND email_key = $3))::int AS mine FROM coupon_redemptions WHERE code = $1";
+
+/** Keys of a stored JSON redemption (older entries only have `customerKey`). */
+function keysOfRedemption(x: any): Keys {
+  const legacy = String(x?.customerKey || "");
+  return {
+    phoneKey: x?.phoneKey ?? (legacy.startsWith("p:") ? legacy.slice(2) : ""),
+    emailKey: x?.emailKey ?? (legacy.startsWith("e:") ? legacy.slice(2) : ""),
+  };
+}
+const sameCustomer = (a: Keys, b: Keys) => (!!a.phoneKey && a.phoneKey === b.phoneKey) || (!!a.emailKey && a.emailKey === b.emailKey);
+
+async function usageOf(code: string, keys: Keys): Promise<{ total: number; byCustomer: number }> {
   const pool = getDbPool();
   if (pool) {
-    const r = await pool.query(
-      "SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE customer_key = $2 AND $2 <> '')::int AS mine FROM coupon_redemptions WHERE code = $1",
-      [code, key]
-    );
+    const r = await pool.query(USAGE_SQL, [code, keys.phoneKey, keys.emailKey]);
     return { total: r.rows[0]?.total || 0, byCustomer: r.rows[0]?.mine || 0 };
   }
   const all = (await kvList<any>(R)).filter((x) => x.code === code);
-  return { total: all.length, byCustomer: key ? all.filter((x) => x.customerKey === key).length : 0 };
+  return { total: all.length, byCustomer: all.filter((x) => sameCustomer(keysOfRedemption(x), keys)).length };
 }
 
 /** Validates a code for a cart (server prices). `customer` enables the per-customer limit. */
@@ -196,7 +251,7 @@ export async function validateCouponInDb(
   if (!normalized) return { valid: false, discount: 0, error: "Please enter a coupon code." };
   const coupon = await getCouponByCode(normalized);
   if (!coupon) return { valid: false, discount: 0, error: `Invalid coupon code '${normalized}'.` };
-  const usage = await usageOf(coupon.code, customerKey(customer?.phone, customer?.email));
+  const usage = await usageOf(coupon.code, customerKeys(customer?.phone, customer?.email));
   return evaluateCoupon(coupon, subtotal, lines, usage);
 }
 
@@ -206,36 +261,40 @@ export async function addCouponToDb(data: CouponInput): Promise<{ success: boole
   const err = validateCouponInput(data);
   if (err) return { success: false, error: err };
   const coupon: Coupon = {
-    id: `coup-${Date.now().toString(36)}`,
+    id: `coup-${crypto.randomUUID()}`,
     code: data.code.trim().toUpperCase(),
     description: String(data.description || "").slice(0, 200),
     discountType: data.discountType === "percentage" ? "percentage" : "fixed",
     discountValue: Number(data.discountValue),
     minOrderValue: Number(data.minOrderValue) || 0,
     maxDiscount: Number(data.maxDiscount) > 0 ? Number(data.maxDiscount) : undefined,
-    expiresAt: data.expiresAt || undefined,
+    expiresAt: normalizeCouponDate(data.expiresAt, "end"),
+    startsAt: normalizeCouponDate(data.startsAt, "start"),
     applicableCategories: (data.applicableCategories || []).filter(Boolean),
     status: data.status === "Inactive" ? "Inactive" : "Active",
     usageLimit: posIntOrNull(data.usageLimit),
     perCustomerLimit: posIntOrNull(data.perCustomerLimit),
     usedCount: 0,
     createdAt: Date.now(),
+    showOnSite: data.showOnSite === true,
   };
   if (await getCouponByCode(coupon.code)) return { success: false, error: `Coupon code '${coupon.code}' already exists.` };
   const pool = getDbPool();
   if (pool) {
     const res = await pool.query(
       `INSERT INTO coupons (id, code, description, discount_type, discount_value, min_order_value, max_discount, expires_at,
-         applicable_categories, status, usage_limit, per_customer_limit, used_count)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0) RETURNING *`,
+         applicable_categories, status, usage_limit, per_customer_limit, used_count, show_on_site)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0,$13) RETURNING *`,
       [
         coupon.id, coupon.code, coupon.description, coupon.discountType, coupon.discountValue, coupon.minOrderValue,
         coupon.maxDiscount ?? null, coupon.expiresAt ?? null,
         coupon.applicableCategories?.length ? coupon.applicableCategories.join(",") : null,
-        coupon.status, coupon.usageLimit, coupon.perCustomerLimit,
+        coupon.status, coupon.usageLimit, coupon.perCustomerLimit, coupon.showOnSite === true,
       ]
     );
-    return { success: true, coupon: mapDbRowToCoupon(res.rows[0]) };
+    const saved = mapDbRowToCoupon(res.rows[0]);
+    if (coupon.startsAt) await setCouponStartsAt(saved.id, coupon.startsAt);
+    return { success: true, coupon: { ...saved, startsAt: coupon.startsAt } };
   }
   await kvPut(C, coupon as any);
   return { success: true, coupon };
@@ -257,7 +316,9 @@ export async function updateCouponInDb(id: string, updates: Partial<Coupon>): Pr
     discountValue: updates.discountValue !== undefined ? Number(updates.discountValue) : current.discountValue,
     minOrderValue: updates.minOrderValue !== undefined ? Number(updates.minOrderValue) || 0 : current.minOrderValue,
     maxDiscount: updates.maxDiscount !== undefined ? (Number(updates.maxDiscount) > 0 ? Number(updates.maxDiscount) : undefined) : current.maxDiscount,
-    expiresAt: updates.expiresAt !== undefined ? updates.expiresAt || undefined : current.expiresAt,
+    expiresAt: updates.expiresAt !== undefined ? normalizeCouponDate(updates.expiresAt, "end") : current.expiresAt,
+    startsAt: updates.startsAt !== undefined ? normalizeCouponDate(updates.startsAt, "start") : current.startsAt,
+    showOnSite: updates.showOnSite !== undefined ? updates.showOnSite === true : current.showOnSite === true,
     applicableCategories: updates.applicableCategories !== undefined ? updates.applicableCategories.filter(Boolean) : current.applicableCategories,
     status: updates.status ? (updates.status === "Inactive" ? "Inactive" : "Active") : current.status,
     usageLimit: updates.usageLimit !== undefined ? posIntOrNull(updates.usageLimit) : current.usageLimit,
@@ -266,15 +327,17 @@ export async function updateCouponInDb(id: string, updates: Partial<Coupon>): Pr
   if (pool) {
     const res = await pool.query(
       `UPDATE coupons SET code=$2, description=$3, discount_type=$4, discount_value=$5, min_order_value=$6, max_discount=$7,
-         expires_at=$8, applicable_categories=$9, status=$10, usage_limit=$11, per_customer_limit=$12, updated_at=NOW()
+         expires_at=$8, applicable_categories=$9, status=$10, usage_limit=$11, per_customer_limit=$12, show_on_site=$13, updated_at=NOW()
        WHERE id=$1 RETURNING *`,
       [
         id, next.code, next.description, next.discountType, next.discountValue, next.minOrderValue, next.maxDiscount ?? null,
         next.expiresAt ?? null, next.applicableCategories?.length ? next.applicableCategories.join(",") : null,
-        next.status, next.usageLimit ?? null, next.perCustomerLimit ?? null,
+        next.status, next.usageLimit ?? null, next.perCustomerLimit ?? null, next.showOnSite === true,
       ]
     );
-    return res.rows[0] ? mapDbRowToCoupon(res.rows[0]) : null;
+    if (!res.rows[0]) return null;
+    await setCouponStartsAt(id, next.startsAt);
+    return { ...mapDbRowToCoupon(res.rows[0]), startsAt: next.startsAt };
   }
   await kvPut(C, next as any);
   return next;
@@ -302,40 +365,77 @@ export async function redeemCoupon(
 ): Promise<{ ok: true; already?: boolean } | { ok: false; error: string }> {
   const normalized = String(code || "").trim().toUpperCase();
   if (!normalized) return { ok: true };
-  const key = customerKey(customer.phone, customer.email);
   if (getDbPool()) {
-    return withTransaction(async (client) => {
-      const cr = await client.query("SELECT * FROM coupons WHERE UPPER(code) = $1 FOR UPDATE", [normalized]);
-      if (!cr.rows[0]) return { ok: false as const, error: `Coupon ${normalized} no longer exists.` };
-      const coupon = mapDbRowToCoupon(cr.rows[0]);
-      const dup = await client.query("SELECT 1 FROM coupon_redemptions WHERE order_id = $1", [orderId]);
-      if (dup.rows.length) return { ok: true as const, already: true };
-      const u = await client.query(
-        "SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE customer_key = $2 AND $2 <> '')::int AS mine FROM coupon_redemptions WHERE code = $1",
-        [coupon.code, key]
-      );
-      const total = u.rows[0]?.total || 0;
-      const mine = u.rows[0]?.mine || 0;
-      if (coupon.usageLimit && total >= coupon.usageLimit) return { ok: false as const, error: `Coupon ${coupon.code} usage limit reached.` };
-      if (coupon.perCustomerLimit && key && mine >= coupon.perCustomerLimit) {
-        return { ok: false as const, error: `Coupon ${coupon.code} already used by this customer.` };
-      }
-      await client.query("INSERT INTO coupon_redemptions (order_id, code, customer_key) VALUES ($1, $2, $3)", [orderId, coupon.code, key]);
-      await client.query("UPDATE coupons SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1", [coupon.id]);
-      return { ok: true as const };
-    });
+    return withTransaction((client) => redeemCouponWithClient(client, normalized, orderId, customer));
   }
+  const key = customerKey(customer.phone, customer.email);
+  const keys = customerKeys(customer.phone, customer.email);
   // JSON (dev): single process, so check-then-insert is safe enough; the insert itself is first-wins per order.
   const coupon = await getCouponByCode(normalized);
   if (!coupon) return { ok: false, error: `Coupon ${normalized} no longer exists.` };
   if (await kvGet(R, orderId)) return { ok: true, already: true };
-  const usage = await usageOf(coupon.code, key);
+  const usage = await usageOf(coupon.code, keys);
   if (coupon.usageLimit && usage.total >= coupon.usageLimit) return { ok: false, error: `Coupon ${coupon.code} usage limit reached.` };
-  if (coupon.perCustomerLimit && key && usage.byCustomer >= coupon.perCustomerLimit) {
+  if (coupon.perCustomerLimit && (keys.phoneKey || keys.emailKey) && usage.byCustomer >= coupon.perCustomerLimit) {
     return { ok: false, error: `Coupon ${coupon.code} already used by this customer.` };
   }
-  const created = await kvInsertIfAbsent(R, { id: orderId, code: coupon.code, customerKey: key, at: new Date().toISOString() });
+  const created = await kvInsertIfAbsent(R, { id: orderId, code: coupon.code, customerKey: key, ...keys, at: new Date().toISOString() });
   if (!created) return { ok: true, already: true };
   await kvPut(C, { ...(coupon as any), usedCount: (coupon.usedCount || 0) + 1 });
   return { ok: true };
+}
+
+/** Postgres redemption on an open transaction (coupon row locked FOR UPDATE). See redeemCoupon. */
+export async function redeemCouponWithClient(
+  client: PoolClient,
+  code: string,
+  orderId: string,
+  customer: { phone?: string; email?: string }
+): Promise<{ ok: true; already?: boolean } | { ok: false; error: string }> {
+  const normalized = String(code || "").trim().toUpperCase();
+  if (!normalized) return { ok: true };
+  const key = customerKey(customer.phone, customer.email);
+  const keys = customerKeys(customer.phone, customer.email);
+  const cr = await client.query("SELECT * FROM coupons WHERE UPPER(code) = $1 FOR UPDATE", [normalized]);
+  if (!cr.rows[0]) return { ok: false as const, error: `Coupon ${normalized} no longer exists.` };
+  const coupon = mapDbRowToCoupon(cr.rows[0]);
+  const dup = await client.query("SELECT 1 FROM coupon_redemptions WHERE order_id = $1", [orderId]);
+  if (dup.rows.length) return { ok: true as const, already: true };
+  const u = await client.query(USAGE_SQL, [coupon.code, keys.phoneKey, keys.emailKey]);
+  const total = u.rows[0]?.total || 0;
+  const mine = u.rows[0]?.mine || 0;
+  if (coupon.usageLimit && total >= coupon.usageLimit) return { ok: false as const, error: `Coupon ${coupon.code} usage limit reached.` };
+  if (coupon.perCustomerLimit && (keys.phoneKey || keys.emailKey) && mine >= coupon.perCustomerLimit) {
+    return { ok: false as const, error: `Coupon ${coupon.code} already used by this customer.` };
+  }
+  await client.query(
+    "INSERT INTO coupon_redemptions (order_id, code, customer_key, phone_key, email_key) VALUES ($1, $2, $3, $4, $5)",
+    [orderId, coupon.code, key, keys.phoneKey || null, keys.emailKey || null]
+  );
+  await client.query("UPDATE coupons SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1", [coupon.id]);
+  return { ok: true as const };
+}
+
+/**
+ * Gives a coupon use back (the order was cancelled or deleted). Idempotent: only an existing redemption
+ * for this order is removed, and the counter goes down once.
+ */
+export async function releaseCouponRedemption(orderId: string): Promise<boolean> {
+  if (!orderId) return false;
+  if (getDbPool()) {
+    return withTransaction(async (client) => {
+      const del = await client.query("DELETE FROM coupon_redemptions WHERE order_id = $1 RETURNING code", [orderId]);
+      if (!del.rows[0]) return false;
+      await client.query("UPDATE coupons SET used_count = GREATEST(used_count - 1, 0), updated_at = NOW() WHERE UPPER(code) = $1", [
+        String(del.rows[0].code).toUpperCase(),
+      ]);
+      return true;
+    });
+  }
+  const r = await kvGet<any>(R, orderId);
+  if (!r) return false;
+  if (!(await kvDelete(R, orderId))) return false;
+  const coupon = await getCouponByCode(r.code);
+  if (coupon) await kvPut(C, { ...(coupon as any), usedCount: Math.max(0, (coupon.usedCount || 0) - 1) });
+  return true;
 }

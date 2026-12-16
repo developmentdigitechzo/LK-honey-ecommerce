@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCustomerSession } from "@/lib/session";
-import { getCustomerByIdFromDb, stripPassword } from "@/lib/customers-store";
+import { stripPassword } from "@/lib/customers-store";
+import { getVerifiedCustomer } from "@/lib/customer-session";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +11,10 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ success: false, error: "Not signed in." }, { status: 401 });
   }
-  const customer = await getCustomerByIdFromDb(session.sub);
+  const customer = await getVerifiedCustomer(req);
   if (!customer) {
-    return NextResponse.json({ success: false, error: "Account not found." }, { status: 404 });
+    // deleted account, or the session was revoked (password reset): treat as signed out
+    return NextResponse.json({ success: false, error: "Not signed in." }, { status: 401 });
   }
   return NextResponse.json({ success: true, customer: stripPassword(customer) });
 }

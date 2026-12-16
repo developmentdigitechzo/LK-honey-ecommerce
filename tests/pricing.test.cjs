@@ -26,7 +26,7 @@ test("server recomputes prices from the catalogue and ignores client prices", ()
   const r = resolveLinesAgainst(clone(seed), lines);
   assert.equal(r.ok, true);
   assert.deepEqual(r.items.map((i) => i.price), [1499, 950]);
-  const t = totalsFor(r.items, settings(), null, {});
+  const t = totalsFor(r.items, settings(), null, { state: "Tamil Nadu" });
   assert.equal(t.ok, true);
   assert.equal(t.subtotal, 1499 * 2 + 950);
   assert.equal(t.total, 3948); // shipping pending → 0, flagged
@@ -82,17 +82,17 @@ test("tracked variant stock: out of stock and over-stock are rejected; untracked
 test("COD is rejected unless the store setting codEnabled is on", () => {
   const r = resolveLinesAgainst(clone(seed), [{ id: "lk-eucalyptus-honey", weight: "500 g", quantity: 1 }]);
   assert.equal(defaultStoreSettings().codEnabled, false);
-  assert.equal(totalsFor(r.items, settings(), null, { paymentMethod: "cod" }).code, "cod_disabled");
-  const ok = totalsFor(r.items, settings({ codEnabled: true, codFee: 40 }), null, { paymentMethod: "cod" });
+  assert.equal(totalsFor(r.items, settings(), null, { paymentMethod: "cod", state: "Tamil Nadu" }).code, "cod_disabled");
+  const ok = totalsFor(r.items, settings({ codEnabled: true, codFee: 40 }), null, { paymentMethod: "cod", state: "Tamil Nadu" });
   assert.equal(ok.ok, true);
   assert.equal(ok.total, 790);
-  assert.equal(totalsFor(r.items, settings({ codEnabled: true, codMaxOrderValue: 500 }), null, { paymentMethod: "cod" }).code, "cod_limit");
+  assert.equal(totalsFor(r.items, settings({ codEnabled: true, codMaxOrderValue: 500 }), null, { paymentMethod: "cod", state: "Tamil Nadu" }).code, "cod_limit");
 });
 
 test("invalid coupon blocks checkout; valid coupon is capped at the subtotal", () => {
   const r = resolveLinesAgainst(clone(seed), [{ id: "lk-eucalyptus-honey", weight: "500 g", quantity: 1 }]);
-  assert.equal(totalsFor(r.items, settings(), { valid: false, discount: 0, error: "nope" }).code, "coupon");
-  const t = totalsFor(r.items, settings(), { valid: true, discount: 5000, coupon: { code: "X" } });
+  assert.equal(totalsFor(r.items, settings(), { valid: false, discount: 0, error: "nope" }, { state: "Tamil Nadu" }).code, "coupon");
+  const t = totalsFor(r.items, settings(), { valid: true, discount: 5000, coupon: { code: "X" } }, { state: "Tamil Nadu" });
   assert.equal(t.discount, 750);
   assert.equal(t.total, 0);
 });

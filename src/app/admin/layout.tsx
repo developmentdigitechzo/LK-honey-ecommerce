@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: { default: "Admin | LK Honey Products", template: "%s | LK Honey Admin" },
+  title: { default: "Admin", template: "%s | LK Honey Admin" },
   robots: { index: false, follow: false },
 };
 

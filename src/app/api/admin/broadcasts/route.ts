@@ -4,10 +4,13 @@ import { broadcastStats, cancelBroadcast, listBroadcasts, resolveSegment, saveBr
 import { countSubscriptions, generateVapidKeys, isPushConfigured, sendPushToAll } from "@/lib/push";
 import { getCategoriesFromDb } from "@/lib/categories-store";
 import { actorFrom, logAudit } from "@/lib/audit";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   const [broadcasts, stats, cats, subs] = await Promise.all([listBroadcasts(), broadcastStats(), getCategoriesFromDb().catch(() => []), countSubscriptions()]);
   return NextResponse.json({
     success: true,
@@ -21,6 +24,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   try {
     const b = await req.json();
     switch (b.action) {

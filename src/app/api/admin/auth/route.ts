@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOwnerEmail, updateAdminCredentialsInDb, MIN_ADMIN_PASSWORD } from "@/lib/admin-auth-store";
-import { ADMIN_COOKIE, createToken, cookieOptions, getAdminSession } from "@/lib/session";
+import { ADMIN_COOKIE, createToken, cookieOptions } from "@/lib/session";
 import { ROLE_LABELS, ROLE_SECTIONS, roleOf } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { bumpAdminTokenVersion, getAdminTokenVersion, getVerifiedAdmin } from "@/lib/admin-guard";
+import { readJsonObject } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/admin/auth -> current admin session (401 when not signed in)
 export async function GET(req: NextRequest) {
-  const session = getAdminSession(req);
+  const session = await getVerifiedAdmin(req);
   if (!session) {
     return NextResponse.json({ success: false, error: "Not signed in." }, { status: 401 });
   }
@@ -28,15 +30,16 @@ export async function GET(req: NextRequest) {
 // (team members with the Super Admin role manage their own password in Admin → Team).
 export async function POST(req: NextRequest) {
   try {
-    const session = getAdminSession(req);
+    const session = await getVerifiedAdmin(req);
     if (!session) return NextResponse.json({ success: false, error: "Not signed in." }, { status: 401 });
     const ownerEmail = (await getOwnerEmail()).toLowerCase();
     if (!ownerEmail || (session.sub || "").toLowerCase() !== ownerEmail) {
       return NextResponse.json({ success: false, error: "Only the store owner can change the owner login." }, { status: 403 });
     }
 
-    const body = await req.json();
-    const { email, newPassword, confirmPassword, currentPassword } = body || {};
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const { email, newPassword, confirmPassword, currentPassword } = parsed.body;
 
     if (!email || typeof email !== "string" || !email.trim()) {
       return NextResponse.json({ success: false, error: "Admin email is required." }, { status: 400 });
@@ -65,7 +68,10 @@ export async function POST(req: NextRequest) {
       message: newPassword ? "Admin email and password updated." : "Admin email updated.",
       email: result.email,
     });
-    res.cookies.set(ADMIN_COOKIE, createToken("admin", result.email, result.email, { adminRole: "super_admin", name: "Owner" }), cookieOptions("admin"));
+    // A password change signs out every other session of the owner (this one gets a fresh token).
+    const tv = newPassword ? await bumpAdminTokenVersion(result.email) : await getAdminTokenVersion(result.email);
+    if (result.email.toLowerCase() !== ownerEmail) await bumpAdminTokenVersion(ownerEmail); // old login name
+    res.cookies.set(ADMIN_COOKIE, createToken("admin", result.email, result.email, { adminRole: "super_admin", name: "Owner", tv }), cookieOptions("admin"));
     await logAudit(req, newPassword ? "Changed owner email/password" : "Changed owner email");
     return res;
   } catch (err: any) {

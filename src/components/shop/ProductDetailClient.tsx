@@ -127,7 +127,7 @@ export function ProductDetailClient({ product, reviews, related, productUrl }: P
         <div className="mt-4 grid gap-6 lg:grid-cols-2 lg:gap-12">
           <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
 
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-5" data-testid="pdp-buy">
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-col gap-1">
                 {product.category && (

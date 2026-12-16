@@ -87,7 +87,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <ToastViewport position="bottomEnd" inset={{ bottom: 88 }}>
+      <ToastViewport position="topEnd" inset={{ top: 68 }}>
         <AppShell
           variant="section"
           topNav={

@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
+import { BRAND } from "@/config/brand";
 import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import {
@@ -50,14 +51,14 @@ export default function AdminSubscribersPage() {
 
   // Campaign State
   const [campaignType, setCampaignType] = useState<"coupon" | "offer" | "new_product" | "announcement">("coupon");
-  const [subject, setSubject] = useState("A little gift for you from Zuhi Hijabs 💜");
+  const [subject, setSubject] = useState(`A little thank-you from ${BRAND.name}`);
   const [headline, setHeadline] = useState("Exclusive Offer for Our Subscribers");
-  const [couponCode, setCouponCode] = useState("ZUHI50");
-  const [discountValue, setDiscountValue] = useState("Flat ₹50 OFF on orders above ₹299");
-  const [productName, setProductName] = useState("Dusty Rose Jersey Hijab");
-  const [productUrl, setProductUrl] = useState("/product/dusty-rose-jersey");
+  const [couponCode, setCouponCode] = useState("");
+  const [discountValue, setDiscountValue] = useState("");
+  const [productName, setProductName] = useState("");
+  const [productUrl, setProductUrl] = useState("");
   const [message, setMessage] = useState(
-    "Thank you for being a cherished part of the Zuhi Hijabs family!\n\nAs a token of our appreciation, we have crafted a special offer just for you. Enjoy extra savings on our premium modal, chiffon, jersey and satin hijabs today."
+    `Thank you for buying from ${BRAND.name}.\n\nWe have a small offer for you. Use it on your next order of honey or honey mixed nuts.`
   );
   const [sendingCampaign, setSendingCampaign] = useState(false);
   const [campaignFeedback, setCampaignFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -146,28 +147,28 @@ export default function AdminSubscribersPage() {
   const handleTypeChange = (type: "coupon" | "offer" | "new_product" | "announcement") => {
     setCampaignType(type);
     if (type === "coupon") {
-      setSubject("Your exclusive Zuhi coupon code is inside 🎟️");
+      setSubject(`Your ${BRAND.shortName} coupon code is inside`);
       setHeadline("Special Subscriber Coupon Code");
       setMessage(
-        "Here is a little gift from us. Apply the coupon code below at checkout for extra savings on your next hijab."
+        "Here is a little gift from us. Apply the coupon code below at checkout on your next order."
       );
     } else if (type === "offer") {
-      setSubject("Limited-time offer on your favourite hijabs 🏷️");
-      setHeadline("Exclusive Zuhi Offer");
+      setSubject(`Limited-time offer from ${BRAND.shortName}`);
+      setHeadline("A special offer for you");
       setMessage(
-        "For a limited time, enjoy special prices across our modal, chiffon, jersey and satin collections. Neatly finished and delivered to your doorstep."
+        "For a limited time, enjoy a special price on our honey and honey mixed nuts, delivered to your doorstep."
       );
     } else if (type === "new_product") {
-      setSubject("New arrivals just landed at Zuhi Hijabs ✨");
-      setHeadline("Fresh shades, just in");
+      setSubject(`New at ${BRAND.name}`);
+      setHeadline("Something new, just in");
       setMessage(
-        "We are thrilled to share our newest drapes – soft fabrics, new shades and neat finishing, picked for everyday elegance."
+        "We have added something new to the store. Take a look below."
       );
     } else {
-      setSubject("News & style notes from Zuhi Hijabs 📢");
-      setHeadline("A note from the Zuhi team");
+      setSubject(`News from ${BRAND.name}`);
+      setHeadline(`A note from ${BRAND.shortName}`);
       setMessage(
-        "Thank you for being part of the Zuhi family. Here are our latest updates, styling tips and picks for the season."
+        "Thank you for being a customer. Here are our latest updates."
       );
     }
   };
@@ -304,11 +305,11 @@ export default function AdminSubscribersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#f8edf5] flex items-center justify-center text-[#7b2d8e] shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-honey-tint flex items-center justify-center text-honey-deep shrink-0">
               <Mail className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#2d1238] tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-bold text-primary tracking-tight">
                 Newsletter Subscribers &amp; Email Campaigns
               </h1>
               <p className="text-xs sm:text-sm text-stone-500 mt-1">
@@ -324,8 +325,8 @@ export default function AdminSubscribersPage() {
             onClick={() => setActiveTab("subscribers")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
               activeTab === "subscribers"
-                ? "bg-[#7b2d8e] text-white shadow-xs"
-                : "text-stone-600 hover:text-[#2d1238]"
+                ? "bg-ink text-white shadow-xs"
+                : "text-stone-600 hover:text-primary"
             }`}
           >
             <Users className="w-4 h-4" />
@@ -342,8 +343,8 @@ export default function AdminSubscribersPage() {
             onClick={() => setActiveTab("campaign")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
               activeTab === "campaign"
-                ? "bg-[#7b2d8e] text-white shadow-xs"
-                : "text-stone-600 hover:text-[#2d1238]"
+                ? "bg-ink text-white shadow-xs"
+                : "text-stone-600 hover:text-primary"
             }`}
           >
             <Send className="w-4 h-4" />
@@ -353,8 +354,8 @@ export default function AdminSubscribersPage() {
             onClick={() => setActiveTab("history")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2 ${
               activeTab === "history"
-                ? "bg-[#7b2d8e] text-white shadow-xs"
-                : "text-stone-600 hover:text-[#2d1238]"
+                ? "bg-ink text-white shadow-xs"
+                : "text-stone-600 hover:text-primary"
             }`}
           >
             <History className="w-4 h-4" />
@@ -414,12 +415,12 @@ export default function AdminSubscribersPage() {
         <div className="bg-white p-5 rounded-2xl border border-stone-200/90 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-stone-500 mb-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">Total Subscribers</span>
-            <div className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center text-[#7b2d8e]">
+            <div className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center text-honey-deep">
               <Users className="w-4 h-4" />
             </div>
           </div>
           <div>
-            <p className="text-2xl sm:text-3xl font-bold text-[#2d1238]">{stats.total}</p>
+            <p className="text-2xl sm:text-3xl font-bold text-primary">{stats.total}</p>
             <p className="text-xs text-stone-500 mt-1.5">From Footer &amp; Community Banner</p>
           </div>
         </div>
@@ -440,12 +441,12 @@ export default function AdminSubscribersPage() {
         <div className="bg-white p-5 rounded-2xl border border-stone-200/90 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-stone-500 mb-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">Campaigns Sent</span>
-            <div className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center text-[#7b2d8e]">
+            <div className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center text-honey-deep">
               <Send className="w-4 h-4" />
             </div>
           </div>
           <div>
-            <p className="text-2xl sm:text-3xl font-bold text-[#2d1238]">{campaigns.length}</p>
+            <p className="text-2xl sm:text-3xl font-bold text-primary">{campaigns.length}</p>
             <p className="text-xs text-stone-500 mt-1.5">Coupons, Offers &amp; Products</p>
           </div>
         </div>
@@ -460,12 +461,12 @@ export default function AdminSubscribersPage() {
           <div>
             <div className="flex items-center gap-3">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl sm:text-3xl font-bold text-[#2d1238]">{stats.fromFooter}</span>
+                <span className="text-2xl sm:text-3xl font-bold text-primary">{stats.fromFooter}</span>
                 <span className="text-xs font-medium text-stone-500">Footer</span>
               </div>
               <span className="text-stone-300 font-light text-xl">|</span>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl sm:text-3xl font-bold text-[#2d1238]">{stats.fromBanner}</span>
+                <span className="text-2xl sm:text-3xl font-bold text-primary">{stats.fromBanner}</span>
                 <span className="text-xs font-medium text-stone-500">Banner</span>
               </div>
             </div>
@@ -515,14 +516,14 @@ export default function AdminSubscribersPage() {
                   placeholder="Search subscriber email..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-[#7b2d8e] transition"
+                  className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-honey-deep transition"
                 />
               </div>
 
               <select
                 value={filterSource}
                 onChange={(e) => setFilterSource(e.target.value)}
-                className="w-full sm:w-auto px-4 py-2.5 text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-[#7b2d8e] transition text-stone-700 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-honey-deep transition text-stone-700 cursor-pointer"
               >
                 <option value="all">All Sources</option>
                 <option value="footer">Footer Form</option>
@@ -534,7 +535,7 @@ export default function AdminSubscribersPage() {
             <div className="flex items-center gap-2 self-stretch sm:self-auto justify-end">
               <button
                 onClick={() => setShowAddModal(true)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#7b2d8e] hover:bg-[#64237a] text-white text-sm font-semibold transition shadow-xs hover:shadow cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-soft text-white text-sm font-semibold transition shadow-xs hover:shadow cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Subscriber</span>
@@ -558,7 +559,7 @@ export default function AdminSubscribersPage() {
                 {loadingSubscribers ? (
                   <tr>
                     <td colSpan={5} className="py-14 text-center text-stone-400">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-[#7b2d8e]" />
+                      <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-honey-deep" />
                       Loading subscribers...
                     </td>
                   </tr>
@@ -573,11 +574,11 @@ export default function AdminSubscribersPage() {
                     <tr key={sub.id} className="hover:bg-stone-50/60 transition-colors">
                       <td className="py-4.5 px-6">
                         <div className="flex items-center gap-3.5">
-                          <div className="w-9 h-9 rounded-full bg-[#f8edf5] text-[#7b2d8e] font-bold text-sm flex items-center justify-center shrink-0">
+                          <div className="w-9 h-9 rounded-full bg-honey-tint text-honey-deep font-bold text-sm flex items-center justify-center shrink-0">
                             {sub.email[0].toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-semibold text-sm text-[#2d1238]">{sub.email}</p>
+                            <p className="font-semibold text-sm text-primary">{sub.email}</p>
                             <p className="text-[11px] text-stone-400 font-mono mt-1">ID: {sub.id}</p>
                           </div>
                         </div>
@@ -643,8 +644,8 @@ export default function AdminSubscribersPage() {
           {/* Left Form (7 cols) */}
           <div className="lg:col-span-7 bg-white rounded-2xl border border-stone-200/90 shadow-2xs p-5 sm:p-6 space-y-5">
             <div>
-              <h2 className="font-bold text-base text-[#2d1238] flex items-center gap-2">
-                <Send className="w-4 h-4 text-[#7b2d8e]" />
+              <h2 className="font-bold text-base text-primary flex items-center gap-2">
+                <Send className="w-4 h-4 text-honey-deep" />
                 Compose Campaign Broadcast
               </h2>
               <p className="text-xs text-stone-500 mt-0.5">
@@ -663,11 +664,11 @@ export default function AdminSubscribersPage() {
                   onClick={() => handleTypeChange("coupon")}
                   className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
                     campaignType === "coupon"
-                      ? "border-[#7b2d8e] bg-[#f8edf5] text-[#7b2d8e] font-bold shadow-xs"
+                      ? "border-honey-deep bg-honey-tint text-honey-deep font-bold shadow-xs"
                       : "border-stone-200 hover:border-stone-300 text-stone-600 font-medium"
                   }`}
                 >
-                  <Tag className="w-4 h-4 mx-auto mb-1 text-[#7b2d8e]" />
+                  <Tag className="w-4 h-4 mx-auto mb-1 text-honey-deep" />
                   <span className="text-xs">Coupon Code</span>
                 </button>
 
@@ -757,7 +758,7 @@ export default function AdminSubscribersPage() {
                     ) : (
                       <input
                         type="text"
-                        placeholder="e.g. ZUHI50"
+                        placeholder="e.g. HONEY10"
                         value={couponCode}
                         onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                         className="w-full px-3 py-2 text-xs font-mono font-bold uppercase rounded-lg border border-emerald-300 bg-white"
@@ -811,7 +812,7 @@ export default function AdminSubscribersPage() {
                     ) : (
                       <input
                         type="text"
-                        placeholder="e.g. Mauve Premium Modal Hijab"
+                        placeholder="e.g. Eucalyptus Honey"
                         value={productName}
                         onChange={(e) => setProductName(e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-lg border border-blue-300 bg-white"
@@ -843,7 +844,7 @@ export default function AdminSubscribersPage() {
                 <div>
                   <input
                     type="text"
-                    placeholder="e.g. Weekend Sale: 15% OFF on all chiffon hijabs"
+                    placeholder="e.g. Weekend offer on all honey packs"
                     value={headline}
                     onChange={(e) => setHeadline(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-amber-300 bg-white"
@@ -862,7 +863,7 @@ export default function AdminSubscribersPage() {
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Enter an engaging email subject..."
-                className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-[#7b2d8e]"
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-honey-deep"
                 required
               />
             </div>
@@ -877,7 +878,7 @@ export default function AdminSubscribersPage() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Write your email message for subscribers..."
-                className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-[#7b2d8e] leading-relaxed"
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:border-honey-deep leading-relaxed"
                 required
               />
             </div>
@@ -885,15 +886,15 @@ export default function AdminSubscribersPage() {
             {/* Submit Action */}
             <div className="pt-2 flex items-center justify-between border-t border-stone-100">
               <span className="text-xs text-stone-500 flex items-center gap-1">
-                <Users className="w-3.5 h-3.5 text-[#7b2d8e]" />
-                Recipients: <strong className="text-[#2d1238]">{stats.active}</strong> active subscribers
+                <Users className="w-3.5 h-3.5 text-honey-deep" />
+                Recipients: <strong className="text-primary">{stats.active}</strong> active subscribers
               </span>
 
               <button
                 type="button"
                 onClick={() => setShowConfirmModal(true)}
                 disabled={sendingCampaign || stats.active === 0 || !subject.trim() || !message.trim()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7b2d8e] hover:bg-[#64237a] active:scale-95 disabled:opacity-50 text-white text-xs sm:text-sm font-bold transition shadow-md cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ink hover:bg-ink-soft active:scale-95 disabled:opacity-50 text-white text-xs sm:text-sm font-bold transition shadow-md cursor-pointer"
               >
                 {sendingCampaign ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -909,7 +910,7 @@ export default function AdminSubscribersPage() {
           <div className="lg:col-span-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-xs uppercase tracking-wider text-stone-600 flex items-center gap-1.5">
-                <Eye className="w-4 h-4 text-[#7b2d8e]" />
+                <Eye className="w-4 h-4 text-honey-deep" />
                 Live Email Preview
               </h3>
               <span className="text-[10px] text-stone-400">Subscriber View</span>
@@ -922,7 +923,7 @@ export default function AdminSubscribersPage() {
                 <p className="truncate">
                   <span className="font-semibold text-stone-400">To:</span> subscriber@gmail.com
                 </p>
-                <p className="truncate font-bold text-[#2d1238]">
+                <p className="truncate font-bold text-primary">
                   <span className="font-semibold text-stone-400">Subject:</span> {subject || "Email Subject"}
                 </p>
               </div>
@@ -930,16 +931,16 @@ export default function AdminSubscribersPage() {
               {/* Email Content Container */}
               <div className="p-5 space-y-4 bg-stone-50/50">
                 {/* Brand Header */}
-                <div className="bg-[#220a2b] p-4 rounded-xl text-center text-white">
-                  <p className="font-serif font-bold text-base tracking-wide">🌿 Zuhi Hijabs</p>
-                  <p className="text-[9px] uppercase tracking-widest text-[#c2287a] font-semibold mt-0.5">
+                <div className="bg-ink p-4 rounded-xl text-center text-white">
+                  <p className="font-serif font-bold text-base tracking-wide">{BRAND.name}</p>
+                  <p className="text-[9px] uppercase tracking-widest text-honey-deep font-semibold mt-0.5">
                     Pure • Natural • Healthy
                   </p>
                 </div>
 
                 {/* Message Headline */}
                 <div className="bg-white p-4 rounded-xl border border-stone-200/70 space-y-3 shadow-2xs">
-                  <h4 className="font-serif font-bold text-sm text-[#2d1238] leading-snug">
+                  <h4 className="font-serif font-bold text-sm text-primary leading-snug">
                     {headline || subject}
                   </h4>
                   <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-line">
@@ -948,11 +949,11 @@ export default function AdminSubscribersPage() {
 
                   {/* Coupon Card in Preview */}
                   {campaignType === "coupon" && couponCode && (
-                    <div className="bg-gradient-to-r from-[#220a2b] to-[#7b2d8e] p-3.5 rounded-xl text-center text-white">
-                      <span className="text-[9px] font-bold text-[#c2287a] uppercase tracking-wider">
+                    <div className="bg-gradient-to-r from-ink to-honey p-3.5 rounded-xl text-center text-white">
+                      <span className="text-[9px] font-bold text-honey-deep uppercase tracking-wider">
                         EXCLUSIVE COUPON
                       </span>
-                      <div className="my-1.5 py-1 px-3 bg-white text-[#220a2b] font-mono font-black text-sm rounded-lg inline-block border-2 border-dashed border-[#c2287a]">
+                      <div className="my-1.5 py-1 px-3 bg-white text-primary font-mono font-black text-sm rounded-lg inline-block border-2 border-dashed border-honey-deep">
                         {couponCode}
                       </div>
                       <p className="text-[11px] text-stone-200">{discountValue}</p>
@@ -961,12 +962,12 @@ export default function AdminSubscribersPage() {
 
                   {/* New Product in Preview */}
                   {campaignType === "new_product" && productName && (
-                    <div className="bg-[#f6eef8] border border-[#e8cbe0] p-3 rounded-xl text-center">
-                      <span className="text-[9px] font-bold bg-[#7b2d8e] text-white px-2 py-0.5 rounded-full uppercase">
+                    <div className="bg-honey-tint border border-border p-3 rounded-xl text-center">
+                      <span className="text-[9px] font-bold bg-ink text-white px-2 py-0.5 rounded-full uppercase">
                         NEW ARRIVAL
                       </span>
-                      <p className="font-serif font-bold text-sm text-[#220a2b] mt-1.5">{productName}</p>
-                      <span className="text-[11px] text-[#7b2d8e] font-semibold underline block mt-1">
+                      <p className="font-serif font-bold text-sm text-primary mt-1.5">{productName}</p>
+                      <span className="text-[11px] text-honey-deep font-semibold underline block mt-1">
                         View Product &rarr;
                       </span>
                     </div>
@@ -974,15 +975,15 @@ export default function AdminSubscribersPage() {
 
                   {/* CTA button */}
                   <div className="text-center pt-2">
-                    <span className="inline-block px-5 py-2 rounded-full bg-[#7b2d8e] text-white text-xs font-bold shadow-xs">
-                      Shop Zuhi Hijabs
+                    <span className="inline-block px-5 py-2 rounded-full bg-ink text-white text-xs font-bold shadow-xs">
+                      Shop {BRAND.shortName}
                     </span>
                   </div>
                 </div>
 
                 {/* Email Footer Note */}
                 <div className="text-center text-[10px] text-stone-400 leading-relaxed pt-1">
-                  <p>© {new Date().getFullYear()} Zuhi Hijabs. Chemical-free pure foods.</p>
+                  <p>© {new Date().getFullYear()} {BRAND.name}</p>
                   <p>You received this because you subscribed on our website.</p>
                 </div>
               </div>
@@ -998,7 +999,7 @@ export default function AdminSubscribersPage() {
         <div className="bg-white rounded-2xl border border-stone-200/90 shadow-2xs overflow-hidden">
           <div className="p-5 border-b border-stone-100 flex items-center justify-between">
             <div>
-              <h2 className="font-bold text-base text-[#2d1238]">Broadcast History</h2>
+              <h2 className="font-bold text-base text-primary">Broadcast History</h2>
               <p className="text-xs text-stone-500 mt-0.5">Past offers, coupon codes, and product announcements sent to subscribers.</p>
             </div>
             <button
@@ -1025,7 +1026,7 @@ export default function AdminSubscribersPage() {
                 {loadingCampaigns ? (
                   <tr>
                     <td colSpan={6} className="py-14 text-center text-stone-400">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-[#7b2d8e]" />
+                      <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-honey-deep" />
                       Loading sent campaigns...
                     </td>
                   </tr>
@@ -1038,7 +1039,7 @@ export default function AdminSubscribersPage() {
                 ) : (
                   campaigns.map((camp) => (
                     <tr key={camp.id} className="hover:bg-stone-50/60 transition-colors">
-                      <td className="py-4.5 px-6 font-semibold text-[#2d1238] max-w-xs truncate">
+                      <td className="py-4.5 px-6 font-semibold text-primary max-w-xs truncate">
                         {camp.subject}
                       </td>
                       <td className="py-4.5 px-6">
@@ -1063,7 +1064,7 @@ export default function AdminSubscribersPage() {
                         </span>
                       </td>
                       <td className="py-4.5 px-6">
-                        <span className="font-bold text-[#7b2d8e]">{camp.recipientCount}</span>{" "}
+                        <span className="font-bold text-honey-deep">{camp.recipientCount}</span>{" "}
                         <span className="text-xs text-stone-500 font-medium">subscribers</span>
                       </td>
                       <td className="py-4.5 px-6 text-xs text-stone-600 whitespace-nowrap">
@@ -1085,7 +1086,7 @@ export default function AdminSubscribersPage() {
                         <div className="flex items-center justify-end gap-2.5">
                           <button
                             onClick={() => setSelectedHistoryItem(camp)}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-[#7b2d8e] hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-ink hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
                             title="View Campaign Details"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -1120,8 +1121,8 @@ export default function AdminSubscribersPage() {
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-stone-200 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <h3 className="font-bold text-sm text-[#2d1238] flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#7b2d8e]" />
+              <h3 className="font-bold text-sm text-primary flex items-center gap-2">
+                <Plus className="w-4 h-4 text-honey-deep" />
                 Add New Subscriber
               </h3>
               <button
@@ -1149,7 +1150,7 @@ export default function AdminSubscribersPage() {
                   placeholder="e.g. user@example.com"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 bg-white focus:outline-none focus:border-[#7b2d8e]"
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 bg-white focus:outline-none focus:border-honey-deep"
                   required
                   autoFocus
                 />
@@ -1166,7 +1167,7 @@ export default function AdminSubscribersPage() {
                 <button
                   type="submit"
                   disabled={addingSub}
-                  className="px-4 py-2 rounded-xl bg-[#7b2d8e] hover:bg-[#64237a] text-white text-xs font-bold transition cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs font-bold transition cursor-pointer disabled:opacity-60"
                 >
                   {addingSub ? "Adding..." : "Add to Subscribers"}
                 </button>
@@ -1180,16 +1181,16 @@ export default function AdminSubscribersPage() {
       {showConfirmModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-stone-200 animate-in fade-in zoom-in-95">
-            <div className="w-12 h-12 rounded-2xl bg-[#f8edf5] text-[#7b2d8e] flex items-center justify-center mx-auto mb-3">
+            <div className="w-12 h-12 rounded-2xl bg-honey-tint text-honey-deep flex items-center justify-center mx-auto mb-3">
               <Send className="w-6 h-6" />
             </div>
 
-            <h3 className="font-serif font-bold text-lg text-center text-[#2d1238]">
+            <h3 className="font-serif font-bold text-lg text-center text-primary">
               Confirm Broadcast Email
             </h3>
             <p className="text-xs text-stone-600 text-center mt-1 leading-relaxed">
               Are you sure you want to broadcast this campaign to{" "}
-              <strong className="text-[#7b2d8e]">{stats.active} active subscribers</strong>?
+              <strong className="text-honey-deep">{stats.active} active subscribers</strong>?
             </p>
 
             <div className="my-4 p-3 bg-stone-50 rounded-xl border border-stone-200/80 text-xs space-y-1">
@@ -1198,14 +1199,14 @@ export default function AdminSubscribersPage() {
               </p>
               <p>
                 <span className="font-semibold text-stone-500">Type:</span>{" "}
-                <span className="capitalize font-bold text-[#7b2d8e]">
+                <span className="capitalize font-bold text-honey-deep">
                   {campaignType.replace("_", " ")}
                 </span>
               </p>
               {campaignType === "coupon" && couponCode && (
                 <p>
                   <span className="font-semibold text-stone-500">Coupon:</span>{" "}
-                  <span className="font-mono font-bold text-[#220a2b]">{couponCode}</span> ({discountValue})
+                  <span className="font-mono font-bold text-primary">{couponCode}</span> ({discountValue})
                 </p>
               )}
             </div>
@@ -1221,7 +1222,7 @@ export default function AdminSubscribersPage() {
               <button
                 type="button"
                 onClick={handleSendBroadcast}
-                className="px-5 py-2 rounded-xl bg-[#7b2d8e] hover:bg-[#64237a] text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs font-bold transition shadow-sm cursor-pointer"
               >
                 Yes, Send Broadcast Now
               </button>
@@ -1235,7 +1236,7 @@ export default function AdminSubscribersPage() {
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-stone-200 animate-in fade-in zoom-in-95 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <h3 className="font-bold text-sm text-[#2d1238]">Campaign Details</h3>
+              <h3 className="font-bold text-sm text-primary">Campaign Details</h3>
               <button
                 onClick={() => setSelectedHistoryItem(null)}
                 className="text-stone-400 hover:text-stone-700"
@@ -1247,19 +1248,19 @@ export default function AdminSubscribersPage() {
             <div className="space-y-4 pt-4 text-xs">
               <div>
                 <span className="font-bold text-stone-500 block mb-0.5">Subject</span>
-                <p className="font-semibold text-sm text-[#2d1238]">{selectedHistoryItem.subject}</p>
+                <p className="font-semibold text-sm text-primary">{selectedHistoryItem.subject}</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <span className="font-bold text-stone-500 block mb-0.5">Campaign Type</span>
-                  <span className="capitalize font-bold text-[#7b2d8e]">
+                  <span className="capitalize font-bold text-honey-deep">
                     {selectedHistoryItem.type.replace("_", " ")}
                   </span>
                 </div>
                 <div>
                   <span className="font-bold text-stone-500 block mb-0.5">Delivered Recipients</span>
-                  <span className="font-bold text-[#2d1238]">
+                  <span className="font-bold text-primary">
                     {selectedHistoryItem.recipientCount} subscribers
                   </span>
                 </div>

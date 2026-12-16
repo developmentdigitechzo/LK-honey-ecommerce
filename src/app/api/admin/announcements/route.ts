@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deleteAnnouncement, getBarSettings, listAnnouncements, saveAnnouncement, saveBarSettings } from "@/lib/site-content";
 import { logAudit } from "@/lib/audit";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   return NextResponse.json({ success: true, messages: await listAnnouncements(), settings: await getBarSettings() });
 }
 // POST { message } saves one message; POST { settings } saves bar settings; POST { reorder: [ids] }
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   try {
     const b = await req.json();
     if (b.settings) {
@@ -32,6 +37,8 @@ export async function POST(req: NextRequest) {
   }
 }
 export async function DELETE(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   const id = req.nextUrl.searchParams.get("id") || "";
   const done = await deleteAnnouncement(id);
   if (done) await logAudit(req, "Deleted announcement", id);

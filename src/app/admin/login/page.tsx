@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card } from "@astryxdesign/core/Card";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -22,6 +22,9 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; notConfigured?: boolean } | null>(null);
+  // Until the page is interactive the button stays disabled, so a fast tap never submits the form natively.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -44,7 +47,7 @@ export default function AdminLoginPage() {
   return (
     <Center className="min-h-screen bg-body px-4 py-10">
       <Card padding={6} width="100%" maxWidth={420} elevation="low">
-        <form onSubmit={submit} noValidate>
+        <form onSubmit={submit} method="post" noValidate>
           <VStack gap={5}>
             <VStack gap={2} hAlign="center">
               <Logo size="lg" priority />
@@ -80,10 +83,9 @@ export default function AdminLoginPage() {
               onChange={setPassword}
               autoComplete="current-password"
               startIcon={<Icon icon={Lock} />}
-              onEnter={() => submit()}
               width="100%"
             />
-            <Button label="Sign in" type="submit" variant="primary" size="lg" width="100%" isLoading={busy} icon={<Icon icon={LogIn} />} />
+            <Button label="Sign in" type="submit" variant="primary" size="lg" width="100%" isLoading={busy} isDisabled={!ready} icon={<Icon icon={LogIn} />} />
           </VStack>
         </form>
       </Card>

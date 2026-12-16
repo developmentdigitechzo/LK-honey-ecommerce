@@ -101,8 +101,8 @@ export default function DashboardPage() {
           </SegmentedControl>
 
           <Grid columns={{ minWidth: 150, repeat: "fill" }} gap={3}>
-            <KpiTile icon={IndianRupee} label={`Revenue · ${rangeLabel}`} value={money(kpi.sel.revenue)} hint={`Today ${money(kpi.today.revenue)}`} />
-            <KpiTile icon={ShoppingBag} label={`Orders · ${rangeLabel}`} value={kpi.sel.orders} hint={`Today ${kpi.today.orders}`} />
+            <KpiTile icon={IndianRupee} label="Revenue" value={money(kpi.sel.revenue)} hint={rangeLabel} />
+            <KpiTile icon={ShoppingBag} label="Orders" value={kpi.sel.orders} hint={rangeLabel} />
             <KpiTile icon={Receipt} label="Average order" value={money(Math.round(kpi.sel.aov))} hint={rangeLabel} />
             <KpiTile icon={PackageOpen} label="To pack" value={kpi.toPack} hint={kpi.review ? `${kpi.review} need review` : "New + processing"} />
           </Grid>

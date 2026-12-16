@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
-import type { LucideIcon } from "lucide-react";
+import { Package as PackageIcon, type LucideIcon } from "lucide-react";
 import type { OrderStatus, PaymentStatus } from "@/types";
 import { money } from "./ui";
 
@@ -97,4 +97,20 @@ export function PaymentBadge({ status, method }: { status: PaymentStatus; method
   const cod = /cash/i.test(method || "");
   const label = cod && status === "Pending" ? "COD · to collect" : status;
   return <Badge variant={PAY_VARIANT[status] || "neutral"} label={label} />;
+}
+
+/* ------------------------------------------------------------------ product thumbnail with a fallback */
+
+export function ProductThumb({ src, size = 56 }: { src?: string; size?: 40 | 56 }) {
+  const [failed, setFailed] = React.useState(false);
+  const box = size === 40 ? "h-10 w-10" : "h-14 w-14";
+  if (!src || failed) {
+    return (
+      <span aria-hidden className={`flex ${box} shrink-0 items-center justify-center rounded-element bg-muted text-secondary`}>
+        <Icon icon={PackageIcon} />
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" onError={() => setFailed(true)} className={`${box} shrink-0 rounded-element border border-border object-cover`} />;
 }

@@ -33,6 +33,8 @@ export interface PendingCheckout {
   /** Last failed payment attempt (payment.failed webhook). */
   failedAt?: string;
   failureReason?: string;
+  /** Signed-in customer at checkout (stored on the order as customerId). */
+  customerId?: string;
   /** Browser context (fbp/fbc/IP/UA) so the Meta Purchase can be matched even when the webhook creates the order. */
   meta?: MetaClientContext;
 }

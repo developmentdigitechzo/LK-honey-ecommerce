@@ -3,10 +3,13 @@ import fs from "fs";
 import path from "path";
 import { saveUploadToDb } from "@/lib/uploads-store";
 import { MAX_VIDEO_BYTES, validateUpload } from "@/lib/upload-validate";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File | null;

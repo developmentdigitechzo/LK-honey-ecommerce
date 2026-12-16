@@ -13,6 +13,13 @@ export interface Contact {
   optIn: boolean;
   optInAt?: string;
   optInSource?: string;
+  /**
+   * Web opt-ins (popup, notify-me, checkout tick, sign-up) can be typed in for ANY number, so they start
+   * "unconfirmed". They become "confirmed" when the customer replies on WhatsApp, an admin confirms, or the
+   * box was ticked while placing a PAID order. Marketing (broadcasts, marketing automations) needs
+   * "confirmed"; transactional order messages only need optIn. Missing = older record, treated as confirmed.
+   */
+  optInStatus?: "confirmed" | "unconfirmed";
   optedOut?: boolean;
   optedOutAt?: string;
   lastOrderAt?: string;
@@ -46,6 +53,8 @@ export async function upsertContact(input: {
   optIn?: boolean;
   source?: string;
   force?: boolean;
+  /** The opt-in is verified (admin-confirmed, WhatsApp reply, paid order). Default: unconfirmed web opt-in. */
+  confirmed?: boolean;
 }): Promise<Contact | null> {
   const phone = normalizeIndianNumber(input.phone);
   if (!phone) return null;
@@ -64,6 +73,9 @@ export async function upsertContact(input: {
     if (!c.optIn) {
       c.optInAt = now;
       c.optInSource = input.source || "website";
+      c.optInStatus = input.confirmed ? "confirmed" : "unconfirmed";
+    } else if (input.confirmed) {
+      c.optInStatus = "confirmed";
     }
     c.optIn = true;
     if (input.force) {
@@ -82,9 +94,11 @@ export async function setOptOut(rawPhone: string, optedOut: boolean, source = "a
   c.optedOut = optedOut;
   c.optedOutAt = optedOut ? now : undefined;
   if (!optedOut) {
+    // Re-subscribed by the admin or by the customer's own WhatsApp message: a verified opt-in
     c.optIn = true;
     c.optInAt = now;
     c.optInSource = source;
+    c.optInStatus = "confirmed";
   }
   c.updatedAt = now;
   return kvPut(C, c);
@@ -100,4 +114,18 @@ export function canMessage(c: Contact | null): { ok: boolean; reason?: string } 
   if (c.optedOut) return { ok: false, reason: "Customer opted out (STOP)" };
   if (!c.optIn) return { ok: false, reason: "No WhatsApp consent on file" };
   return { ok: true };
+}
+
+/** May receive MARKETING messages: opted in, not opted out, and the opt-in is confirmed (see Contact.optInStatus). */
+export function isMarketingConfirmed(c: Contact | null | undefined): boolean {
+  return !!c && c.optIn && !c.optedOut && c.optInStatus !== "unconfirmed";
+}
+
+/** Marks an existing opt-in as confirmed (customer replied on WhatsApp / ticked the box on a paid order). */
+export async function confirmOptIn(rawPhone: string): Promise<Contact | null> {
+  const phone = normalizeIndianNumber(rawPhone);
+  if (!phone) return null;
+  const c = await kvGet<Contact>(C, phone);
+  if (!c || !c.optIn || c.optedOut || c.optInStatus === "confirmed") return c;
+  return saveContact({ ...c, optInStatus: "confirmed" });
 }

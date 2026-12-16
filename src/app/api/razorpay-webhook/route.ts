@@ -32,7 +32,15 @@ export async function POST(req: NextRequest) {
       if (payment?.currency && payment.currency !== "INR") {
         console.warn(`[razorpay-webhook] unexpected currency ${payment.currency} for ${orderId}`);
       }
-      const order = await finalizeOnlineOrder(orderId, paymentId, payment?.method, typeof payment?.amount === "number" ? payment.amount : undefined);
+      // Amount / currency are compared with the server total; a mismatch flags the order for review
+      // (also when the browser already created the order).
+      const order = await finalizeOnlineOrder(
+        orderId,
+        paymentId,
+        payment?.method,
+        typeof payment?.amount === "number" ? payment.amount : undefined,
+        typeof payment?.currency === "string" ? payment.currency : undefined
+      );
       if (!order) console.warn(`[razorpay-webhook] No pending checkout for ${orderId} (payment ${paymentId})`);
     } else if (type === "payment.failed" && orderId) {
       await recordPaymentFailure(orderId, payment?.error_description || payment?.error_reason);

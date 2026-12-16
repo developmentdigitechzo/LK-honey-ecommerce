@@ -156,7 +156,21 @@ export function resolveShippingConfig(config?: ShippingConfig | null) {
   };
 }
 
-/** True when the state is served (empty list = everywhere; empty state = not chosen yet, treated as served). */
+/**
+ * The official spelling of an Indian state / union territory (case-insensitive, trimmed, extra spaces ignored),
+ * or null when the value is empty or not a state in INDIAN_STATES.
+ */
+export function canonicalState(state: unknown): string | null {
+  if (typeof state !== "string") return null;
+  const n = norm(state);
+  if (!n) return null;
+  return INDIAN_STATES.find((s) => norm(s) === n) || null;
+}
+
+/**
+ * True when the state is served (empty list = everywhere; empty state = not chosen yet, treated as served
+ * for display estimates only). Money-taking paths validate the state first (pricing.ts totalsFor).
+ */
 export function isServiceableState(state: string | undefined, config?: ShippingConfig | null): boolean {
   const list = resolveShippingConfig(config).serviceableStates;
   if (!list.length || !norm(state)) return true;

@@ -17,6 +17,7 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Card } from "@astryxdesign/core/Card";
 import { Eye, EyeOff, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { ProductThumb } from "@/components/admin/widgets";
 import { PageHead, Tabs, LoadingState, ErrorState, money, useApi } from "@/components/admin/ui";
 import { hasVariants, isEnquiryOnly, stockOf } from "@/lib/catalog";
 import type { Product } from "@/types";
@@ -163,16 +164,7 @@ export default function ProductsPage() {
                 <ListItem
                   key={p.id}
                   align="start"
-                  startContent={
-                    p.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.image} alt="" className="h-14 w-14 shrink-0 rounded-element border border-border object-cover" />
-                    ) : (
-                      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-element bg-muted text-secondary">
-                        <Icon icon={Package} />
-                      </span>
-                    )
-                  }
+                  startContent={<ProductThumb src={p.image} />}
                   label={
                     <Link href={`/admin/products/edit/${encodeURIComponent(p.id)}`} className="font-semibold text-primary no-underline hover:underline">
                       {p.name}

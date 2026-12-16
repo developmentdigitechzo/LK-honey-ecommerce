@@ -1,19 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import { appBaseUrl } from "@/lib/app-url";
 import { findOrCreateGoogleCustomerInDb } from "@/lib/customers-store";
-import { CUSTOMER_COOKIE, OAUTH_STATE_COOKIE, createToken, cookieOptions, oauthStateMatches } from "@/lib/session";
+import { CUSTOMER_COOKIE, OAUTH_STATE_COOKIE, cookieOptions, oauthStateMatches } from "@/lib/session";
 import { BRAND } from "@/config/brand";
+import { EMAIL_COLORS } from "@/lib/email-layout";
+import { customerToken } from "@/lib/customer-session";
 
 export const dynamic = "force-dynamic";
 
+/** OAuth redirect base: NEXT_PUBLIC_APP_URL only (never request Host headers). Must match Google Console. */
 function getAppUrl(request: NextRequest): string {
-  const fwdHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
-  const fwdProto =
-    request.headers.get("x-forwarded-proto") ||
-    (fwdHost && (fwdHost.includes("localhost") || fwdHost.startsWith("127.0.0.1")) ? "http" : "https");
-  if (fwdHost && !fwdHost.startsWith("127.0.0.1")) {
-    return `${fwdProto.split(",")[0].trim()}://${fwdHost.split(",")[0].trim()}`;
-  }
-  return process.env.APP_URL?.replace(/\/$/, "") || request.nextUrl.origin || "http://localhost:3000";
+  return appBaseUrl(request.nextUrl.origin);
 }
 
 export async function GET(request: NextRequest) {
@@ -117,25 +114,25 @@ export async function GET(request: NextRequest) {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #fdf8fa;
+      background: ${EMAIL_COLORS.soft};
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      color: #2d1238;
+      color: ${EMAIL_COLORS.ink};
     }
     .card {
       background: white;
       padding: 40px 32px;
       border-radius: 24px;
-      box-shadow: 0 12px 35px rgba(123,45,142, 0.08);
+      box-shadow: 0 12px 35px rgba(43, 29, 14, 0.08);
       text-align: center;
       max-width: 380px;
       width: 90%;
-      border: 1px solid #efd9ea;
+      border: 1px solid ${EMAIL_COLORS.border};
     }
     .spinner {
       width: 48px;
       height: 48px;
-      border: 4px solid #f8edf5;
-      border-top-color: #7b2d8e;
+      border: 4px solid ${EMAIL_COLORS.border};
+      border-top-color: ${EMAIL_COLORS.accent};
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
       margin: 0 auto 20px;
@@ -150,7 +147,7 @@ export async function GET(request: NextRequest) {
     }
     p {
       margin: 0;
-      color: #64748b;
+      color: ${EMAIL_COLORS.muted};
       font-size: 14px;
     }
   </style>
@@ -187,11 +184,7 @@ export async function GET(request: NextRequest) {
     response.cookies.set(OAUTH_STATE_COOKIE, "", { path: "/api/auth", maxAge: 0 });
 
     // Server-side customer session (httpOnly, signed)
-    response.cookies.set(
-      CUSTOMER_COOKIE,
-      createToken("customer", safeCustomer.id, safeCustomer.email),
-      cookieOptions("customer")
-    );
+    response.cookies.set(CUSTOMER_COOKIE, customerToken(safeCustomer), cookieOptions("customer"));
 
     return response;
   } catch (err: any) {

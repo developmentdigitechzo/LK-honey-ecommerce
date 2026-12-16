@@ -123,7 +123,7 @@ export default function AdminMessagesPage() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-[#2d1238]">Customer Inquiries & Messages</h1>
+            <h1 className="text-xl font-bold text-primary">Customer Inquiries & Messages</h1>
             <p className="text-sm text-stone-500">
               Messages received from the storefront contact form in real-time.
             </p>
@@ -131,7 +131,7 @@ export default function AdminMessagesPage() {
           <button
             onClick={fetchMessages}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-stone-200 text-stone-700 hover:text-[#7b2d8e] text-xs font-semibold shadow-xs transition cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-stone-200 text-stone-700 hover:text-honey-deep text-xs font-semibold shadow-xs transition cursor-pointer self-start sm:self-auto"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </button>
@@ -145,7 +145,7 @@ export default function AdminMessagesPage() {
             </div>
             <div>
               <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Total Messages</p>
-              <p className="text-xl font-bold text-[#2d1238]">{messages.length}</p>
+              <p className="text-xl font-bold text-primary">{messages.length}</p>
             </div>
           </div>
 
@@ -174,12 +174,12 @@ export default function AdminMessagesPage() {
           </div>
 
           <div className="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#7b2d8e] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-honey-deep flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div>
               <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">Replied</p>
-              <p className="text-xl font-bold text-[#7b2d8e]">
+              <p className="text-xl font-bold text-honey-deep">
                 {messages.filter((m) => m.status === "Replied").length}
               </p>
             </div>
@@ -195,7 +195,7 @@ export default function AdminMessagesPage() {
               placeholder="Search by name, email, phone, topic..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-[#7b2d8e] focus:bg-white"
+              className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-honey-deep focus:bg-white"
             />
           </div>
 
@@ -209,7 +209,7 @@ export default function AdminMessagesPage() {
                   onClick={() => setStatusFilter(st)}
                   className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
                     statusFilter === st
-                      ? "bg-white text-[#7b2d8e] shadow-xs"
+                      ? "bg-white text-honey-deep shadow-xs"
                       : "text-stone-600 hover:text-stone-900"
                   }`}
                 >
@@ -224,7 +224,7 @@ export default function AdminMessagesPage() {
         <div className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden shadow-xs">
           {loading ? (
             <div className="p-16 text-center text-stone-400">
-              <Loader2 className="w-7 h-7 animate-spin text-[#7b2d8e] mx-auto mb-2" />
+              <Loader2 className="w-7 h-7 animate-spin text-honey-deep mx-auto mb-2" />
               <span className="text-xs">Loading customer inquiries...</span>
             </div>
           ) : filteredMessages.length === 0 ? (
@@ -263,10 +263,10 @@ export default function AdminMessagesPage() {
                       >
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-[#7b2d8e]/10 text-[#7b2d8e] font-bold flex items-center justify-center shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-ink/10 text-honey-deep font-bold flex items-center justify-center shrink-0">
                               {msg.name[0].toUpperCase()}
                             </div>
-                            <span className="font-bold text-[#2d1238]">{msg.name}</span>
+                            <span className="font-bold text-primary">{msg.name}</span>
                           </div>
                         </td>
 
@@ -315,7 +315,7 @@ export default function AdminMessagesPage() {
                           <div className="flex items-center justify-end gap-1">
                             <button
                               onClick={() => handleOpenMessage(msg)}
-                              className="p-1.5 text-stone-400 hover:text-[#7b2d8e] hover:bg-emerald-50 rounded-lg transition cursor-pointer"
+                              className="p-1.5 text-stone-400 hover:text-honey-deep hover:bg-emerald-50 rounded-lg transition cursor-pointer"
                               title="View details"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -345,7 +345,7 @@ export default function AdminMessagesPage() {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95">
             {/* Modal Header */}
-            <div className="bg-[#7b2d8e] text-white px-6 py-4 flex items-center justify-between">
+            <div className="bg-ink text-white px-6 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-5 h-5 text-emerald-200" />
                 <h3 className="font-serif font-bold text-base">Customer Inquiry Details</h3>
@@ -362,11 +362,11 @@ export default function AdminMessagesPage() {
             <div className="p-6 space-y-4">
               <div className="flex items-start justify-between pb-3 border-b border-stone-100">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#7b2d8e] font-bold text-xl flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-honey-deep font-bold text-xl flex items-center justify-center">
                     {selectedMessage.name[0].toUpperCase()}
                   </div>
                   <div>
-                    <h4 className="font-serif font-bold text-base text-[#2d1238]">
+                    <h4 className="font-serif font-bold text-base text-primary">
                       {selectedMessage.name}
                     </h4>
                     <p className="text-xs text-stone-400 flex items-center gap-1 mt-0.5">
@@ -392,7 +392,7 @@ export default function AdminMessagesPage() {
                   </span>
                   <a
                     href={`mailto:${selectedMessage.email}`}
-                    className="font-semibold text-[#7b2d8e] hover:underline"
+                    className="font-semibold text-honey-deep hover:underline"
                   >
                     {selectedMessage.email}
                   </a>
@@ -435,7 +435,7 @@ export default function AdminMessagesPage() {
             <div className="bg-stone-50 px-6 py-3.5 border-t border-stone-100 flex items-center justify-end">
               <button
                 onClick={() => setSelectedMessage(null)}
-                className="px-5 py-2 rounded-xl bg-[#7b2d8e] hover:bg-[#5e2170] text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs font-bold transition shadow-xs cursor-pointer"
               >
                 Close
               </button>

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStoreSettingsFromDb, publicStoreSettings, sanitizeSettingsUpdate, updateStoreSettingsInDb } from "@/lib/store-settings";
-import { getAdminSession } from "@/lib/session";
+import { getVerifiedAdmin, requireAdmin, roleAllows } from "@/lib/admin-guard";
+import { roleOf } from "@/lib/permissions";
+import { readJsonObject } from "@/lib/http";
 import { logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +12,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const all = await getStoreSettingsFromDb();
-    const isAdmin = !!getAdminSession(req);
+    const s = await getVerifiedAdmin(req);
+    const isAdmin = !!s && roleAllows(roleOf(s.adminRole), "settings", "GET");
     const settings: Record<string, any> = isAdmin
       ? { ...all, smtpPassSet: !!all.smtpPass, smtpPass: "" }
       : publicStoreSettings(all);
@@ -23,11 +26,12 @@ export async function GET(req: NextRequest) {
 
 // POST /api/settings (admin only; also enforced by middleware)
 export async function POST(request: NextRequest) {
-  const admin = getAdminSession(request);
-  if (!admin) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  const denied = await requireAdmin(request, "settings");
+  if (denied) return denied;
   try {
-    const body = await request.json();
-    const updates = sanitizeSettingsUpdate(body || {});
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.res;
+    const updates = sanitizeSettingsUpdate(parsed.body);
     const saved: Record<string, any> = { ...(await updateStoreSettingsInDb(updates)) };
     saved.smtpPassSet = !!saved.smtpPass;
     saved.smtpPass = "";

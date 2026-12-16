@@ -171,9 +171,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
   }, [cart, isHydrated]);
 
-  /* ---------- sync to a signed-in customer's record (server ignores guests) */
+  /* ---------- sync to a signed-in customer's record (only when this browser has signed in) */
   useEffect(() => {
     if (!isHydrated) return;
+    try {
+      if (!localStorage.getItem(STORAGE_KEYS.user)) return;
+    } catch {
+      return;
+    }
     const t = setTimeout(() => {
       const items = cart.map((i) => ({
         productId: i.product.id,

@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import type { Product, ProductPriceTier, ProductVariant } from "@/types";
 import { getDbPool, withTransaction } from "./db";
 import { dataDir, seedDir } from "./data-dir";
+import { readJsonFileStrict } from "./json-file";
 
 /**
  * Product catalogue store.
@@ -89,7 +90,11 @@ function normalizeTiers(raw: unknown): ProductPriceTier[] {
   const list = parseJson<any[]>(raw, []);
   if (!Array.isArray(list)) return [];
   return list
-    .map((t) => ({ minQty: Math.floor(Number(t?.minQty) || 0), price: money(t?.price) }))
+    .map((t) => ({
+      minQty: Math.floor(Number(t?.minQty) || 0),
+      price: money(t?.price),
+      ...(typeof t?.size === "string" && t.size.trim() ? { size: String(t.size).trim().slice(0, 60) } : {}),
+    }))
     .filter((t) => t.minQty >= 2 && t.price > 0)
     .sort((a, b) => a.minQty - b.minQty);
 }
@@ -142,6 +147,7 @@ export function normalizeProduct(input: Partial<Product> & Record<string, any>, 
     sortOrder: toNum(merged.sortOrder) !== undefined ? Math.floor(Number(merged.sortOrder)) : undefined,
     metaTitle: merged.metaTitle ? String(merged.metaTitle).slice(0, 160) : undefined,
     metaDescription: merged.metaDescription ? String(merged.metaDescription).slice(0, 320) : undefined,
+    ...(merged.updatedAt ? { updatedAt: String(merged.updatedAt) } : {}),
   };
 }
 
@@ -180,6 +186,7 @@ export function mapDbRowToProduct(row: any): Product {
     sortOrder: row.sort_order,
     metaTitle: row.meta_title,
     metaDescription: row.meta_description,
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
   } as any);
 }
 
@@ -216,21 +223,19 @@ async function upsertRow(p: Product): Promise<Product> {
 
 /* ------------------------------------------------------------- JSON fallback */
 
+/**
+ * Runtime catalogue file (JSON mode). Lives in the git-ignored kv folder (LK_DATA_DIR/kv or src/data/kv),
+ * never in the committed seed src/data/custom-products.json, which is only ever read.
+ */
 function jsonFile(): string {
-  return dataDir(FILE);
+  return dataDir("kv", FILE);
 }
 
-/** Reads the catalogue file; a missing runtime file falls back to the committed seed. */
+/** Reads the catalogue file; a missing runtime file falls back to the committed seed (read-only). */
 export function getCustomProducts(): Product[] {
-  try {
-    const f = fs.existsSync(jsonFile()) ? jsonFile() : seedDir(FILE);
-    if (!fs.existsSync(f)) return [];
-    const list = JSON.parse(fs.readFileSync(f, "utf-8") || "[]");
-    return Array.isArray(list) ? list.map((p: any) => normalizeProduct(p)) : [];
-  } catch (err: any) {
-    console.error("Error reading products file:", err?.message);
-    return [];
-  }
+  const f = fs.existsSync(jsonFile()) ? jsonFile() : seedDir(FILE);
+  const list = readJsonFileStrict<unknown>(f, []);
+  return Array.isArray(list) ? list.map((p: any) => normalizeProduct(p)) : [];
 }
 
 export function saveCustomProducts(products: Product[]): void {
@@ -239,6 +244,15 @@ export function saveCustomProducts(products: Product[]): void {
   const tmp = `${f}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(products, null, 2), "utf-8");
   fs.renameSync(tmp, f);
+}
+
+/** Thrown when an admin save is based on an outdated copy of the product (optimistic concurrency). */
+export class ProductConflictError extends Error {
+  code = "conflict";
+  constructor() {
+    super("This product was changed (for example by a new order) since you opened it. Reload and try again.");
+    this.name = "ProductConflictError";
+  }
 }
 
 // Serialises read-modify-write of the JSON file inside this process.
@@ -310,7 +324,7 @@ export async function slugTaken(slug: string, exceptId?: string): Promise<boolea
 }
 
 export async function addProductToDb(body: Partial<Product> & Record<string, any>): Promise<Product> {
-  const product = normalizeProduct({ ...body, id: body.id || `prod-${Date.now().toString(36)}` });
+  const product = normalizeProduct({ ...body, id: body.id || `prod-${Date.now().toString(36)}`, updatedAt: new Date().toISOString() });
   if (!product.name || product.name === "Untitled product") throw new Error("Product name is required.");
   if (await slugTaken(product.slug)) throw new Error(`Another product already uses the link "${product.slug}".`);
   if (getDbPool()) return upsertRow(product);
@@ -323,19 +337,61 @@ export async function addProductToDb(body: Partial<Product> & Record<string, any
   });
 }
 
+/**
+ * Stock is only changed by an update that explicitly carries it: a variant (matched by size) or the
+ * product without a `stock` key keeps its current stock (so saving a price edit cannot undo sales).
+ */
+function keepStockUnlessGiven(updates: Record<string, any>, existing: Product): Record<string, any> {
+  const out = { ...updates };
+  if (Array.isArray(out.variants)) {
+    out.variants = out.variants.map((v: any) => {
+      if (v && typeof v === "object" && !("stock" in v)) {
+        const cur = (existing.variants || []).find((x) => x.size.trim().toLowerCase() === String(v.size ?? "").trim().toLowerCase());
+        if (cur && typeof cur.stock === "number") return { ...v, stock: cur.stock };
+      }
+      return v;
+    });
+  }
+  return out;
+}
+
+/**
+ * Updates a product. `updatedAt` in the update (the value the editor loaded) enables optimistic
+ * concurrency: if the product changed since (another admin, or stock taken by an order), a
+ * ProductConflictError is thrown and nothing is saved.
+ */
 export async function updateProductInDb(id: string, updates: Partial<Product> & Record<string, any>): Promise<Product | null> {
   const existing = await getProductByIdFromDb(id);
   if (!existing) return null;
-  const { id: _ignored, ...rest } = updates;
-  const next = normalizeProduct({ ...rest, id }, existing);
+  const { id: _ignored, updatedAt: expected, ...rest } = updates;
+  if (expected !== undefined && expected !== null && expected !== "" && String(expected) !== String(existing.updatedAt || "")) {
+    throw new ProductConflictError();
+  }
+  const now = new Date().toISOString();
+  const next = normalizeProduct({ ...keepStockUnlessGiven(rest, existing), id, updatedAt: now }, existing);
   if (next.slug !== existing.slug && (await slugTaken(next.slug, id))) {
     throw new Error(`Another product already uses the link "${next.slug}".`);
   }
-  if (getDbPool()) return upsertRow(next);
+  const pool = getDbPool();
+  if (pool) {
+    if (expected) {
+      // Same check, atomically: only update when the row is still the version the editor loaded.
+      const placeholders = COLUMNS.map((_, i) => `$${i + 1}`);
+      const sets = COLUMNS.filter((c) => c !== "id").map((c) => `${c} = ${placeholders[COLUMNS.indexOf(c)]}`).join(", ");
+      const res = await pool.query(
+        `UPDATE products SET ${sets}, updated_at = NOW() WHERE id = $1 AND date_trunc('milliseconds', updated_at) = $${COLUMNS.length + 1}::timestamptz RETURNING *`,
+        [...productToRow(next), String(expected)]
+      );
+      if (!res.rows[0]) throw new ProductConflictError();
+      return mapDbRowToProduct(res.rows[0]);
+    }
+    return upsertRow(next);
+  }
   return withFileLock(() => {
     const all = getCustomProducts();
     const i = all.findIndex((p) => p.id === id);
     if (i < 0) return null;
+    if (expected && String(expected) !== String(all[i].updatedAt || "")) throw new ProductConflictError();
     all[i] = next;
     saveCustomProducts(all);
     return next;
@@ -428,29 +484,35 @@ async function lockedProducts(client: PoolClient, ids: string[]): Promise<Produc
  * Postgres: rows are locked with SELECT … FOR UPDATE inside one transaction, so two concurrent orders
  * can never both take the last unit.
  */
+/** Postgres stock decrement on an open transaction (rows locked FOR UPDATE). All-or-nothing. */
+export async function decrementStockWithClient(client: PoolClient, lines: StockLine[]): Promise<StockResult> {
+  const ids = Array.from(new Set(lines.map((l) => l.id)));
+  if (!ids.length) return { ok: true };
+  const products = await lockedProducts(client, ids);
+  const { changed, shortages } = applyStockDeltas(products, lines, -1);
+  if (shortages.length) return { ok: false as const, shortages };
+  for (const p of Array.from(changed.values())) {
+    await client.query("UPDATE products SET stock = $2, variants = $3, updated_at = NOW() WHERE id = $1", [
+      p.id,
+      p.stock ?? null,
+      JSON.stringify(p.variants || []),
+    ]);
+  }
+  return { ok: true as const };
+}
+
 export async function decrementStockForItems(lines: StockLine[]): Promise<StockResult> {
   const ids = Array.from(new Set(lines.map((l) => l.id)));
   if (!ids.length) return { ok: true };
   if (getDbPool()) {
-    return withTransaction(async (client) => {
-      const products = await lockedProducts(client, ids);
-      const { changed, shortages } = applyStockDeltas(products, lines, -1);
-      if (shortages.length) return { ok: false as const, shortages };
-      for (const p of Array.from(changed.values())) {
-        await client.query("UPDATE products SET stock = $2, variants = $3, updated_at = NOW() WHERE id = $1", [
-          p.id,
-          p.stock ?? null,
-          JSON.stringify(p.variants || []),
-        ]);
-      }
-      return { ok: true as const };
-    });
+    return withTransaction((client) => decrementStockWithClient(client, lines));
   }
   return withFileLock(() => {
     const all = getCustomProducts();
     const { changed, shortages } = applyStockDeltas(all, lines, -1);
     if (shortages.length) return { ok: false as const, shortages };
-    if (changed.size) saveCustomProducts(all.map((p) => changed.get(p.id) || p));
+    const now = new Date().toISOString();
+    if (changed.size) saveCustomProducts(all.map((p) => (changed.has(p.id) ? { ...changed.get(p.id)!, updatedAt: now } : p)));
     return { ok: true as const };
   });
 }
@@ -476,7 +538,8 @@ export async function incrementStockForItems(lines: StockLine[]): Promise<{ back
   return withFileLock(() => {
     const all = getCustomProducts();
     const { changed, backInStock } = applyStockDeltas(all, lines, 1);
-    if (changed.size) saveCustomProducts(all.map((p) => changed.get(p.id) || p));
+    const now = new Date().toISOString();
+    if (changed.size) saveCustomProducts(all.map((p) => (changed.has(p.id) ? { ...changed.get(p.id)!, updatedAt: now } : p)));
     return { backInStock };
   });
 }

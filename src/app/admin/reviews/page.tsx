@@ -168,7 +168,7 @@ export default function AdminReviewsPage() {
         
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="fixed top-6 right-6 z-50 bg-[#7b2d8e] text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-sm font-semibold animate-in slide-in-from-top-4 duration-200">
+          <div className="fixed top-6 right-6 z-50 bg-ink text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-sm font-semibold animate-in slide-in-from-top-4 duration-200">
             <CheckCircle className="w-4 h-4" />
             <span>{toastMessage}</span>
           </div>
@@ -178,7 +178,7 @@ export default function AdminReviewsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100/80 text-[#7b2d8e] text-xs font-bold uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100/80 text-honey-deep text-xs font-bold uppercase tracking-wider">
                 Store Social Proof
               </span>
             </div>
@@ -200,7 +200,7 @@ export default function AdminReviewsPage() {
             </button>
             <button
               onClick={() => setIsAddModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7b2d8e] hover:bg-[#64237a] text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add New Review</span>
@@ -241,7 +241,7 @@ export default function AdminReviewsPage() {
 
           <div className="bg-white rounded-2xl p-4 sm:p-5 border border-stone-200/80 shadow-2xs">
             <p className="text-xs text-stone-500 font-medium">Published / Active</p>
-            <p className="text-2xl sm:text-3xl font-bold text-[#7b2d8e] mt-1">{approvedCount}</p>
+            <p className="text-2xl sm:text-3xl font-bold text-honey-deep mt-1">{approvedCount}</p>
             <span className="text-[11px] text-stone-400 font-medium mt-1 inline-block">
               Live on website
             </span>
@@ -258,7 +258,7 @@ export default function AdminReviewsPage() {
               placeholder="Search by customer, product, comment..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#7b2d8e] focus:border-transparent bg-stone-50/50"
+              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-honey focus:border-transparent bg-stone-50/50"
             />
           </div>
 
@@ -294,7 +294,7 @@ export default function AdminReviewsPage() {
         {/* ── Reviews Cards / Table List ── */}
         {loading ? (
           <div className="bg-white rounded-2xl p-12 text-center border border-stone-200 flex flex-col items-center justify-center">
-            <div className="w-8 h-8 border-2 border-[#7b2d8e] border-t-transparent rounded-full animate-spin mb-3" />
+            <div className="w-8 h-8 border-2 border-honey-deep border-t-transparent rounded-full animate-spin mb-3" />
             <p className="text-xs text-stone-500">Loading reviews...</p>
           </div>
         ) : filtered.length === 0 ? (
@@ -335,7 +335,7 @@ export default function AdminReviewsPage() {
                         title={rev.status === "approved" ? "Click to Hide" : "Click to Approve"}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
                           rev.status === "approved"
-                            ? "bg-emerald-50 text-[#7b2d8e] hover:bg-emerald-100"
+                            ? "bg-emerald-50 text-honey-deep hover:bg-emerald-100"
                             : "bg-amber-50 text-amber-700 hover:bg-amber-100"
                         }`}
                       >
@@ -382,7 +382,7 @@ export default function AdminReviewsPage() {
                   </div>
 
                   <div className="text-right">
-                    {rev.productName && rev.productName !== "Organic Farm Product" && rev.productName !== "Zuhi Signature Modal Hijab" && (
+                    {rev.productName && rev.productName !== "Organic Farm Product" && (
                       <span className="text-[10px] font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100/60 block truncate max-w-[130px]">
                         {rev.productName}
                       </span>
@@ -435,14 +435,14 @@ export default function AdminReviewsPage() {
               </button>
 
               <div className="mb-5">
-                <span className="text-xs font-bold text-[#7b2d8e] bg-emerald-50 px-2.5 py-0.5 rounded-full uppercase">
+                <span className="text-xs font-bold text-honey-deep bg-emerald-50 px-2.5 py-0.5 rounded-full uppercase">
                   Admin Action
                 </span>
                 <h3 className="font-serif text-2xl font-bold text-stone-900 mt-1">
                   Add New Review
                 </h3>
                 <p className="text-stone-500 text-xs mt-0.5">
-                  The review will be added directly to the live dual marquee.
+                  Only add a real review a customer sent you (for example on WhatsApp). It shows on the site straight away.
                 </p>
               </div>
 
@@ -482,7 +482,7 @@ export default function AdminReviewsPage() {
                     placeholder="e.g. Priya Venkatesh"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#7b2d8e] bg-stone-50/50"
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-honey bg-stone-50/50"
                   />
                 </div>
 
@@ -494,10 +494,10 @@ export default function AdminReviewsPage() {
                   <textarea
                     required
                     rows={4}
-                    placeholder="Write the customer's review about the fabric, quality, packaging and experience..."
+                    placeholder="Paste the review exactly as the customer wrote it (taste, packaging, delivery)..."
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#7b2d8e] bg-stone-50/50 resize-none"
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-honey bg-stone-50/50 resize-none"
                   />
                 </div>
 
@@ -512,7 +512,7 @@ export default function AdminReviewsPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2 rounded-xl bg-[#7b2d8e] hover:bg-[#64237a] text-white text-xs font-semibold shadow-xs disabled:opacity-50"
+                    className="px-5 py-2 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs font-semibold shadow-xs disabled:opacity-50"
                   >
                     {submitting ? "Adding..." : "Save Review"}
                   </button>

@@ -7,12 +7,14 @@ import path from "path";
 import nodemailer from "nodemailer";
 import { getStoreSettingsFromDb } from "./store-settings";
 import { getDbPool } from "./db";
+import { newId } from "./kv-store";
+import { readJsonFileStrict } from "./json-file";
 
 export interface Subscriber {
   id: string;
   email: string;
   subscribedAt: string;
-  source: "footer" | "community_banner" | "checkout" | "admin";
+  source: "footer" | "community_banner" | "checkout" | "admin" | "home" | "popup";
   status: "Active" | "Unsubscribed";
 }
 
@@ -80,20 +82,21 @@ export async function getSubscribersFromDb(): Promise<Subscriber[]> {
     }
   } catch (err: any) {
     console.error("subscribers-store getSubscribersFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
   return getSubscribers();
 }
 
 export async function addSubscriberToDb(
   email: string,
-  source: "footer" | "community_banner" | "checkout" | "admin" = "footer"
+  source: Subscriber["source"] = "footer"
 ): Promise<{ success: boolean; message: string; subscriber?: Subscriber; isDuplicate?: boolean }> {
   const cleanEmail = email.trim().toLowerCase();
-  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+  if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return { success: false, message: "Please provide a valid email address." };
   }
 
-  const id = `sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const id = newId("sub_");
   const subscribedAt = new Date().toISOString();
 
   try {
@@ -132,7 +135,12 @@ export async function addSubscriberToDb(
       };
     }
   } catch (err: any) {
+    if (err?.code === "23505") {
+      // signed up twice at the same moment: the other request already added it
+      return { success: true, message: "You are already subscribed to our newsletter!", isDuplicate: true };
+    }
     console.error("subscribers-store addSubscriberToDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return addSubscriber(email, source);
@@ -147,6 +155,7 @@ export async function deleteSubscriberFromDb(idOrEmail: string): Promise<boolean
     }
   } catch (err: any) {
     console.error("subscribers-store deleteSubscriberFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return deleteSubscriber(idOrEmail);
@@ -161,6 +170,7 @@ export async function getCampaignsFromDb(): Promise<EmailCampaign[]> {
     }
   } catch (err: any) {
     console.error("subscribers-store getCampaignsFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
   return getCampaigns();
 }
@@ -174,6 +184,7 @@ export async function deleteCampaignFromDb(id: string): Promise<boolean> {
     }
   } catch (err: any) {
     console.error("subscribers-store deleteCampaignFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return deleteCampaign(id);
@@ -204,6 +215,7 @@ export async function saveCampaignToDb(campaign: EmailCampaign): Promise<void> {
     }
   } catch (err: any) {
     console.error("subscribers-store saveCampaignToDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   saveCampaign(campaign);
@@ -263,7 +275,7 @@ export async function sendCampaignBroadcastFromDb(
 
   const campaign: EmailCampaign = {
     ...campaignData,
-    id: `camp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id: newId("camp_"),
     sentAt: new Date().toISOString(),
     status: "Sent",
     recipientCount: recipients.length,
@@ -344,11 +356,10 @@ export function getSubscribers(): Subscriber[] {
     if (!fs.existsSync(SUBSCRIBERS_FILE)) {
       return [];
     }
-    const raw = fs.readFileSync(SUBSCRIBERS_FILE, "utf-8");
-    return JSON.parse(raw);
+    return readJsonFileStrict<Subscriber[]>(SUBSCRIBERS_FILE, []);
   } catch (error) {
     console.error("Failed to read subscribers:", error);
-    return [];
+    throw error; // never treat a corrupted file as an empty list (the next write would wipe it)
   }
 }
 
@@ -365,10 +376,10 @@ export function saveSubscribers(subscribers: Subscriber[]): boolean {
 
 export function addSubscriber(
   email: string,
-  source: "footer" | "community_banner" | "checkout" | "admin" = "footer"
+  source: Subscriber["source"] = "footer"
 ): { success: boolean; message: string; subscriber?: Subscriber; isDuplicate?: boolean } {
   const cleanEmail = email.trim().toLowerCase();
-  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+  if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return { success: false, message: "Please provide a valid email address." };
   }
 
@@ -391,7 +402,7 @@ export function addSubscriber(
   }
 
   const newSub: Subscriber = {
-    id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id: newId("sub_"),
     email: cleanEmail,
     subscribedAt: new Date().toISOString(),
     source,
@@ -417,11 +428,10 @@ export function getCampaigns(): EmailCampaign[] {
     if (!fs.existsSync(CAMPAIGNS_FILE)) {
       return [];
     }
-    const raw = fs.readFileSync(CAMPAIGNS_FILE, "utf-8");
-    return JSON.parse(raw);
+    return readJsonFileStrict<EmailCampaign[]>(CAMPAIGNS_FILE, []);
   } catch (error) {
     console.error("Failed to read email campaigns:", error);
-    return [];
+    throw error;
   }
 }
 

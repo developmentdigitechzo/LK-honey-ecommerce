@@ -26,7 +26,7 @@ export function HeroArt({ className = "" }: { className?: string }) {
             <rect x="96" y="232" width="208" height="214" rx="44" />
           </clipPath>
           <clipPath id={streamClip}>
-            <rect x="195" y="150" width="10" height="120" rx="5" />
+            <rect x="195" y="150" width="10" height="156" rx="5" />
           </clipPath>
         </defs>
 
@@ -54,7 +54,7 @@ export function HeroArt({ className = "" }: { className?: string }) {
         {/* label */}
         <rect x="128" y="330" width="144" height="76" rx="12" className="fill-cream stroke-champagne-500" strokeWidth="1.5" />
         <text x="200" y="364" textAnchor="middle" className="fill-ink font-serif" fontSize="22" fontWeight="700">
-          LK Honey
+          Honey
         </text>
         <text x="200" y="386" textAnchor="middle" className="fill-honey-700 font-sans" fontSize="9" letterSpacing="3">
           TIRUNELVELI
@@ -68,7 +68,7 @@ export function HeroArt({ className = "" }: { className?: string }) {
 
         {/* honey stream */}
         <g clipPath={`url(#${streamClip})`}>
-          <rect x="196" y="150" width="8" height="120" rx="4" className="lk-hero-stream fill-honey" />
+          <rect x="196" y="150" width="8" height="156" rx="4" className="lk-hero-stream fill-honey" />
           <rect x="198" y="150" width="2" height="40" rx="1" className="lk-hero-sheen fill-honey-100" opacity="0.8" />
         </g>
 

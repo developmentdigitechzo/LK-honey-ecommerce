@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDbPool } from "@/lib/db";
 import { getAdminSession } from "@/lib/session";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,8 @@ export const dynamic = "force-dynamic";
  * Schema changes belong in db/schema.sql (run `npm run db:setup`).
  */
 export async function GET(req: NextRequest) {
+  const denied = await requireAdmin(req, "settings");
+  if (denied) return denied;
   if (!getAdminSession(req)) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }

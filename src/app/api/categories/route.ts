@@ -8,6 +8,7 @@ import {
   deleteCategoryFromDb,
   categorySlugTaken,
 } from "@/lib/categories-store";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/categories -> add new category directly to DB
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
     const body = await req.json();
 
@@ -62,6 +65,8 @@ export async function POST(req: NextRequest) {
 
 // PUT /api/categories -> update category directly in DB
 export async function PUT(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
     const body = await req.json();
 
@@ -90,6 +95,8 @@ export async function PUT(req: NextRequest) {
 
 // DELETE /api/categories?id=... -> delete category from DB
 export async function DELETE(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

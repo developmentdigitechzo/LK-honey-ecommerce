@@ -12,8 +12,22 @@ import pg from "pg";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sql = fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8");
 
+/** Same rule as src/lib/db.ts `sslConfigFor` (a test checks both agree). */
+export function sslFor(url, env) {
+  const on =
+    (!!url && (url.includes("supabase.co") || url.includes("pooler.supabase.com"))) ||
+    env.DB_SSL === "true" ||
+    env.DB_SSL === "require" ||
+    !!env.VERCEL;
+  return on ? { rejectUnauthorized: false } : undefined;
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) await main();
+
+async function main() {
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.SUPABASE_DB_URL;
-const ssl = process.env.DB_SSL === "true" || process.env.DB_SSL === "require" ? { rejectUnauthorized: false } : undefined;
+const ssl = sslFor(url, process.env);
 const config = url
   ? { connectionString: url, ssl }
   : process.env.DB_PASSWORD
@@ -43,4 +57,5 @@ try {
   process.exitCode = 1;
 } finally {
   await client.end().catch(() => {});
+}
 }

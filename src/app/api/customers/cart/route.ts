@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCustomerSession } from "@/lib/session";
+import { getVerifiedCustomer } from "@/lib/customer-session";
 import { updateCustomerCartInDb } from "@/lib/customers-store";
 import type { CustomerCartItem } from "@/types";
 
@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = getCustomerSession(req);
-    if (!session?.sub) {
+    const me = await getVerifiedCustomer(req);
+    if (!me) {
       return NextResponse.json({ success: true, synced: false });
     }
     const body = await req.json().catch(() => null);
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
         unitPrice: Math.max(0, Number(i.unitPrice) || 0),
       }));
 
-    await updateCustomerCartInDb(session.sub, items);
+    await updateCustomerCartInDb(me.id, items);
     return NextResponse.json({ success: true, synced: true, count: items.length });
   } catch (err: any) {
     console.error("POST /api/customers/cart error:", err?.message || err);

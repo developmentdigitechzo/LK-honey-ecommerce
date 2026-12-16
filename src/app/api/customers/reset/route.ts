@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { consumePasswordReset, isPasswordResetValid } from "@/lib/password-resets";
-import { setCustomerPassword } from "@/lib/customers-store";
+import { bumpCustomerSessionVersion, setCustomerPassword } from "@/lib/customers-store";
+import { readJsonObject } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +12,10 @@ export async function POST(req: NextRequest) {
     const limited = rateLimit(req, "customer-reset", 10, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
-    const token = String(body.token || "");
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
+    const token = typeof body.token === "string" ? body.token : "";
     const password = typeof body.password === "string" ? body.password : "";
 
     // { token, check: true } only tells the page whether to show the form
@@ -20,7 +23,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: await isPasswordResetValid(token) });
     }
 
-    if (password.length < 6) {
+    if (password.length < 6 || password.length > 200) {
       return NextResponse.json(
         { success: false, error: "Password must be at least 6 characters long." },
         { status: 400 }
@@ -39,6 +42,8 @@ export async function POST(req: NextRequest) {
     if (!ok) {
       return NextResponse.json({ success: false, error: "Account not found." }, { status: 404 });
     }
+    // Sign out every existing session of this account (e.g. a stolen cookie stops working)
+    await bumpCustomerSessionVersion(entry.customerId);
 
     return NextResponse.json({ success: true, message: "Password updated. You can now log in." });
   } catch (error: any) {

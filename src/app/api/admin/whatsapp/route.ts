@@ -9,6 +9,7 @@ import {
 } from "@/lib/wa-templates";
 import { isDigitechzo, isDryRun,isTemplateApiConfigured, isWhatsAppConfigured, sendWhatsAppTemplate } from "@/lib/whatsapp";
 import { isGeminiConfigured } from "@/lib/gemini";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,8 @@ const fail = (error: string, status = 400) => NextResponse.json({ success: false
 
 // GET /api/admin/whatsapp?view=overview|queue|contacts
 export async function GET(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   const view = req.nextUrl.searchParams.get("view") || "overview";
   try {
     if (view === "queue") return ok({ queue: (await listQueue()).slice(0, 400) });
@@ -50,6 +53,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   let b: any;
   try {
     b = await req.json();
@@ -120,7 +125,7 @@ export async function POST(req: NextRequest) {
       }
       case "add_contact": {
         if (b.consentConfirmed !== true) return fail("Confirm the customer agreed to receive WhatsApp messages.");
-        const c = await upsertContact({ phone: String(b.phone || ""), name: b.name, email: b.email, optIn: true, source: "added by admin" });
+        const c = await upsertContact({ phone: String(b.phone || ""), name: b.name, email: b.email, optIn: true, source: "added by admin", confirmed: true });
         if (!c) return fail("Enter a valid 10-digit mobile number");
         await logAudit(req, "Added WhatsApp contact", `+${c.phone}`);
         return ok({ contact: c });

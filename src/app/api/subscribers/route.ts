@@ -6,12 +6,19 @@ import {
   deleteSubscriberFromDb,
   isSmtpConfiguredFromDb,
 } from "@/lib/subscribers-store";
+import { requireAdmin, getVerifiedAdmin } from "@/lib/admin-guard";
+import { readJsonObject, badRequest, serverError, isValidEmail } from "@/lib/http";
+
+/** Where a signup came from. Anything else is rejected ("admin" only from a signed-in admin). */
+const PUBLIC_SOURCES = ["footer", "community_banner", "checkout", "home", "popup"];
 
 export const dynamic = "force-dynamic";
 
 // GET /api/subscribers -> List subscribers + statistics
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const denied = await requireAdmin(req, "marketing");
+    if (denied) return denied;
     const subscribers = await getSubscribersFromDb();
     const stats = {
       total: subscribers.length,
@@ -23,8 +30,7 @@ export async function GET() {
     const smtpConfigured = await isSmtpConfiguredFromDb();
     return NextResponse.json({ success: true, subscribers, stats, smtpConfigured });
   } catch (error: any) {
-    console.error("GET /api/subscribers error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError("GET /api/subscribers", error);
   }
 }
 
@@ -34,18 +40,16 @@ export async function POST(req: NextRequest) {
     const limited = rateLimit(req, "subscribe", 10, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
-    const email = body.email;
-    const source = body.source || "footer";
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
+    if (!isValidEmail(body.email)) return badRequest("Please enter a valid email address.");
+    const email = String(body.email).trim();
+    const source = body.source === undefined || body.source === "" ? "footer" : body.source;
+    const allowed = PUBLIC_SOURCES.includes(source) || (source === "admin" && !!(await getVerifiedAdmin(req)));
+    if (typeof source !== "string" || !allowed) return badRequest("Invalid signup source.");
 
-    if (!email) {
-      return NextResponse.json(
-        { success: false, error: "Email address is required." },
-        { status: 400 }
-      );
-    }
-
-    const result = await addSubscriberToDb(email, source);
+    const result = await addSubscriberToDb(email, source as Parameters<typeof addSubscriberToDb>[1]);
 
     if (!result.success) {
       return NextResponse.json({ success: false, error: result.message }, { status: 400 });
@@ -61,14 +65,15 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (error: any) {
-    console.error("POST /api/subscribers error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError("POST /api/subscribers", error);
   }
 }
 
 // DELETE /api/subscribers?id=... -> Delete subscriber
 export async function DELETE(req: NextRequest) {
   try {
+    const denied = await requireAdmin(req, "marketing");
+    if (denied) return denied;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 
@@ -89,7 +94,6 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true, message: "Subscriber removed successfully." });
   } catch (error: any) {
-    console.error("DELETE /api/subscribers error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError("DELETE /api/subscribers", error);
   }
 }

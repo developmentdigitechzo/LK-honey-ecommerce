@@ -14,7 +14,10 @@ export async function POST(req: NextRequest) {
     const limited = rateLimit(req, "checkout-feedback", 10, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ success: false, error: "Invalid request body." }, { status: 400 });
+    }
 
     const reasons = Array.isArray(body.reasons)
       ? body.reasons.filter((r: unknown) => typeof r === "string").map((r: string) => r.slice(0, 120)).slice(0, 10)
@@ -46,6 +49,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error("POST /api/checkout-feedback error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Could not save feedback." }, { status: 500 });
   }
 }

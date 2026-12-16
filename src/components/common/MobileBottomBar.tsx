@@ -107,7 +107,7 @@ export function MobileBottomBar() {
         </div>
       </nav>
       {/* Spacer so page content and the footer are never hidden behind the bar */}
-      <div aria-hidden="true" className="pointer-events-none h-16 w-full pb-[env(safe-area-inset-bottom)] lg:hidden" />
+      <div aria-hidden="true" className="pointer-events-none box-content h-16 w-full bg-ink pb-[env(safe-area-inset-bottom)] lg:hidden" />
     </>
   );
 }

@@ -55,6 +55,7 @@ export async function updateMember(
 ): Promise<PublicMember | null> {
   const m = await kvGet<TeamMember>(C, id);
   if (!m) return null;
+  const before = { role: m.role, active: m.active, hash: m.passwordHash };
   if (updates.name !== undefined) m.name = updates.name.trim().slice(0, 60) || m.name;
   if (updates.role && ["super_admin", "manager", "staff"].includes(updates.role)) m.role = updates.role;
   if (typeof updates.active === "boolean") m.active = updates.active;
@@ -63,11 +64,22 @@ export async function updateMember(
     m.passwordHash = hashPassword(updates.password);
   }
   await kvPut(C, m);
+  // Password change, deactivation or role change revokes every session this member already has.
+  if (before.role !== m.role || before.active !== m.active || before.hash !== m.passwordHash) {
+    const { bumpAdminTokenVersion } = await import("./admin-guard");
+    await bumpAdminTokenVersion(m.email);
+  }
   return strip(m);
 }
 
 export async function deleteMember(id: string): Promise<boolean> {
-  return kvDelete(C, id);
+  const m = await kvGet<TeamMember>(C, id);
+  const ok = await kvDelete(C, id);
+  if (m?.email) {
+    const { bumpAdminTokenVersion } = await import("./admin-guard");
+    await bumpAdminTokenVersion(m.email);
+  }
+  return ok;
 }
 
 /** Returns the member when the email/password match an active account. */

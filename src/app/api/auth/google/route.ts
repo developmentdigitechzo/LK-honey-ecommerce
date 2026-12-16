@@ -1,18 +1,13 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { appBaseUrl } from "@/lib/app-url";
 import { OAUTH_STATE_COOKIE } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+/** OAuth redirect base: NEXT_PUBLIC_APP_URL only (never request Host headers). Must match Google Console. */
 function getAppUrl(request: NextRequest): string {
-  const fwdHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
-  const fwdProto =
-    request.headers.get("x-forwarded-proto") ||
-    (fwdHost && (fwdHost.includes("localhost") || fwdHost.startsWith("127.0.0.1")) ? "http" : "https");
-  if (fwdHost && !fwdHost.startsWith("127.0.0.1")) {
-    return `${fwdProto.split(",")[0].trim()}://${fwdHost.split(",")[0].trim()}`;
-  }
-  return process.env.APP_URL?.replace(/\/$/, "") || request.nextUrl.origin || "http://localhost:3000";
+  return appBaseUrl(request.nextUrl.origin);
 }
 
 export async function GET(request: NextRequest) {

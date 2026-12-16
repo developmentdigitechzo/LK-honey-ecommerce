@@ -10,15 +10,17 @@ import {
   addProductToDb,
   updateProductInDb,
   deleteProductFromDb,
+  ProductConflictError,
 } from "@/lib/products-store";
-import { getAdminSession } from "@/lib/session";
+import { getVerifiedAdmin, requireAdmin } from "@/lib/admin-guard";
+import { readJsonObject } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const isAdmin = !!getAdminSession(req);
+    const isAdmin = !!(await getVerifiedAdmin(req));
     const id = searchParams.get("id");
     if (id) {
       const product = await getProductByIdFromDb(id);
@@ -43,10 +45,14 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
-    const body = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
-    if (!body.name || !body.name.trim()) {
+    if (typeof body.name !== "string" || !body.name.trim()) {
       return NextResponse.json(
         { success: false, error: "Product name is required" },
         { status: 400 }
@@ -86,8 +92,12 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
-    const body = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
     if (!body.id) {
       return NextResponse.json(
@@ -134,8 +144,13 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({ success: true, product: updated });
   } catch (err: any) {
+    if (err instanceof ProductConflictError) {
+      // optimistic concurrency: the product changed since the editor loaded it (send `updatedAt` back to opt in)
+      return NextResponse.json({ success: false, error: err.message, code: "conflict" }, { status: 409 });
+    }
     const msg = String(err?.message || "");
     const userError = /required|already uses/i.test(msg);
+    if (!userError) console.error("PUT /api/products:", msg);
     return NextResponse.json(
       { success: false, error: userError ? msg : "Failed to update product" },
       { status: userError ? 400 : 500 }
@@ -144,6 +159,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

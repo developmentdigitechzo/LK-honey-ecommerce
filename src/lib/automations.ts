@@ -1,5 +1,5 @@
 import { kvClaim, kvDelete, kvGet, kvList, kvPut, newId } from "./kv-store";
-import { canMessage, getContact, listContacts, saveContact, upsertContact, type Contact } from "./contacts";
+import { canMessage, getContact, isMarketingConfirmed, listContacts, saveContact, upsertContact, type Contact } from "./contacts";
 import { getTemplate } from "./wa-templates";
 import { isDigitechzo, isDryRun, isWhatsAppConfigured,sendWhatsAppTemplate, normalizeIndianNumber, publicSiteUrl } from "./whatsapp";
 import { sendMail } from "./mailer";
@@ -284,7 +284,7 @@ export async function fanoutEvent(
     const seen = new Set(queue.filter((q) => q.trigger === trigger && q.refId === dedupeRef).map((q) => `${q.ruleId}|${q.phone}`));
     const items: QueueItem[] = [];
     for (const c of contacts) {
-      if (!c.optIn || c.optedOut) continue; // marketing alerts only for people who said yes
+      if (!isMarketingConfirmed(c)) continue; // marketing alerts only for people who CONFIRMED they said yes
       for (const r of rules) {
         if (seen.has(`${r.id}|${c.phone}`)) continue;
         items.push({
@@ -395,6 +395,10 @@ export async function runQueue(limit = Math.max(20, Number(process.env.WA_BATCH 
       if (tpl.status !== "APPROVED" && !isDryRun() && !isDigitechzo()) { await finish("skipped", `Template not approved by Meta yet (${tpl.status})`); continue; }
       if (!isWhatsAppConfigured() && !isDryRun()) { await finish("skipped", "WhatsApp API is not connected"); continue; }
 
+      if (tpl.category === "MARKETING" && !isMarketingConfirmed(contact)) {
+        await finish("skipped", "Marketing needs a confirmed WhatsApp opt-in (reply, admin, or a paid order)");
+        continue;
+      }
       if (tpl.category === "MARKETING") {
         const resume = quietHoursResume(new Date());
         if (resume) { await finish("pending", "Waiting for 9:30 AM (quiet hours)", { dueAt: resume.toISOString() }); continue; }

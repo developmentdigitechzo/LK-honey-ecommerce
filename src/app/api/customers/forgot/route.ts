@@ -5,6 +5,8 @@ import { sendMail } from "@/lib/mailer";
 import { rateLimit } from "@/lib/rate-limit";
 import { emailButton, emailShell, esc } from "@/lib/email-layout";
 import { BRAND } from "@/config/brand";
+import { appBaseUrl } from "@/lib/app-url";
+import { readJsonObject } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +18,11 @@ const GENERIC_OK = {
 // POST /api/customers/forgot -> emails a one-hour reset link. Always answers the same way (no account enumeration).
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const identifier = String(body.identifier || body.email || "").trim();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
+    const rawId = typeof body.identifier === "string" ? body.identifier : typeof body.email === "string" ? body.email : "";
+    const identifier = rawId.trim().slice(0, 254);
     if (!identifier) {
       return NextResponse.json(
         { success: false, error: "Please enter your registered email address." },
@@ -45,7 +50,7 @@ export async function POST(req: NextRequest) {
     }
 
     const token = await createPasswordReset(customer.id, customer.email);
-    const base = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, "");
+    const base = appBaseUrl(req.nextUrl.origin); // never from the Host header in production
     const link = `${base}/login?reset=${token}`;
 
     await sendMail({

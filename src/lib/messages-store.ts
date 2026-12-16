@@ -2,6 +2,8 @@ import { dataDir } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
+import { newId } from "./kv-store";
+import { readJsonFileStrict } from "./json-file";
 import { fmtMessageDate } from "./time";
 
 export interface ContactMessage {
@@ -47,6 +49,7 @@ export async function getAllMessagesFromDb(): Promise<ContactMessage[]> {
     }
   } catch (err: any) {
     console.error("messages-store getAllMessagesFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
   return getAllMessages();
 }
@@ -68,7 +71,7 @@ export async function addMessageToDb(data: {
     return { success: false, error: "Message is required." };
   }
 
-  const id = `msg-${Date.now()}`;
+  const id = newId("msg-");
   const now = new Date();
   const dateStr = fmtMessageDate(now);
 
@@ -85,6 +88,7 @@ export async function addMessageToDb(data: {
     }
   } catch (err: any) {
     console.error("messages-store addMessageToDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return addMessage(data);
@@ -101,12 +105,11 @@ export async function updateMessageStatusInDb(
         "UPDATE contact_messages SET status = $1 WHERE id = $2 RETURNING *",
         [status, id]
       );
-      if (res.rows.length > 0) {
-        return mapDbRowToMessage(res.rows[0]);
-      }
+      return res.rows.length > 0 ? mapDbRowToMessage(res.rows[0]) : null;
     }
   } catch (err: any) {
     console.error("messages-store updateMessageStatusInDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return updateMessageStatus(id, status);
@@ -121,6 +124,7 @@ export async function deleteMessageFromDb(id: string): Promise<boolean> {
     }
   } catch (err: any) {
     console.error("messages-store deleteMessageFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return deleteMessage(id);
@@ -139,13 +143,9 @@ function ensureFile(): void {
 
 export function getAllMessages(): ContactMessage[] {
   ensureFile();
-  try {
-    const raw = fs.readFileSync(MESSAGES_FILE, "utf-8");
-    const list: ContactMessage[] = JSON.parse(raw);
-    return list.map((m) => (m.createdAt ? { ...m, date: fmtMessageDate(m.createdAt) } : m));
-  } catch {
-    return [];
-  }
+  // a corrupted file throws (and is backed up) instead of reading as empty and being overwritten
+  const list = readJsonFileStrict<ContactMessage[]>(MESSAGES_FILE, []);
+  return list.map((m) => (m.createdAt ? { ...m, date: fmtMessageDate(m.createdAt) } : m));
 }
 
 function saveMessages(messages: ContactMessage[]): void {
@@ -175,7 +175,7 @@ export function addMessage(data: {
   const dateStr = fmtMessageDate(now);
 
   const newMessage: ContactMessage = {
-    id: `msg-${Date.now()}`,
+    id: newId("msg-"),
     name: data.name.trim(),
     email: data.email.trim(),
     phone: data.phone?.trim() || "",

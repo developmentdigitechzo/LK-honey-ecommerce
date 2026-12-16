@@ -68,7 +68,13 @@ export async function handleGatewayMessage(m: InboundMessage): Promise<{ handled
   if (!phone || !text || phone === process.env.DIGITECHZO_DEVICE) return { handled: false };
 
   const contact = await getContact(phone);
-  if (contact) await saveContact({ ...contact, lastInboundAt: new Date().toISOString() });
+  // A message FROM this number proves it is theirs: an existing web opt-in becomes confirmed.
+  if (contact)
+    await saveContact({
+      ...contact,
+      lastInboundAt: new Date().toISOString(),
+      ...(contact.optIn && !contact.optedOut ? { optInStatus: "confirmed" as const } : {}),
+    });
 
   const intent = STOP_WORDS.includes(text) ? "stop" : START_WORDS.includes(text) ? "start" : TRACK.test(text) ? "track" : null;
   if (!intent) return { handled: false };

@@ -5,8 +5,16 @@ import {
   deleteReviewFromDb,
   updateReviewInDb,
 } from "@/lib/reviews-store";
-import { getAdminSession } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
+import { getVerifiedAdmin, requireAdmin, roleAllows } from "@/lib/admin-guard";
+import { roleOf } from "@/lib/permissions";
+import { readJsonObject } from "@/lib/http";
+
+/** A signed-in, non-revoked admin whose role may manage reviews ("inbox"). */
+async function isReviewAdmin(req: NextRequest, method: string): Promise<boolean> {
+  const s = await getVerifiedAdmin(req);
+  return !!s && roleAllows(roleOf(s.adminRole), "inbox", method);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +22,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     // Visitors only ever see approved reviews; admins may filter by any status
-    const status = getAdminSession(request) ? searchParams.get("status") || undefined : "approved";
+    const status = (await isReviewAdmin(request, "GET")) ? searchParams.get("status") || undefined : "approved";
 
     const reviews = await getReviewsFromDb(status);
     return NextResponse.json({ success: true, reviews });
@@ -29,7 +37,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const isAdmin = !!getAdminSession(request);
+    const isAdmin = await isReviewAdmin(request, "POST");
 
     if (!isAdmin) {
       // 5 reviews per IP per hour
@@ -37,7 +45,9 @@ export async function POST(request: NextRequest) {
       if (limited) return limited;
     }
 
-    const body = await request.json();
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
     if (!body.name || !body.comment || typeof body.name !== "string" || typeof body.comment !== "string") {
       return NextResponse.json(
@@ -53,9 +63,10 @@ export async function POST(request: NextRequest) {
       title: body.title ? String(body.title).trim().slice(0, 150) : undefined,
       comment: body.comment.trim().slice(0, 1000),
       productName: body.productName && String(body.productName).trim() ? String(body.productName).trim().slice(0, 150) : undefined,
-      // Visitor reviews wait for admin approval and are never marked verified by the browser
-      verified: isAdmin ? body.verified ?? true : false,
-      status: isAdmin ? body.status || "approved" : "pending",
+      // Visitor reviews wait for admin approval and are never marked verified by the browser.
+      // Admin-entered reviews are not "verified purchase" unless the admin explicitly says so.
+      verified: isAdmin ? body.verified === true : false,
+      status: isAdmin ? (body.status === "pending" ? "pending" : "approved") : "pending",
     });
 
     return NextResponse.json({ success: true, review: created, pending: !isAdmin });
@@ -69,6 +80,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = await requireAdmin(request, "inbox");
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -99,8 +112,12 @@ export async function DELETE(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const denied = await requireAdmin(request, "inbox");
+  if (denied) return denied;
   try {
-    const body = await request.json();
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
     const { id, ...updates } = body;
 
     if (!id) {

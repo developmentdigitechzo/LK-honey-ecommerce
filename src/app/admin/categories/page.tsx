@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
+import { BRAND } from "@/config/brand";
 import { AdminShell } from "@/components/admin/AdminShell";
 import Image from "next/image";
 import {
@@ -28,7 +29,7 @@ export default function AdminCategoriesPage() {
   const [categoryForm, setCategoryForm] = useState({
     name: "",
     slug: "",
-    image: "/images/zuhi/cat-modal-hijabs.svg",
+    image: BRAND.logo.badge as string,
     description: "",
     status: "Published" as "Published" | "Unpublished",
   });
@@ -68,7 +69,7 @@ export default function AdminCategoriesPage() {
     setCategoryForm({
       name: "",
       slug: "",
-      image: "/images/zuhi/cat-modal-hijabs.svg",
+      image: BRAND.logo.badge,
       description: "",
       status: "Published",
     });
@@ -81,7 +82,7 @@ export default function AdminCategoriesPage() {
     setCategoryForm({
       name: c.name,
       slug: c.slug,
-      image: c.image || "/images/zuhi/cat-modal-hijabs.svg",
+      image: c.image || BRAND.logo.badge,
       description: c.description || "",
       status: (c.status === "Unpublished" ? "Unpublished" : "Published"),
     });
@@ -259,7 +260,7 @@ export default function AdminCategoriesPage() {
     <AdminShell title="Categories">
       {/* Toast Notification */}
       {successToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1c0a22] text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 border border-emerald-500/30 text-sm animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-6 right-6 z-50 bg-ink text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 border border-emerald-500/30 text-sm animate-in fade-in slide-in-from-bottom-3 duration-200">
           <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{successToast}</span>
         </div>
@@ -268,7 +269,7 @@ export default function AdminCategoriesPage() {
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-xl font-bold text-[#2d1238]">Categories</h1>
+          <h1 className="text-xl font-bold text-primary">Categories</h1>
           <p className="text-sm text-stone-500">
             Organise your product categories. Changes sync automatically to storefront navigation and shop filters.
           </p>
@@ -279,11 +280,11 @@ export default function AdminCategoriesPage() {
             title="Refresh Categories from DB"
             className="p-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 transition"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-[#7b2d8e]" : ""}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-honey-deep" : ""}`} />
           </button>
           <button
             onClick={handleOpenAdd}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7b2d8e] hover:bg-[#5e2170] text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-soft text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Add Category
           </button>
@@ -302,7 +303,7 @@ export default function AdminCategoriesPage() {
               setSearch(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-[#7b2d8e] transition"
+            className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-honey-deep transition"
           />
         </div>
         <select
@@ -311,7 +312,7 @@ export default function AdminCategoriesPage() {
             setStatusFilter(e.target.value);
             setCurrentPage(1);
           }}
-          className="px-3 py-2 text-sm rounded-lg border border-stone-200 bg-white text-stone-600 focus:outline-none focus:border-[#7b2d8e]"
+          className="px-3 py-2 text-sm rounded-lg border border-stone-200 bg-white text-stone-600 focus:outline-none focus:border-honey-deep"
         >
           <option>All Status</option>
           <option>Published</option>
@@ -323,7 +324,7 @@ export default function AdminCategoriesPage() {
       <div className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-stone-400 flex flex-col items-center justify-center gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-[#7b2d8e]" />
+            <Loader2 className="w-6 h-6 animate-spin text-honey-deep" />
             <span className="text-sm">Loading categories from database...</span>
           </div>
         ) : filtered.length === 0 ? (
@@ -333,7 +334,7 @@ export default function AdminCategoriesPage() {
             <p className="text-xs text-stone-400 mb-4">Try adjusting your search or add a new category.</p>
             <button
               onClick={handleOpenAdd}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7b2d8e] text-white text-xs font-semibold"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-ink text-white text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" /> Add Category
             </button>
@@ -375,15 +376,15 @@ export default function AdminCategoriesPage() {
                           title="Click to preview category"
                         >
                           <img
-                            src={c.image || "/images/zuhi/cat-modal-hijabs.svg"}
+                            src={c.image || BRAND.logo.badge}
                             alt={c.name}
                             className="object-cover w-full h-full hover:scale-105 transition-transform"
                           />
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-semibold text-[#2d1238]">
+                      <td className="px-4 py-3 font-semibold text-primary">
                         <div
-                          className="hover:text-[#7b2d8e] cursor-pointer transition-colors"
+                          className="hover:text-honey-deep cursor-pointer transition-colors"
                           onClick={() => setPreviewCategory(c)}
                         >
                           {c.name}
@@ -424,7 +425,7 @@ export default function AdminCategoriesPage() {
                           <button
                             onClick={() => setPreviewCategory(c)}
                             title="Preview Category"
-                            className="p-1.5 rounded-lg hover:bg-emerald-50 text-stone-500 hover:text-[#7b2d8e] transition-colors"
+                            className="p-1.5 rounded-lg hover:bg-emerald-50 text-stone-500 hover:text-honey-deep transition-colors"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -433,7 +434,7 @@ export default function AdminCategoriesPage() {
                           <button
                             onClick={() => handleOpenEdit(c)}
                             title="Edit Category"
-                            className="p-1.5 rounded-lg hover:bg-emerald-50 text-stone-500 hover:text-[#7b2d8e] transition-colors"
+                            className="p-1.5 rounded-lg hover:bg-emerald-50 text-stone-500 hover:text-honey-deep transition-colors"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
@@ -478,7 +479,7 @@ export default function AdminCategoriesPage() {
                   setPageSize(Number(e.target.value));
                   setCurrentPage(1);
                 }}
-                className="px-2 py-1 rounded-lg border border-stone-200 bg-white text-stone-700 text-xs focus:outline-none focus:border-[#7b2d8e]"
+                className="px-2 py-1 rounded-lg border border-stone-200 bg-white text-stone-700 text-xs focus:outline-none focus:border-honey-deep"
               >
                 <option value={10}>10</option>
                 <option value={20}>20</option>
@@ -505,7 +506,7 @@ export default function AdminCategoriesPage() {
                     onClick={() => setCurrentPage(page)}
                     className={`w-8 h-8 rounded-xl text-xs font-bold transition flex items-center justify-center cursor-pointer ${
                       validCurrentPage === page
-                        ? "bg-[#7b2d8e] text-white shadow-xs"
+                        ? "bg-ink text-white shadow-xs"
                         : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50"
                     }`}
                   >
@@ -535,8 +536,8 @@ export default function AdminCategoriesPage() {
             {/* Header */}
             <div className="px-6 py-4 border-b border-stone-150 flex items-center justify-between bg-stone-50/70">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#7b2d8e]" />
-                <h3 className="font-bold text-[#2d1238] text-base">
+                <span className="w-2.5 h-2.5 rounded-full bg-ink" />
+                <h3 className="font-bold text-primary text-base">
                   {editingCategory ? "Edit Category" : "Add New Category"}
                 </h3>
               </div>
@@ -559,8 +560,8 @@ export default function AdminCategoriesPage() {
                   type="text"
                   value={categoryForm.name}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder="e.g. Chiffon Hijabs, Hijab Pins"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-200 bg-stone-50/50 text-[#2d1238] focus:outline-none focus:border-[#7b2d8e] focus:bg-white"
+                  placeholder="e.g. Raw Honey, Honey Mixed Nuts"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-200 bg-stone-50/50 text-primary focus:outline-none focus:border-honey-deep focus:bg-white"
                 />
               </div>
 
@@ -599,14 +600,14 @@ export default function AdminCategoriesPage() {
                 <div className="flex items-center gap-4">
                   <div className="w-16 h-16 rounded-xl overflow-hidden border border-stone-200 bg-stone-50 shrink-0 relative">
                     <img
-                      src={categoryForm.image || "/images/zuhi/cat-modal-hijabs.svg"}
+                      src={categoryForm.image || BRAND.logo.badge}
                       alt="Category preview"
                       className="w-full h-full object-cover"
                     />
                   </div>
                   <div className="flex-1 space-y-2">
                     <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold cursor-pointer transition">
-                      <Upload className="w-3.5 h-3.5 text-[#7b2d8e]" />
+                      <Upload className="w-3.5 h-3.5 text-honey-deep" />
                       <span>{uploadingImage ? "Uploading..." : "Upload New Image"}</span>
                       <input
                         type="file"
@@ -621,7 +622,7 @@ export default function AdminCategoriesPage() {
                       value={categoryForm.image}
                       onChange={(e) => setCategoryForm({ ...categoryForm, image: e.target.value })}
                       placeholder="Or paste image URL (/images/...)"
-                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-stone-200 text-stone-600 focus:outline-none focus:border-[#7b2d8e]"
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-stone-200 text-stone-600 focus:outline-none focus:border-honey-deep"
                     />
                   </div>
                 </div>
@@ -637,7 +638,7 @@ export default function AdminCategoriesPage() {
                   onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })}
                   rows={3}
                   placeholder="Brief description of products in this category..."
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700 focus:outline-none focus:border-[#7b2d8e] focus:bg-white resize-none"
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700 focus:outline-none focus:border-honey-deep focus:bg-white resize-none"
                 />
               </div>
 
@@ -652,7 +653,7 @@ export default function AdminCategoriesPage() {
                     onClick={() => setCategoryForm({ ...categoryForm, status: "Published" })}
                     className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-all ${
                       categoryForm.status === "Published"
-                        ? "bg-[#7b2d8e] text-white shadow-xs"
+                        ? "bg-ink text-white shadow-xs"
                         : "text-stone-600 hover:text-stone-900"
                     }`}
                   >
@@ -691,7 +692,7 @@ export default function AdminCategoriesPage() {
                 type="button"
                 onClick={handleSaveCategory}
                 disabled={saving || uploadingImage}
-                className="px-5 py-2 rounded-xl bg-[#7b2d8e] hover:bg-[#5e2170] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md disabled:opacity-50"
+                className="px-5 py-2 rounded-xl bg-ink hover:bg-ink-soft text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md disabled:opacity-50"
               >
                 {saving ? (
                   <>
@@ -717,7 +718,7 @@ export default function AdminCategoriesPage() {
           <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-stone-200 flex flex-col">
             <div className="relative h-44 bg-stone-100">
               <img
-                src={previewCategory.image || "/images/zuhi/cat-modal-hijabs.svg"}
+                src={previewCategory.image || BRAND.logo.badge}
                 alt={previewCategory.name}
                 className="w-full h-full object-cover"
               />
@@ -732,7 +733,7 @@ export default function AdminCategoriesPage() {
                   className={`text-xs px-2.5 py-0.5 rounded-full font-bold shadow-xs ${
                     previewCategory.status === "Unpublished"
                       ? "bg-amber-500 text-white"
-                      : "bg-[#7b2d8e] text-white"
+                      : "bg-ink text-white"
                   }`}
                 >
                   {previewCategory.status || "Published"}
@@ -741,7 +742,7 @@ export default function AdminCategoriesPage() {
             </div>
 
             <div className="p-6 space-y-3">
-              <h2 className="text-xl font-bold text-[#2d1238]">
+              <h2 className="text-xl font-bold text-primary">
                 {previewCategory.name}
               </h2>
               <p className="text-xs text-stone-500 font-mono">
@@ -754,7 +755,7 @@ export default function AdminCategoriesPage() {
 
               <div className="flex items-center justify-between text-xs text-stone-500 pt-2 border-t border-stone-100">
                 <span>Associated Products:</span>
-                <span className="font-bold text-[#7b2d8e] bg-[#f8edf5] px-2.5 py-0.5 rounded-md">
+                <span className="font-bold text-honey-deep bg-honey-tint px-2.5 py-0.5 rounded-md">
                   {previewCategory.itemCount || 0} products
                 </span>
               </div>
@@ -769,7 +770,7 @@ export default function AdminCategoriesPage() {
                 <Link
                   href={`/category/${previewCategory.slug}`}
                   target="_blank"
-                  className="inline-flex items-center gap-1.5 text-xs text-stone-600 hover:text-[#7b2d8e] font-semibold"
+                  className="inline-flex items-center gap-1.5 text-xs text-stone-600 hover:text-honey-deep font-semibold"
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> View on Storefront
                 </Link>
@@ -787,7 +788,7 @@ export default function AdminCategoriesPage() {
                 </button>
                 <button
                   onClick={() => setPreviewCategory(null)}
-                  className="px-3 py-1.5 rounded-xl bg-[#7b2d8e] text-white text-xs font-bold hover:bg-[#5e2170]"
+                  className="px-3 py-1.5 rounded-xl bg-ink text-white text-xs font-bold hover:bg-ink-soft"
                 >
                   Close
                 </button>

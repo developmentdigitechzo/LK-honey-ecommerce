@@ -244,6 +244,30 @@ CREATE TABLE IF NOT EXISTS lk_kv (
 );
 CREATE INDEX IF NOT EXISTS idx_lk_kv_collection ON lk_kv(collection);
 
+-- ---------------------------------------------------------------------
+-- Additive migrations (idempotent; safe on databases created from older versions of this file)
+-- ---------------------------------------------------------------------
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id VARCHAR(50) DEFAULT NULL;
+-- TRUE = stock was taken (cancel restocks), FALSE = not taken, NULL = older order (assumed taken)
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN DEFAULT NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(120) DEFAULT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_idempotency_key ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON orders(LOWER(customer_email));
+-- One-time backfill for orders created before stock_deducted existed
+UPDATE orders SET stock_deducted = FALSE WHERE stock_deducted IS NULL AND review_reason LIKE '%Stock was NOT reduced%';
+
+ALTER TABLE coupons ADD COLUMN IF NOT EXISTS show_on_site BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE coupons ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ DEFAULT NULL;
+ALTER TABLE coupon_redemptions ADD COLUMN IF NOT EXISTS phone_key VARCHAR(20) DEFAULT NULL;
+ALTER TABLE coupon_redemptions ADD COLUMN IF NOT EXISTS email_key VARCHAR(200) DEFAULT NULL;
+UPDATE coupon_redemptions SET phone_key = SUBSTRING(customer_key FROM 3) WHERE phone_key IS NULL AND customer_key LIKE 'p:%';
+UPDATE coupon_redemptions SET email_key = SUBSTRING(customer_key FROM 3) WHERE email_key IS NULL AND customer_key LIKE 'e:%';
+CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_phone ON coupon_redemptions(code, phone_key);
+CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_email ON coupon_redemptions(code, email_key);
+
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS session_version INT NOT NULL DEFAULT 0;
+
 -- =====================================================================
 -- Seed: LK Honey catalogue only (from src/data/custom-categories.json and custom-products.json).
 -- Prices as confirmed by the client. Honey Mixed Nuts has no price yet → enquiry only.

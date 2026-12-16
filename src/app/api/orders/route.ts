@@ -1,21 +1,40 @@
 import { cancelOrderMessages, emitEvent } from "@/lib/automations";
 import { logAudit } from "@/lib/audit";
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import {
   getOrdersFromDb,
   getOrderByIdFromDb,
+  getOrdersForCustomer,
+  getOrderByIdempotencyKey,
+  countOpenUnpaidCodOrders,
   updateOrderStatusInDb,
   deleteOrderFromDb,
   transitionOrderStatus,
 } from "@/lib/orders-store";
 import { ORDER_STATUSES, PAYMENT_STATUSES, type OrderStatus } from "@/types";
-import { getCustomerByIdFromDb } from "@/lib/customers-store";
-import { getAdminSession, getCustomerSession } from "@/lib/session";
+import { canMoveOrder, toCustomerOrderView } from "@/lib/order-views";
 import { verifyRazorpaySignature } from "@/lib/razorpay";
-import { parseCartLines, priceCart } from "@/lib/pricing";
-import { createOrderFromPriced, finalizeOnlineOrder, restockCancelledOrder } from "@/lib/order-service";
+import { parseCartLines, priceCart, type CartLineInput } from "@/lib/pricing";
+import { createOrderFromPriced, finalizeOnlineOrder, OrderRejectedError, restockCancelledOrder } from "@/lib/order-service";
 import { rateLimit } from "@/lib/rate-limit";
 import { validateCustomerDetails } from "@/lib/validation";
+import { requireAdmin } from "@/lib/admin-guard";
+import { getVerifiedCustomer } from "@/lib/customer-session";
+import { readJsonObject } from "@/lib/http";
+
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,100}$/;
+const DEDUPE_WINDOW_MS = 2 * 60_000;
+const MAX_OPEN_COD_PER_PHONE = 3;
+
+/** Same phone + same cart + same coupon within ~2 minutes = the same checkout (double click / retry). */
+function cartFingerprint(phone: string, lines: CartLineInput[], coupon: string): string {
+  const cart = lines
+    .map((l) => `${l.id}|${(l.weight || "").toLowerCase()}|${l.quantity}`)
+    .sort()
+    .join(",");
+  return crypto.createHash("sha256").update(`${phone}#${cart}#${coupon.toUpperCase()}`).digest("hex").slice(0, 40);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -27,26 +46,18 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
 
     if (searchParams.get("mine")) {
-      const session = getCustomerSession(req);
-      if (!session) {
+      // Only the account's own orders: linked by customer id, or placed with the account's email.
+      // Never by phone (a profile phone number is not verified). A deleted account / revoked session -> 401.
+      const me = await getVerifiedCustomer(req);
+      if (!me) {
         return NextResponse.json({ success: false, error: "Please log in to see your orders." }, { status: 401 });
       }
-      const customer = await getCustomerByIdFromDb(session.sub);
-      const email = (customer?.email || session.email || "").trim().toLowerCase();
-      const phone = (customer?.phone || "").replace(/\D/g, "").slice(-10);
-
-      const all = await getOrdersFromDb();
-      const orders = all.filter((o) => {
-        const oEmail = (o.customer?.email || "").trim().toLowerCase();
-        const oPhone = (o.customer?.phone || "").replace(/\D/g, "").slice(-10);
-        return (email && oEmail === email) || (phone.length === 10 && oPhone === phone);
-      });
+      const orders = (await getOrdersForCustomer(me.id, me.email)).map(toCustomerOrderView);
       return NextResponse.json({ success: true, orders });
     }
 
-    if (!getAdminSession(req)) {
-      return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
-    }
+    const denied = await requireAdmin(req, "orders");
+    if (denied) return denied;
 
     const id = searchParams.get("id");
     if (id) {
@@ -90,11 +101,16 @@ export async function POST(req: NextRequest) {
     const limited = rateLimit(req, "place-order", 15, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
     // ---------- Online payment ----------
     if (body.razorpay) {
       const rp = body.razorpay || {};
+      if (![rp.razorpay_order_id, rp.razorpay_payment_id, rp.razorpay_signature].every((v) => typeof v === "string" && v.length > 0 && v.length < 200)) {
+        return NextResponse.json({ success: false, error: "Payment verification failed. Order not placed." }, { status: 400 });
+      }
       if (!verifyRazorpaySignature(rp.razorpay_order_id, rp.razorpay_payment_id, rp.razorpay_signature)) {
         return NextResponse.json(
           { success: false, error: "Payment verification failed. Order not placed." },
@@ -108,30 +124,34 @@ export async function POST(req: NextRequest) {
           { status: 404 }
         );
       }
-      return NextResponse.json({ success: true, order }, { status: 201 });
+      return NextResponse.json({ success: true, order: toCustomerOrderView(order) }, { status: 201 });
     }
 
     // ---------- Cash on Delivery (only when enabled in Admin → Settings; off by default) ----------
-    const paymentMethod = String(body.paymentMethod || "Cash on Delivery");
+    const paymentMethod = typeof body.paymentMethod === "string" ? body.paymentMethod : "Cash on Delivery";
     if (paymentMethod !== "Cash on Delivery") {
       return NextResponse.json(
         { success: false, error: "Online payments must be completed through the payment window." },
         { status: 400 }
       );
     }
+    if (body.idempotencyKey !== undefined && (typeof body.idempotencyKey !== "string" || !IDEMPOTENCY_KEY_RE.test(body.idempotencyKey))) {
+      return NextResponse.json({ success: false, code: "invalid_idempotency_key", error: "Invalid request. Please refresh and try again." }, { status: 400 });
+    }
 
     const details = validateCustomerDetails(body.customer);
     if (!details.ok) {
-      return NextResponse.json({ success: false, error: details.error }, { status: 400 });
+      return NextResponse.json({ success: false, error: details.error, ...(details.code ? { code: details.code } : {}) }, { status: 400 });
     }
 
     const lines = parseCartLines(body.items);
     if (!lines) {
       return NextResponse.json({ success: false, error: "At least one valid item is required in the order." }, { status: 400 });
     }
+    const couponCode = typeof body.couponCode === "string" ? body.couponCode.trim().slice(0, 40) : "";
 
     // priceCart rejects COD when settings.codEnabled is false (and applies the COD limit / fee)
-    const priced = await priceCart(lines, typeof body.couponCode === "string" ? body.couponCode : undefined, {
+    const priced = await priceCart(lines, couponCode || undefined, {
       phone: details.customer.phone,
       email: details.customer.email,
       state: details.customer.state,
@@ -141,35 +161,71 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: priced.error, code: priced.code }, { status: priced.code === "cod_disabled" ? 403 : 400 });
     }
 
-    const { order } = await createOrderFromPriced({
-      customer: details.customer,
-      priced,
-      paymentMethod: "Cash on Delivery",
-      paymentStatus: "Pending",
-    });
+    // Double-submit protection: the client's idempotency key, else a fingerprint of phone + cart + coupon
+    // in 2-minute windows (the previous window is checked too, so a click at a window edge is caught).
+    const now = Date.now();
+    const fp = cartFingerprint(details.customer.phone, lines, couponCode);
+    const bucket = Math.floor(now / DEDUPE_WINDOW_MS);
+    const idempotencyKey = body.idempotencyKey ? `k:${body.idempotencyKey}` : `f:${fp}:${bucket}`;
+    const earlier =
+      (await getOrderByIdempotencyKey(idempotencyKey)) ||
+      (!body.idempotencyKey ? await getOrderByIdempotencyKey(`f:${fp}:${bucket - 1}`) : null);
+    if (earlier && (body.idempotencyKey || now - (earlier.createdAt || 0) <= DEDUPE_WINDOW_MS)) {
+      return NextResponse.json({ success: true, duplicate: true, order: toCustomerOrderView(earlier) }, { status: 200 });
+    }
 
-    return NextResponse.json({ success: true, order }, { status: 201 });
+    // Unpaid COD orders cost real stock: at most 3 open ones per phone number.
+    if ((await countOpenUnpaidCodOrders(details.customer.phone)) >= MAX_OPEN_COD_PER_PHONE) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "cod_open_limit",
+          error: "You already have several cash-on-delivery orders waiting. Please pay online or contact us on WhatsApp.",
+        },
+        { status: 429 }
+      );
+    }
+
+    const me = await getVerifiedCustomer(req).catch(() => null);
+    let result;
+    try {
+      result = await createOrderFromPriced({
+        customer: details.customer,
+        priced,
+        paymentMethod: "Cash on Delivery",
+        paymentStatus: "Pending",
+        customerId: me?.id,
+        idempotencyKey,
+        onShortage: "reject", // nothing is paid yet: never oversell a COD order
+      });
+    } catch (e) {
+      if (e instanceof OrderRejectedError) {
+        return NextResponse.json({ success: false, code: e.code === "coupon" ? "coupon" : "insufficient_stock", error: e.message }, { status: 409 });
+      }
+      throw e;
+    }
+
+    return NextResponse.json(
+      { success: true, order: toCustomerOrderView(result.order), ...(result.created ? {} : { duplicate: true }) },
+      { status: result.created ? 201 : 200 }
+    );
   } catch (error: any) {
     console.error("POST /api/orders error:", error);
     return NextResponse.json({ success: false, error: "Could not place the order. Please try again." }, { status: 500 });
   }
 }
 
-// PUT /api/orders -> update order status / payment / tracking (admin only, enforced by middleware)
-// Status flow: Placed → Processing → Packed → Shipped → Delivered; Cancelled from any state before Delivered.
-const NEXT: Record<OrderStatus, OrderStatus[]> = {
-  Placed: ["Processing", "Packed", "Shipped", "Delivered", "Cancelled"],
-  Processing: ["Packed", "Shipped", "Delivered", "Cancelled", "Placed"],
-  Packed: ["Shipped", "Delivered", "Cancelled", "Processing"],
-  Shipped: ["Delivered", "Cancelled", "Packed"],
-  Delivered: [],
-  Cancelled: [],
-};
-
+// PUT /api/orders -> update order status / payment / tracking (admin "orders" section)
+// Status flow is forward-only: Placed → Processing → Packed → Shipped → Delivered (steps may be skipped);
+// Cancelled from any state before Delivered. Delivered and Cancelled are final. Anything else is a 409.
 export async function PUT(req: NextRequest) {
   try {
-    const body = await req.json();
-    if (!body?.id) return NextResponse.json({ success: false, error: "Order ID is required" }, { status: 400 });
+    const denied = await requireAdmin(req, "orders");
+    if (denied) return denied;
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
+    if (!body.id || typeof body.id !== "string") return NextResponse.json({ success: false, error: "Order ID is required" }, { status: 400 });
     if (body.status && !(ORDER_STATUSES as readonly string[]).includes(body.status)) {
       return NextResponse.json({ success: false, error: "Unknown order status." }, { status: 400 });
     }
@@ -183,7 +239,7 @@ export async function PUT(req: NextRequest) {
     let statusChanged = false;
     if (body.status && body.status !== before.status) {
       const to = body.status as OrderStatus;
-      if (!NEXT[before.status]?.includes(to)) {
+      if (!canMoveOrder(before.status, to)) {
         return NextResponse.json({ success: false, error: `An order that is ${before.status} cannot be moved to ${to}.` }, { status: 409 });
       }
       // Atomic: only one request can move the order out of its current status (so a cancel restocks once)
@@ -217,22 +273,27 @@ export async function PUT(req: NextRequest) {
         }).catch(() => {});
       }
     }
+    let final = updated;
     if (statusChanged && updated.status === "Cancelled") {
       cancelOrderMessages(updated.id).catch(() => {});
-      await restockCancelledOrder(updated);
+      await restockCancelledOrder(updated); // only if this order took stock; also gives the coupon use back
+      final = (await getOrderByIdFromDb(updated.id)) || updated;
     }
     logAudit(req, "Updated order", `${updated.id} → ${updated.status}${body.paymentStatus ? ` / ${body.paymentStatus}` : ""}`).catch(() => {});
 
-    return NextResponse.json({ success: true, order: updated });
+    return NextResponse.json({ success: true, order: final });
   } catch (error: any) {
     console.error("PUT /api/orders error:", error);
     return NextResponse.json({ success: false, error: "Could not update the order." }, { status: 500 });
   }
 }
 
-// DELETE /api/orders?id=... -> admin only (enforced by middleware)
+// DELETE /api/orders?id=... -> Super Admin only. Audited; stock taken by the order is put back (unless it was
+// already cancelled), its coupon use is released, and a tombstone stops a late payment webhook from re-creating it.
 export async function DELETE(req: NextRequest) {
   try {
+    const denied = await requireAdmin(req, "super_admin");
+    if (denied) return denied;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 
@@ -240,10 +301,23 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Order ID is required" }, { status: 400 });
     }
 
-    const deleted = await deleteOrderFromDb(id);
+    const order = await getOrderByIdFromDb(id);
+    if (!order) {
+      return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
+    }
+    const deleted = await deleteOrderFromDb(order.id);
     if (!deleted) {
       return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
     }
+    if (order.status !== "Cancelled") {
+      cancelOrderMessages(order.id).catch(() => {});
+      await restockCancelledOrder(order);
+    }
+    logAudit(
+      req,
+      "Deleted order",
+      `${order.id} (${order.status}, ₹${order.totalAmount}, ${order.customer?.fullName || "?"})${order.status !== "Cancelled" && order.stockDeducted !== false ? ", stock put back" : ""}`
+    ).catch(() => {});
 
     return NextResponse.json({ success: true, message: "Order deleted successfully" });
   } catch (error: any) {

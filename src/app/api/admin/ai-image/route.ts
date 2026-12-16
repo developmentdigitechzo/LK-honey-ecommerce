@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/session";
 import { isOpenAiConfigured, openaiGenerateImage, OpenAiImagePart } from "@/lib/openai";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ function parseDataUrl(url: string): OpenAiImagePart | undefined {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   if (!getAdminSession(req)) {
     return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
   }

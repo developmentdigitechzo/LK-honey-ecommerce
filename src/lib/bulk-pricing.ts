@@ -63,3 +63,19 @@ export function getProductEffectiveUnitPrice(
   const base = variantPrice !== undefined && variantPrice > 0 ? variantPrice : Number(product.price) || 0;
   return getTieredUnitPrice(base, totalProductQty, product.priceTiers);
 }
+
+/**
+ * Tiers that apply to one pack of a product: for a product without packs (variants) every tier;
+ * for a product with packs only the tiers naming that pack size (`size`). Tiers without a size on a
+ * product with packs are ignored (they were ambiguous: a 500 g tier price must never apply to the 1 kg pack).
+ */
+export function tiersForPack(
+  product: Pick<Product, "priceTiers" | "variants">,
+  size?: string | null
+): ProductPriceTier[] {
+  const tiers = Array.isArray(product.priceTiers) ? product.priceTiers : [];
+  if (!product.variants?.length) return tiers;
+  const want = String(size || "").trim().toLowerCase();
+  if (!want) return [];
+  return tiers.filter((t) => typeof t?.size === "string" && t.size.trim().toLowerCase() === want);
+}

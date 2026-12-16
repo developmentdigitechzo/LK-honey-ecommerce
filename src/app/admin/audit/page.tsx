@@ -21,7 +21,6 @@ const MODULE_STYLE: Record<string, string> = {
   Orders: "bg-emerald-50 text-emerald-700 border-emerald-100",
   "WhatsApp & Automations": "bg-green-50 text-green-700 border-green-100",
   "Popups & Bar": "bg-pink-50 text-pink-700 border-pink-100",
-  "Zuhi Petals": "bg-[#f8edf5] text-[#7b2d8e] border-[#efd9ea]",
   "Blog CMS": "bg-orange-50 text-orange-700 border-orange-100",
   System: "bg-stone-100 text-stone-600 border-stone-200",
 };
@@ -33,7 +32,6 @@ const MODULES = [
   "Orders",
   "WhatsApp & Automations",
   "Popups & Bar",
-  "Zuhi Petals",
   "Blog CMS",
   "System",
 ];
@@ -119,10 +117,10 @@ export default function AuditLogPage() {
       <div className="max-w-7xl mx-auto space-y-5 pb-10">
         {/* Header */}
         <div>
-          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#2d1238] text-white text-[11px] font-bold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-ink text-white text-[11px] font-bold uppercase tracking-wider">
             <ShieldCheck className="w-3.5 h-3.5" /> Security &amp; System Audit Trail
           </span>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#2d1238] mt-3">Audit Log</h1>
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-primary mt-3">Audit Log</h1>
           <p className="text-sm text-stone-600 mt-1.5 max-w-3xl">
             Track every important admin action: product and order updates, WhatsApp and popup changes, blog posts, sign-ins and settings.
           </p>
@@ -137,7 +135,7 @@ export default function AuditLogPage() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search logs by action, user, or module..."
               aria-label="Search logs"
-              className="w-full min-h-[46px] pl-11 pr-4 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15"
+              className="w-full min-h-[46px] pl-11 pr-4 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15"
             />
           </div>
           <button
@@ -175,7 +173,7 @@ export default function AuditLogPage() {
                 aria-selected={active}
                 onClick={() => setMod(t)}
                 className={`px-4 py-2 rounded-full border text-[13px] font-semibold transition-colors cursor-pointer ${
-                  active ? "bg-[#2d1238] text-white border-[#2d1238]" : "bg-white text-stone-700 border-stone-200 hover:border-[#7b2d8e]/50"
+                  active ? "bg-ink text-white border-ink" : "bg-white text-stone-700 border-stone-200 hover:border-honey-deep/50"
                 }`}
               >
                 {t === "All" ? "All Modules" : t} ({n})
@@ -206,19 +204,19 @@ export default function AuditLogPage() {
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {filtered.slice(0, limit).map((e) => (
-                    <tr key={e.id} className="align-top hover:bg-[#fdf8fb] transition-colors">
+                    <tr key={e.id} className="align-top hover:bg-honey-tint transition-colors">
                       <td className="px-5 py-4 whitespace-nowrap text-stone-600">
                         <span className="inline-flex items-center gap-2"><Clock className="w-3.5 h-3.5 text-stone-400" />{fmtStamp(e.at)}</span>
                       </td>
                       <td className="px-5 py-4 min-w-[270px]">
                         <span className="inline-flex items-center gap-2.5">
-                          <span className="w-8 h-8 rounded-full bg-[#2d1238] text-white text-[11px] font-bold flex items-center justify-center shrink-0">{initials(e.actor)}</span>
-                          <span className="font-semibold text-[#2d1238]">
+                          <span className="w-8 h-8 rounded-full bg-ink text-white text-[11px] font-bold flex items-center justify-center shrink-0">{initials(e.actor)}</span>
+                          <span className="font-semibold text-primary">
                             {e.actor} <span className="font-normal text-stone-500">({ROLE_LABEL[e.role] || e.role})</span>
                           </span>
                         </span>
                       </td>
-                      <td className="px-5 py-4 font-bold text-[#2d1238] min-w-[140px] max-w-[240px]">{e.action}</td>
+                      <td className="px-5 py-4 font-bold text-primary min-w-[140px] max-w-[240px]">{e.action}</td>
                       <td className="px-5 py-4 whitespace-nowrap">
                         <span className={`inline-flex items-center px-3 py-1 rounded-full border text-xs font-bold ${MODULE_STYLE[e.module] || MODULE_STYLE.System}`}>{e.module}</span>
                       </td>

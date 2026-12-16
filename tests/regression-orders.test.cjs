@@ -1,12 +1,12 @@
 /**
  * Bug hunt: order placement, double submit, stock, cancellation, JSON-store robustness.
- * Every test here is EXPECTED TO FAIL until the bug it names is fixed.
+ * Regression guards: each BH-* test reproduced a bug found in the bug hunt and passes since the fix.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { req, call, quiet, customer } = require("./_helpers.cjs");
+const { req, call, quiet, customer } = require("./helpers/bughunt.cjs");
 
 const session = require("@/lib/session");
 const { updateStoreSettingsInDb } = require("@/lib/store-settings");
@@ -82,6 +82,8 @@ test("BH-33 JSON store: a corrupted custom-orders.json is silently treated as em
     }).catch(() => {});
     assert.ok(fs.readFileSync(f, "utf8").includes("LK-OLD-1"), "existing order history was destroyed");
   } finally {
+    // the store now refuses to read a corrupted file; reset it so later tests start clean
+    fs.writeFileSync(path.join(process.env.LK_DATA_DIR, "custom-orders.json"), "[]");
     restore();
   }
 });
@@ -97,6 +99,7 @@ test("BH-34 JSON kv store: a corrupted coupon_redemptions file resets every coup
     const second = await redeemCoupon("ONCE34", "LK-34-B", { phone: "9000000342" }).catch((e) => ({ ok: false, error: e.message }));
     assert.equal(second.ok, false, "usage limit 1 was used a second time after the file got corrupted");
   } finally {
+    fs.writeFileSync(path.join(process.env.LK_DATA_DIR, "kv", "coupon_redemptions.json"), "{}");
     restore();
   }
 });

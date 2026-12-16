@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSiteImagesFromDb, updateSiteImagesInDb, DEFAULT_SITE_IMAGES } from "@/lib/site-images-store";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "catalog");
+  if (denied) return denied;
   try {
     const body = await req.json();
     const updates = body.images || body;

@@ -1,8 +1,8 @@
 import type { Product } from "@/types";
 import { getProductsFromDb } from "./products-store";
 import { getStoreSettingsFromDb, type StoreSettings } from "./store-settings";
-import { calculateShipping } from "./shipping";
-import { getTieredUnitPrice } from "./bulk-pricing";
+import { calculateShipping, canonicalState } from "./shipping";
+import { getTieredUnitPrice, tiersForPack } from "./bulk-pricing";
 import { validateCouponInDb, type CouponCheck } from "./coupons-store";
 import { getAvailability, MAX_QTY_PER_LINE } from "./catalog";
 
@@ -39,6 +39,8 @@ export type PriceResult =
       /** true when delivery charges are not configured yet (fee 0, show the note). */
       deliveryPending?: boolean;
       deliveryNote?: string;
+      /** true when no state was given (display estimate from /api/quote only; never for orders). */
+      deliveryEstimated?: boolean;
       codFee?: number;
       discount: number;
       couponCode?: string;
@@ -55,8 +57,9 @@ export function parseCartLines(raw: unknown): CartLineInput[] | null {
   const lines: CartLineInput[] = [];
   for (const r of raw as any[]) {
     const id = typeof r?.id === "string" ? r.id.trim().slice(0, 120) : "";
-    const q = Number(r?.quantity);
-    if (!id || !Number.isInteger(q) || q < 1 || q > MAX_QTY_PER_LINE) return null;
+    const q = r?.quantity;
+    // Must be a real JS integer: booleans, arrays and numeric strings are rejected (no coercion).
+    if (!id || typeof q !== "number" || !Number.isInteger(q) || q < 1 || q > MAX_QTY_PER_LINE) return null;
     lines.push({ id, quantity: q, weight: typeof r?.weight === "string" ? r.weight.trim().slice(0, 60) : undefined });
   }
   return lines;
@@ -125,11 +128,15 @@ export function resolveLinesAgainst(
     });
   }
 
-  // Optional quantity pricing (product-level tiers, by total units of that product)
+  // Optional quantity pricing. Products without packs: tiers by total units of the product.
+  // Products with packs: only tiers naming that pack, by units of that pack (never across pack sizes).
   for (const item of items) {
     const prod = products.find((p) => p.id === item.id);
-    if (prod?.priceTiers?.length) {
-      const unit = getTieredUnitPrice(item.price, productQty[prod.id] || item.quantity, prod.priceTiers);
+    if (!prod) continue;
+    const tiers = tiersForPack(prod, item.weight);
+    if (tiers.length) {
+      const qty = prod.variants?.length ? packQty[`${prod.id}::${item.weight}`] || item.quantity : productQty[prod.id] || item.quantity;
+      const unit = getTieredUnitPrice(item.price, qty, tiers);
       if (unit > 0 && unit < item.price) {
         item.price = unit;
         item.lineTotal = round2(unit * item.quantity);
@@ -148,6 +155,11 @@ export interface PriceContext {
   email?: string;
   state?: string;
   paymentMethod?: "online" | "cod";
+  /**
+   * Display-only estimate (cart page before an address exists): a MISSING state is allowed and priced as
+   * the home state, with `deliveryEstimated: true`. Never set this on a path that takes an order or payment.
+   */
+  allowMissingState?: boolean;
 }
 
 /**
@@ -160,12 +172,23 @@ export function totalsFor(
   ctx: PriceContext = {}
 ): PriceResult {
   const subtotal = round2(items.reduce((s, l) => s + l.lineTotal, 0));
-  const ship = calculateShipping(items, ctx.state, settings, subtotal);
+  // The delivery state decides the fee and whether we deliver at all: it must be a real Indian state.
+  const rawState = typeof ctx.state === "string" ? ctx.state.trim() : "";
+  const state = canonicalState(rawState);
+  const estimated = !rawState && ctx.allowMissingState === true;
+  if (!state && !estimated) {
+    return {
+      ok: false,
+      code: "invalid_state",
+      error: rawState ? "Please choose a valid Indian state for delivery." : "Please choose your state for delivery.",
+    };
+  }
+  const ship = calculateShipping(items, state || undefined, settings, subtotal);
   if (!ship.serviceable) return { ok: false, code: "not_serviceable", error: ship.note };
 
   let codFee = 0;
   if (ctx.paymentMethod === "cod") {
-    if (!settings.codEnabled) return { ok: false, code: "cod_disabled", error: "Cash on delivery is not available right now. Please pay online." };
+    if (settings.codEnabled !== true) return { ok: false, code: "cod_disabled", error: "Cash on delivery is not available right now. Please pay online." };
     if (settings.codMaxOrderValue && subtotal > settings.codMaxOrderValue) {
       return { ok: false, code: "cod_limit", error: `Cash on delivery is available for orders up to ₹${settings.codMaxOrderValue}.` };
     }
@@ -187,7 +210,8 @@ export function totalsFor(
     subtotal,
     deliveryCharge: ship.fee,
     deliveryPending: ship.pending || undefined,
-    deliveryNote: ship.note || undefined,
+    deliveryNote: estimated ? ship.note || "Delivery charge is confirmed at checkout once you choose your state." : ship.note || undefined,
+    ...(estimated ? { deliveryEstimated: true } : {}),
     codFee: codFee || undefined,
     discount,
     couponCode,

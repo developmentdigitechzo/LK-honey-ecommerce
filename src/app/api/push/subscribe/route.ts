@@ -9,7 +9,8 @@ export async function POST(req: NextRequest) {
   const limited = rateLimit(req, "push-sub", 10, 60 * 60_000);
   if (limited) return limited;
   try {
-    const b = await req.json();
+    const b = await req.json().catch(() => null);
+    if (!b || typeof b !== "object") return NextResponse.json({ success: false, error: "Invalid request body." }, { status: 400 });
     if (b?.unsubscribe) {
       await removeSubscription(String(b.unsubscribe));
       return NextResponse.json({ success: true });

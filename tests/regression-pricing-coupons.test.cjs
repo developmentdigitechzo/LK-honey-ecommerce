@@ -1,6 +1,6 @@
 /**
  * Bug hunt: server-side pricing, shipping and coupons.
- * Every test here is EXPECTED TO FAIL until the bug it names is fixed.
+ * Regression guards: each BH-* test reproduced a bug found in the bug hunt and passes since the fix.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -8,7 +8,7 @@ const { resolveLinesAgainst, totalsFor, priceCart } = require("@/lib/pricing");
 const { defaultStoreSettings, updateStoreSettingsInDb } = require("@/lib/store-settings");
 const { evaluateCoupon, addCouponToDb, redeemCoupon, validateCouponInDb } = require("@/lib/coupons-store");
 const seed = require("@/data/custom-products.json");
-const { req, call, quiet, customer } = require("./_helpers.cjs");
+const { req, call, quiet, customer } = require("./helpers/bughunt.cjs");
 
 const EUC = "lk-eucalyptus-honey";
 

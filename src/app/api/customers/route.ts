@@ -6,16 +6,15 @@ import {
   addCustomerToDb,
   updateCustomerInDb,
   deleteCustomerFromDb,
+  findCustomerByPhone,
   stripPassword,
 } from "@/lib/customers-store";
-import {
-  CUSTOMER_COOKIE,
-  createToken,
-  cookieOptions,
-  getAdminSession,
-  getCustomerSession,
-} from "@/lib/session";
+import { CUSTOMER_COOKIE, cookieOptions } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
+import { getVerifiedAdmin, requireAdmin } from "@/lib/admin-guard";
+import { customerToken, getVerifiedCustomer } from "@/lib/customer-session";
+import { readJsonObject } from "@/lib/http";
+import { logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +39,7 @@ export async function GET(req: NextRequest) {
 
       const customer = await getCustomerByIdentifierFromDb(lookup);
       // Visitors only learn whether an account exists (no name/email/phone/address). Admins get the details.
-      if (!getAdminSession(req)) {
+      if (!(await getVerifiedAdmin(req))) {
         return NextResponse.json({ success: true, exists: !!customer });
       }
       return NextResponse.json({
@@ -52,11 +51,11 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const isAdmin = !!getAdminSession(req);
+    const isAdmin = !(await requireAdmin(req, "orders"));
 
     if (id) {
-      const session = getCustomerSession(req);
-      if (!isAdmin && session?.sub !== id) {
+      const me = isAdmin ? null : await getVerifiedCustomer(req);
+      if (!isAdmin && me?.id !== id) {
         return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
       }
       const customer = await getCustomerByIdFromDb(id);
@@ -92,7 +91,9 @@ export async function POST(req: NextRequest) {
     const limited = rateLimit(req, "customer-register", 10, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
     if (!body.name || typeof body.name !== "string" || !body.name.trim()) {
       return NextResponse.json({ success: false, error: "Full name is required." }, { status: 400 });
@@ -100,7 +101,13 @@ export async function POST(req: NextRequest) {
     if (!body.email || typeof body.email !== "string" || !body.email.trim()) {
       return NextResponse.json({ success: false, error: "Email address is required." }, { status: 400 });
     }
-    if (!body.password || typeof body.password !== "string" || body.password.length < 6) {
+    if (body.phone !== undefined && body.phone !== null && body.phone !== "" && (typeof body.phone !== "string" || body.phone.length > 20)) {
+      return NextResponse.json({ success: false, error: "Please enter a valid mobile number." }, { status: 400 });
+    }
+    if (body.email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())) {
+      return NextResponse.json({ success: false, error: "Please enter a valid email address (e.g. name@example.com)." }, { status: 400 });
+    }
+    if (!body.password || typeof body.password !== "string" || body.password.length < 6 || body.password.length > 200) {
       return NextResponse.json(
         { success: false, error: "Password must be at least 6 characters long." },
         { status: 400 }
@@ -130,11 +137,7 @@ export async function POST(req: NextRequest) {
     }
 
     const res = NextResponse.json({ success: true, customer: stripPassword(result.customer) }, { status: 201 });
-    res.cookies.set(
-      CUSTOMER_COOKIE,
-      createToken("customer", result.customer.id, result.customer.email),
-      cookieOptions("customer")
-    );
+    res.cookies.set(CUSTOMER_COOKIE, customerToken(result.customer), cookieOptions("customer"));
     return res;
   } catch (error: any) {
     console.error("POST /api/customers error:", error);
@@ -145,22 +148,39 @@ export async function POST(req: NextRequest) {
 // PUT /api/customers -> admin may edit anything except the password; a customer may edit only their own profile
 export async function PUT(req: NextRequest) {
   try {
-    const body = await req.json();
-    if (!body.id) {
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
+    if (!body.id || typeof body.id !== "string") {
       return NextResponse.json({ success: false, error: "Customer ID is required." }, { status: 400 });
     }
 
-    const isAdmin = !!getAdminSession(req);
-    const session = getCustomerSession(req);
-    if (!isAdmin && session?.sub !== body.id) {
-      return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
+    const isAdmin = !(await requireAdmin(req, "orders"));
+    if (!isAdmin) {
+      const me = await getVerifiedCustomer(req);
+      if (me?.id !== body.id) {
+        return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
+      }
     }
 
     const updates: Record<string, unknown> = {};
     for (const key of ["name", "phone", "address"] as const) {
       if (typeof body[key] === "string") updates[key] = body[key].slice(0, 500);
     }
-    if (isAdmin && typeof body.status === "string") updates.status = body.status;
+    if (typeof updates.phone === "string" && updates.phone) {
+      const digits = updates.phone.replace(/\D/g, "");
+      if ((updates.phone as string).length > 20 || digits.length < 10 || digits.length > 13) {
+        return NextResponse.json({ success: false, error: "Please enter a valid 10-digit mobile number." }, { status: 400 });
+      }
+      // One phone number per account (it identifies the customer for coupons, WhatsApp and sign-in)
+      if (await findCustomerByPhone(updates.phone, body.id)) {
+        return NextResponse.json(
+          { success: false, code: "phone_taken", error: "This mobile number is already used by another account." },
+          { status: 409 }
+        );
+      }
+    }
+    if (isAdmin && typeof body.status === "string" && ["Active", "VIP", "New", "Inactive"].includes(body.status)) updates.status = body.status;
 
     const updated = await updateCustomerInDb(body.id, updates as any);
     if (!updated) {
@@ -177,6 +197,8 @@ export async function PUT(req: NextRequest) {
 // DELETE /api/customers?id=... -> admin only (enforced by middleware)
 export async function DELETE(req: NextRequest) {
   try {
+    const denied = await requireAdmin(req, "orders");
+    if (denied) return denied;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 
@@ -188,6 +210,7 @@ export async function DELETE(req: NextRequest) {
     if (!deleted) {
       return NextResponse.json({ success: false, error: "Customer not found." }, { status: 404 });
     }
+    logAudit(req, "Deleted customer", id).catch(() => {});
 
     return NextResponse.json({ success: true, message: "Customer deleted successfully." });
   } catch (error: any) {

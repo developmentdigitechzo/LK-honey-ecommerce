@@ -2,6 +2,8 @@ import { dataDir } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
+import { newId } from "./kv-store";
+import { readJsonFileStrict } from "./json-file";
 
 export interface ReviewItem {
   id: string;
@@ -73,9 +75,11 @@ export async function getReviewsFromDb(statusFilter?: string): Promise<ReviewIte
         }
         return getReviews(statusFilter);
       }
+      return rows; // empty table after the one-time seed stays empty
     }
   } catch (err: any) {
     console.error("reviews-store getReviewsFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
   return getReviews(statusFilter);
 }
@@ -85,10 +89,10 @@ export async function getApprovedReviewsFromDb(): Promise<ReviewItem[]> {
 }
 
 export async function addReviewToDb(newRev: Omit<ReviewItem, "id" | "date"> & { date?: string }): Promise<ReviewItem> {
-  const id = `rev-${Date.now()}`;
+  const id = newId("rev-");
   const date = newRev.date || "Just now";
   const status = newRev.status || "approved";
-  const verified = newRev.verified ?? true;
+  const verified = newRev.verified === true;
   const rating = Number(newRev.rating) || 5;
   const productName = newRev.productName && newRev.productName.trim() ? newRev.productName.trim() : "";
 
@@ -115,6 +119,7 @@ export async function addReviewToDb(newRev: Omit<ReviewItem, "id" | "date"> & { 
     }
   } catch (err: any) {
     console.error("reviews-store addReviewToDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   // Fallback to local json only if DB unreachable
@@ -162,13 +167,14 @@ export async function updateReviewInDb(id: string, updates: Partial<ReviewItem>)
         values.push(id);
         const query = `UPDATE reviews SET ${setClauses.join(", ")} WHERE id = $${idx} RETURNING *`;
         const res = await pool.query(query, values);
-        if (res.rows.length > 0) {
-          return mapDbRowToReview(res.rows[0]);
-        }
+        return res.rows.length > 0 ? mapDbRowToReview(res.rows[0]) : null;
       }
+      const cur = await pool.query("SELECT * FROM reviews WHERE id = $1", [id]);
+      return cur.rows[0] ? mapDbRowToReview(cur.rows[0]) : null;
     }
   } catch (err: any) {
     console.error("reviews-store updateReviewInDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return updateReview(id, updates);
@@ -183,6 +189,7 @@ export async function deleteReviewFromDb(id: string): Promise<boolean> {
     }
   } catch (err: any) {
     console.error("reviews-store deleteReviewFromDb error:", err.message);
+    throw err; // a configured database is the source of truth: never fall back to local files
   }
 
   return deleteReview(id);
@@ -194,8 +201,7 @@ export function getReviews(statusFilter?: string): ReviewItem[] {
     if (!fs.existsSync(DATA_FILE)) {
       return [];
     }
-    const raw = fs.readFileSync(DATA_FILE, "utf-8");
-    let reviews: ReviewItem[] = JSON.parse(raw);
+    let reviews = readJsonFileStrict<ReviewItem[]>(DATA_FILE, []);
     if (statusFilter === "approved") {
       reviews = reviews.filter((r) => r.status === "approved");
     } else if (statusFilter === "pending" || statusFilter === "hidden") {
@@ -206,7 +212,7 @@ export function getReviews(statusFilter?: string): ReviewItem[] {
     return reviews;
   } catch (error) {
     console.error("Failed to read reviews data:", error);
-    return [];
+    throw error; // never treat a corrupted file as empty (the next write would wipe it)
   }
 }
 
@@ -230,13 +236,13 @@ export function saveReviews(reviews: ReviewItem[]): boolean {
 
 export function addReview(newRev: Omit<ReviewItem, "id" | "date"> & { date?: string }): ReviewItem {
   const reviews = getReviews();
-  const id = `rev-${Date.now()}`;
+  const id = newId("rev-");
   const date = newRev.date || "Just now";
   const item: ReviewItem = {
     ...newRev,
     id,
     date,
-    verified: newRev.verified ?? true,
+    verified: newRev.verified === true,
     status: newRev.status ?? "approved",
   };
   reviews.unshift(item);

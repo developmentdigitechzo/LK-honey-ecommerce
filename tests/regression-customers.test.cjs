@@ -1,10 +1,10 @@
 /**
  * Bug hunt: customer accounts, sessions, access control (JSON store).
- * Every test here is EXPECTED TO FAIL until the bug it names is fixed.
+ * Regression guards: each BH-* test reproduced a bug found in the bug hunt and passes since the fix.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { req, call, quiet } = require("./_helpers.cjs");
+const { req, call, quiet } = require("./helpers/bughunt.cjs");
 
 const session = require("@/lib/session");
 const { insertOrderOnce } = require("@/lib/orders-store");

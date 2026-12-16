@@ -7,8 +7,10 @@ import {
   validateCouponInDb,
 } from "@/lib/coupons-store";
 import { parseCartLines, resolveLines } from "@/lib/pricing";
-import { getAdminSession } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit";
+import { getVerifiedAdmin, requireAdmin, roleAllows } from "@/lib/admin-guard";
+import { roleOf } from "@/lib/permissions";
+import { readJsonObject } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +70,8 @@ export async function GET(req: NextRequest) {
 
       const subtotal = subtotalStr ? Number(subtotalStr) : 0;
       const phone = searchParams.get("phone") || undefined;
-      const result = await validateForCart(code, subtotal, searchParams.get("items"), { phone });
+      const email = searchParams.get("email") || undefined;
+      const result = await validateForCart(code, subtotal, searchParams.get("items"), { phone, email });
       return NextResponse.json({
         success: result.valid,
         valid: result.valid,
@@ -80,11 +83,14 @@ export async function GET(req: NextRequest) {
 
     const all = await getAllCouponsFromDb();
     const forcePublic = searchParams.get("public") === "1";
-    // Visitors only see active, unexpired coupons, without usage counters
-    const coupons =
-      getAdminSession(req) && !forcePublic
+    const admin = forcePublic ? null : await getVerifiedAdmin(req);
+    const isMarketingAdmin = !!admin && roleAllows(roleOf(admin.adminRole), "marketing", "GET");
+    // Visitors only see active, unexpired coupons the admin chose to show on the site (showOnSite),
+    // without usage counters. Private codes (staff, influencer, one-off) are never listed.
+    const coupons = isMarketingAdmin
         ? all
         : all
+            .filter((c) => c.showOnSite === true)
             .filter((c) => c.status === "Active" && (!c.expiresAt || new Date(c.expiresAt).getTime() > Date.now()))
             .filter((c) => !c.usageLimit || (c.usedCount || 0) < c.usageLimit)
             .map(({ usedCount: _u, usageLimit: _l, perCustomerLimit: _p, ...rest }) => rest);
@@ -98,7 +104,9 @@ export async function GET(req: NextRequest) {
 // POST /api/coupons -> validate a coupon (public) OR add a new coupon (admin only)
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
     // If validating code
     if (body.action === "validate") {
@@ -120,9 +128,11 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (!getAdminSession(req)) {
-      return NextResponse.json({ success: false, error: "Unauthorized." }, { status: 401 });
+    if (body.action !== undefined && body.action !== "create") {
+      return NextResponse.json({ success: false, error: "Unknown action." }, { status: 400 });
     }
+    const denied = await requireAdmin(req, "marketing");
+    if (denied) return denied;
 
     // Creating new coupon
     const result = await addCouponToDb({
@@ -137,6 +147,8 @@ export async function POST(req: NextRequest) {
       usageLimit: body.usageLimit,
       perCustomerLimit: body.perCustomerLimit,
       status: body.status || "Active",
+      showOnSite: body.showOnSite === true,
+      startsAt: typeof body.startsAt === "string" ? body.startsAt : undefined,
     });
 
     if (!result.success) {
@@ -153,7 +165,11 @@ export async function POST(req: NextRequest) {
 // PUT /api/coupons -> Update coupon status or details
 export async function PUT(req: NextRequest) {
   try {
-    const body = await req.json();
+    const denied = await requireAdmin(req, "marketing");
+    if (denied) return denied;
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
     if (!body.id) {
       return NextResponse.json({ success: false, error: "Coupon ID is required." }, { status: 400 });
     }
@@ -162,7 +178,8 @@ export async function PUT(req: NextRequest) {
     try {
       updated = await updateCouponInDb(body.id, body);
     } catch (e: any) {
-      return NextResponse.json({ success: false, error: e?.message || "Invalid coupon." }, { status: 400 });
+      console.error("PUT /api/coupons rejected:", e?.message);
+      return NextResponse.json({ success: false, error: e?.message?.length < 200 ? e.message : "Invalid coupon." }, { status: 400 });
     }
     if (!updated) {
       return NextResponse.json({ success: false, error: "Coupon not found." }, { status: 404 });
@@ -178,6 +195,8 @@ export async function PUT(req: NextRequest) {
 // DELETE /api/coupons?id=... -> Delete coupon
 export async function DELETE(req: NextRequest) {
   try {
+    const denied = await requireAdmin(req, "marketing");
+    if (denied) return denied;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 

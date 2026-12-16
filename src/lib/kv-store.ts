@@ -3,6 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import { getDbPool } from "./db";
 import { dataDir } from "./data-dir";
+import { readJsonFileStrict } from "./json-file";
 
 /**
  * Small document store used by the retention engine (WhatsApp, popups, blog, team, audit).
@@ -47,13 +48,9 @@ async function db(): Promise<any | null> {
 /* ---------- JSON fallback ---------- */
 const fileOf = (c: string) => path.join(dirOf(), `${c.replace(/[^a-z0-9_-]/gi, "")}.json`);
 function readFile(c: string): Record<string, Doc> {
-  try {
-    const f = fileOf(c);
-    if (!fs.existsSync(f)) return {};
-    return JSON.parse(fs.readFileSync(f, "utf-8") || "{}");
-  } catch {
-    return {};
-  }
+  const f = fileOf(c);
+  if (!fs.existsSync(f)) return {};
+  return readJsonFileStrict(f, {}) as Record<string, Doc>;
 }
 function writeFile(c: string, all: Record<string, Doc>) {
   fs.mkdirSync(dirOf(), { recursive: true });
@@ -64,8 +61,9 @@ function writeFile(c: string, all: Record<string, Doc>) {
 }
 
 /* ---------- API ---------- */
+/** Collision-free id (random UUID, optional prefix). */
 export function newId(prefix = ""): string {
-  return `${prefix}${Date.now().toString(36)}${crypto.randomBytes(3).toString("hex")}`;
+  return `${prefix}${crypto.randomUUID()}`;
 }
 
 export async function kvList<T extends Doc = Doc>(collection: string): Promise<T[]> {

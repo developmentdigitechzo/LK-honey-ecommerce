@@ -56,11 +56,15 @@ export interface Product {
   sortOrder?: number;
   metaTitle?: string;
   metaDescription?: string;
+  /** Last change (ISO). Send it back on admin saves for conflict detection (409 when outdated). */
+  updatedAt?: string;
 }
 
 export interface ProductPriceTier {
   minQty: number;
   price: number;
+  /** Pack size this tier applies to. Required for products with packs (variants); ignored otherwise. */
+  size?: string;
 }
 
 export interface ProductVariant {
@@ -145,6 +149,33 @@ export interface Order {
   /** Set when something needs a human (e.g. paid but stock/coupon ran out): refund or restock. */
   needsReview?: boolean;
   reviewReason?: string;
+  /** Customer account that placed the order (set when a customer session existed at checkout). */
+  customerId?: string;
+  /** true = stock was taken for this order (a cancel puts it back); false = it was not. Missing on older orders. */
+  stockDeducted?: boolean;
+  /** JSON store only: stock/coupon side effects finished (a retry re-runs them while false). */
+  sideEffectsDone?: boolean;
+  /** Client idempotency key (COD double-submit protection). Never shown to customers. */
+  idempotencyKey?: string;
+}
+
+/** What a signed-in customer sees about their own order (GET /api/orders?mine=1). */
+export interface CustomerOrderView {
+  id: string;
+  date: string;
+  createdAt: number;
+  customer: CustomerDetails;
+  items: OrderItem[];
+  subtotal: number;
+  deliveryCharge: number;
+  discount: number;
+  totalAmount: number;
+  paymentMethod: string;
+  paymentStatus: PaymentStatus;
+  status: OrderStatus;
+  trackingId?: string;
+  trackingCourier?: string;
+  couponCode?: string;
 }
 
 export interface CustomerCartItem {
@@ -173,4 +204,6 @@ export interface Customer {
   provider?: string;
   cartItems?: CustomerCartItem[];
   cartUpdatedAt?: string;
+  /** Bumped on password reset: older customer sessions stop working. Missing = 0. */
+  sessionVersion?: number;
 }

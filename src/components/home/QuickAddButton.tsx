@@ -21,12 +21,15 @@ export function QuickAddButton({ product, size, sizeLabel }: { product: Product;
 
   return (
     <Button
-      label={added ? "Added" : `Add ${sizeLabel}`}
+      label={added ? `Added ${product.name} ${sizeLabel}` : `Add ${product.name} ${sizeLabel} to cart`}
+      tooltip={added ? undefined : `Add ${sizeLabel}`}
       variant="primary"
       size="sm"
       width="100%"
       icon={added ? <Check className="size-4" /> : <Plus className="size-4" />}
       onClick={onClick}
-    />
+    >
+      {added ? "Added" : "Add"}
+    </Button>
   );
 }

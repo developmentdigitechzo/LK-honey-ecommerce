@@ -4,6 +4,8 @@ import { ADMIN_COOKIE, createToken, cookieOptions } from "@/lib/session";
 import { rateLimitShared, resetRateLimitShared } from "@/lib/rate-limit";
 import { verifyMemberLogin } from "@/lib/team";
 import { logAudit } from "@/lib/audit";
+import { getAdminTokenVersion } from "@/lib/admin-guard";
+import { readJsonObject } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -15,30 +17,41 @@ function signInDetail(req: NextRequest, email: string, role: string): string {
   return `${email} (${role}) signed in to the admin panel from ${ip} using ${browser} on ${os}.`;
 }
 
+/** A header-less request: the per-account limiter keys on the target email only (same bucket for every IP). */
+const ACCOUNT_KEY_REQ = { headers: { get: () => null } };
+
 export async function POST(req: NextRequest) {
   try {
     // 5 attempts per IP per 15 minutes
     const limited = await rateLimitShared(req, "admin-login", 5, 15 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
-    const { email, password } = body;
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const { email, password } = parsed.body;
 
-    if (!email || !password || typeof email !== "string" || typeof password !== "string") {
+    if (!email || !password || typeof email !== "string" || typeof password !== "string" || email.length > 254 || password.length > 200) {
       return NextResponse.json(
         { success: false, error: "Email and password are required." },
         { status: 400 }
       );
     }
+    // ...and 10 attempts per target account per 15 minutes from anywhere (spreading guesses over many IPs
+    // does not help). The IP is not part of this key.
+    const target = email.trim().toLowerCase();
+    const perAccount = await rateLimitShared(ACCOUNT_KEY_REQ, "admin-login-account", 10, 15 * 60_000, target);
+    if (perAccount) return perAccount;
 
     const owner = await verifyAdminLogin(email, password);
 
     if (owner.ok) {
       await resetRateLimitShared(req, "admin-login");
+      await resetRateLimitShared(ACCOUNT_KEY_REQ, "admin-login-account", target);
+      const tv = await getAdminTokenVersion(owner.email);
       const res = NextResponse.json({ success: true, user: { email: owner.email, name: "Owner" } });
       res.cookies.set(
         ADMIN_COOKIE,
-        createToken("admin", owner.email, owner.email, { adminRole: "super_admin", name: "Owner" }),
+        createToken("admin", owner.email, owner.email, { adminRole: "super_admin", name: "Owner", tv }),
         cookieOptions("admin")
       );
       await logAudit({ actor: owner.email, role: "super_admin" }, "Signed in", signInDetail(req, owner.email, "Super Admin"));
@@ -49,10 +62,12 @@ export async function POST(req: NextRequest) {
     const member = await verifyMemberLogin(email, password);
     if (member) {
       await resetRateLimitShared(req, "admin-login");
+      await resetRateLimitShared(ACCOUNT_KEY_REQ, "admin-login-account", target);
+      const tv = await getAdminTokenVersion(member.email);
       const res = NextResponse.json({ success: true, user: { email: member.email, name: member.name, role: member.role } });
       res.cookies.set(
         ADMIN_COOKIE,
-        createToken("admin", member.email, member.email, { adminRole: member.role, name: member.name }),
+        createToken("admin", member.email, member.email, { adminRole: member.role, name: member.name, tv }),
         cookieOptions("admin")
       );
       await logAudit({ actor: member.email, role: member.role }, "Signed in", signInDetail(req, member.email, member.role));

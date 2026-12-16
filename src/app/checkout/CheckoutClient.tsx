@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Banknote, CreditCard, Lock, MapPin, ShoppingBag, Truck, User } from "lucide-react";
+import { ArrowLeft, CreditCard, Lock, MapPin, ShoppingBag, Truck, User } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Button } from "@astryxdesign/core/Button";
@@ -177,6 +177,12 @@ export function CheckoutClient() {
       const last = JSON.parse(localStorage.getItem(STORAGE_KEYS.checkoutContact) || "null");
       if (last && typeof last === "object") setForm((f) => ({ ...f, ...pick(last) }));
     } catch {}
+    // Only ask the server when this browser has signed in before (avoids a 401 round-trip for guests).
+    let signedIn = false;
+    try {
+      signedIn = !!localStorage.getItem(STORAGE_KEYS.user);
+    } catch {}
+    if (!signedIn) return;
     fetch("/api/customers/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -600,13 +606,12 @@ export function CheckoutClient() {
 
           <SectionCard n={4} title="Payment" icon={<CreditCard size={20} />} done={false}>
             <RadioList label="Payment method" isLabelHidden value={method} onChange={(v) => setMethod(v as "online" | "cod")}>
-              <RadioListItem value="online" label="Pay online" description="UPI, cards, net banking and wallets via Razorpay" startContent={<Lock size={16} />} />
+              <RadioListItem value="online" label="Pay online" description="UPI, cards, net banking and wallets via Razorpay" />
               {codEnabled && (
                 <RadioListItem
                   value="cod"
                   label="Cash on delivery"
                   description={settings?.codFee ? `Extra ${formatINR(Number(settings.codFee))} fee` : "Pay when it arrives"}
-                  startContent={<Banknote size={16} />}
                 />
               )}
             </RadioList>

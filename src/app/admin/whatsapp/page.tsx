@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Badge, Btn, Card, Drawer, Field, PageHead, StatusDot, Tabs, Toggle, inputCls, fmtDate, useApi } from "@/components/admin/ui";
-import { Broadcasts, AiReplies } from "@/components/admin/WhatsAppPhase2";
+import { Broadcasts } from "@/components/admin/WhatsAppPhase2";
+import { BRAND } from "@/config/brand";
 import { Play, Plus, RefreshCw, Send, Sparkles, Wand2, Search, UserPlus, BellRing, Trash2, Mail, MessageCircle, ExternalLink, Check } from "lucide-react";
 
 type Tpl = { id: string; key: string; language: string; category: "UTILITY" | "MARKETING"; body: string; footer?: string; buttonText?: string; buttonUrl?: string; status: string; rejectedReason?: string; preview?: string; paramOrder: string[] };
@@ -77,7 +78,7 @@ export default function WhatsAppAdmin() {
     <AdminShell>
       <PageHead
         title="WhatsApp & Automations"
-        sub="Automatic reminders that bring customers back: order updates, review asks, style nudges, abandoned carts and win-back offers – all sent only to customers who agreed."
+        sub="Automatic reminders that bring customers back: order updates, review asks, restock alerts, abandoned carts and win-back offers – all sent only to customers who agreed."
         action={
           <Btn variant="soft" onClick={async () => { const r = await act({ action: "run_now" }); if (r) { say("ok", `Worker ran: ${r.result.sent} sent, ${r.result.skipped} skipped, ${r.result.deferred} waiting`); loadQueue(); } }} busy={busy === "run_now"}>
             <Play className="w-3.5 h-3.5" /> Run worker now
@@ -93,7 +94,6 @@ export default function WhatsAppAdmin() {
           { key: "automations", label: "Automations", count: data?.rules?.length },
           { key: "templates", label: "Templates", count: data?.templates?.length },
           { key: "broadcasts", label: "Broadcasts" },
-          { key: "ai", label: "AI replies" },
           { key: "queue", label: "Message log" },
           { key: "contacts", label: "Audience", count: data?.audience?.total },
         ]}
@@ -115,8 +115,6 @@ export default function WhatsAppAdmin() {
           <Templates data={data} act={act} call={call} say={say} busy={busy} />
         ) : tab === "broadcasts" ? (
           <Broadcasts call={call} say={say} templates={data.templates} />
-        ) : tab === "ai" ? (
-          <AiReplies call={call} say={say} />
         ) : tab === "queue" ? (
           <QueueView queue={queue} reload={loadQueue} act={async (b: any) => { const r = await act(b); if (r) loadQueue(); }} />
         ) : (
@@ -149,9 +147,9 @@ function Overview({ s, data, onTab }: any) {
           { k: "Automations live", v: `${live} / ${data.rules.length}`, h: "Switch them on or off any time", tab: "automations" },
           { k: "Templates approved", v: `${approved} / ${data.templates.length}`, h: approved < data.templates.length ? "Submit the rest to Meta" : "All set", tab: "templates" },
         ].map((x) => (
-          <button key={x.k} onClick={() => onTab(x.tab)} className="text-left bg-white rounded-2xl border border-stone-200 shadow-sm p-5 hover:border-[#7b2d8e] transition-colors">
+          <button key={x.k} onClick={() => onTab(x.tab)} className="text-left bg-white rounded-2xl border border-stone-200 shadow-sm p-5 hover:border-honey-deep transition-colors">
             <p className="text-xs font-semibold text-stone-500">{x.k}</p>
-            <p className="text-3xl font-bold text-[#2d1238] mt-1">{x.v}</p>
+            <p className="text-3xl font-bold text-primary mt-1">{x.v}</p>
             <p className="text-xs text-stone-400 mt-1">{x.h}</p>
           </button>
         ))}
@@ -160,7 +158,7 @@ function Overview({ s, data, onTab }: any) {
             <li>Customers agree to WhatsApp at checkout, in a popup or in chat. STOP replies are honoured automatically.</li>
             <li>Store events (order placed, shipped, delivered, cart left, back in stock) schedule the matching automations.</li>
             <li>Every 5 minutes the worker sends what is due – only with Meta-approved templates, never 9 PM – 9 AM for offers, and at most {2} offers per customer per week.</li>
-            <li>If she orders again, pending nudges and cart reminders cancel themselves.</li>
+            <li>If the customer orders again, pending nudges and cart reminders cancel themselves.</li>
           </ol>
           <p className="text-xs text-stone-400 mt-3">Messages sent so far: {sent}</p>
         </Card>
@@ -189,19 +187,19 @@ function Automations({ data, act, busy }: any) {
             <Toggle on={r.enabled} label={`Turn ${r.name} ${r.enabled ? "off" : "on"}`} onChange={(v) => act({ action: "toggle_rule", id: r.id, enabled: v }, v ? `${r.name} is live` : `${r.name} paused`)} />
             <div className="flex-1 min-w-[220px]">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-bold text-[#2d1238] text-sm">{r.name}</p>
+                <p className="font-bold text-primary text-sm">{r.name}</p>
                 {r.enabled ? <Badge tone="green">Live</Badge> : <Badge>Paused</Badge>}
                 {tpl && tpl.status !== "APPROVED" && <Badge tone="amber">Template {tpl.status.toLowerCase()}</Badge>}
               </div>
               <p className="text-xs text-stone-500 mt-0.5">
                 When <b>{trig?.label || r.trigger}</b> → wait <b>{delayLabel(r.delayMinutes)}</b> → send <b>{r.templateKey}</b>
                 {r.coupon ? <> with code <b>{r.coupon}</b></> : null}
-                {r.stopIfOrderedSince ? " · stops if she orders again" : ""}
+                {r.stopIfOrderedSince ? " · stops if they order again" : ""}
               </p>
             </div>
             <div className="flex gap-4 text-center text-xs">
               {[["Waiting", st.pending], ["Sent", st.sent], ["Read", st.read], ["Skipped", st.skipped]].map(([k, v]) => (
-                <div key={k as string}><p className="font-bold text-[#2d1238] text-base">{(v as number) || 0}</p><p className="text-stone-400">{k}</p></div>
+                <div key={k as string}><p className="font-bold text-primary text-base">{(v as number) || 0}</p><p className="text-stone-400">{k}</p></div>
               ))}
             </div>
             <Btn variant="ghost" onClick={() => setEdit(r)}>Edit</Btn>
@@ -284,7 +282,7 @@ function Templates({ data, act, call, say, busy }: any) {
     const r = await call("/api/admin/ai", { body: { kind: "template", goal: ai.goal, category: sel?.category || "MARKETING", language: sel?.language || "en" } });
     setAi((a) => ({ ...a, busy: false }));
     if (r?.draft) {
-      setSel((x: any) => ({ ...x, id: undefined, key: r.draft.key, body: r.draft.body, buttonText: r.draft.buttonText || "", buttonUrl: r.draft.buttonText ? "https://zuhihijabs.in/shop" : "", status: "DRAFT", footer: (x?.category || "MARKETING") === "MARKETING" ? "Reply STOP to unsubscribe" : "" }));
+      setSel((x: any) => ({ ...x, id: undefined, key: r.draft.key, body: r.draft.body, buttonText: r.draft.buttonText || "", buttonUrl: r.draft.buttonText ? `${BRAND.siteUrl}/shop` : "", status: "DRAFT", footer: (x?.category || "MARKETING") === "MARKETING" ? "Reply STOP to unsubscribe" : "" }));
       say("ok", r.warning ? `Draft ready – check: ${r.warning}` : "AI draft ready. Review it, then save.");
     }
   };
@@ -297,8 +295,8 @@ function Templates({ data, act, call, say, busy }: any) {
           <Btn variant="ghost" busy={busy === "sync_templates"} onClick={() => act({ action: "sync_templates" }, "Statuses synced from Meta")} disabled={!data.status.templateApi} title={data.status.templateApi ? "" : "Add WHATSAPP_WABA_ID first"}><RefreshCw className="w-3.5 h-3.5" /> Sync status</Btn>
         </div>
         {data.templates.map((t: Tpl) => (
-          <button key={t.id} onClick={() => setSel(t)} className={`w-full text-left rounded-xl border p-3 transition-colors ${sel?.id === t.id ? "border-[#7b2d8e] bg-[#f8edf5]" : "border-stone-200 bg-white hover:border-[#c7a3d2]"}`}>
-            <div className="flex items-center justify-between gap-2"><b className="text-sm text-[#2d1238] truncate">{t.key}</b><Badge tone={TPL_TONE[t.status]}>{t.status.toLowerCase()}</Badge></div>
+          <button key={t.id} onClick={() => setSel(t)} className={`w-full text-left rounded-xl border p-3 transition-colors ${sel?.id === t.id ? "border-honey-deep bg-honey-tint" : "border-stone-200 bg-white hover:border-champagne"}`}>
+            <div className="flex items-center justify-between gap-2"><b className="text-sm text-primary truncate">{t.key}</b><Badge tone={TPL_TONE[t.status]}>{t.status.toLowerCase()}</Badge></div>
             <p className="text-[11px] text-stone-500 mt-0.5">{t.category.toLowerCase()} · {t.language}</p>
           </button>
         ))}
@@ -307,10 +305,10 @@ function Templates({ data, act, call, say, busy }: any) {
       {sel && (
         <Card className="lg:col-span-5" title={isNew ? "New template" : `Edit ${sel.key}`}>
           <div className="space-y-3.5">
-            <div className="rounded-xl bg-[#faf6fb] border border-[#efd9ea] p-3">
-              <p className="text-xs font-semibold text-[#7b2d8e] flex items-center gap-1.5"><Wand2 className="w-3.5 h-3.5" /> Write it with AI (Gemini)</p>
+            <div className="rounded-xl bg-honey-tint border border-border p-3">
+              <p className="text-xs font-semibold text-honey-deep flex items-center gap-1.5"><Wand2 className="w-3.5 h-3.5" /> Write it with AI (Gemini)</p>
               <div className="flex gap-2 mt-2">
-                <input className={inputCls} placeholder="e.g. remind her the Eid collection is live, warm tone" value={ai.goal} onChange={(e) => setAi({ ...ai, goal: e.target.value })} />
+                <input className={inputCls} placeholder="e.g. tell customers the new honey batch is in stock, warm tone" value={ai.goal} onChange={(e) => setAi({ ...ai, goal: e.target.value })} />
                 <Btn variant="soft" busy={ai.busy} disabled={!data.status.gemini || ai.goal.length < 8} onClick={draftWithAi} title={data.status.gemini ? "" : "Add GEMINI_API_KEY to enable"}><Sparkles className="w-3.5 h-3.5" /> Draft</Btn>
               </div>
               {!data.status.gemini && <p className="text-[11px] text-stone-400 mt-1">Add a free GEMINI_API_KEY to turn this on.</p>}
@@ -327,14 +325,14 @@ function Templates({ data, act, call, say, busy }: any) {
               <p className="text-xs font-semibold text-stone-600 mb-1.5">Insert variable</p>
               <div className="flex flex-wrap gap-1.5">
                 {vars.map((v) => (
-                  <button key={v.key} type="button" title={v.label} onClick={() => set("body", `${sel.body || ""}{{${v.key}}}`)} className="text-[11px] font-semibold px-2 py-1 rounded-full border border-dashed border-[#b1276f] text-[#8d2560] bg-[#fff7fb] hover:bg-[#fbeef5]">{`{{${v.key}}}`}</button>
+                  <button key={v.key} type="button" title={v.label} onClick={() => set("body", `${sel.body || ""}{{${v.key}}}`)} className="text-[11px] font-semibold px-2 py-1 rounded-full border border-dashed border-honey-deep text-honey-deep bg-honey-tint hover:bg-honey-tint">{`{{${v.key}}}`}</button>
                 ))}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Footer (optional)" className="col-span-2"><input className={inputCls} value={sel.footer || ""} onChange={(e) => set("footer", e.target.value)} /></Field>
               <Field label="Button text (optional)"><input className={inputCls} maxLength={25} value={sel.buttonText || ""} onChange={(e) => set("buttonText", e.target.value)} /></Field>
-              <Field label="Button link"><input className={inputCls} placeholder="https://zuhihijabs.in/shop" value={sel.buttonUrl || ""} onChange={(e) => set("buttonUrl", e.target.value)} /></Field>
+              <Field label="Button link"><input className={inputCls} placeholder={`${BRAND.siteUrl}/shop`} value={sel.buttonUrl || ""} onChange={(e) => set("buttonUrl", e.target.value)} /></Field>
             </div>
             {sel.rejectedReason && <p className="text-xs rounded-xl bg-red-50 border border-red-200 text-red-700 p-2.5">Meta: {sel.rejectedReason}</p>}
             <div className="flex flex-wrap gap-2 justify-end">
@@ -352,9 +350,9 @@ function Templates({ data, act, call, say, busy }: any) {
 
       {sel && (
         <div className="lg:col-span-3 space-y-3">
-          <div className="mx-auto max-w-[300px] rounded-[32px] bg-[#2d1238] p-2.5">
-            <div className="rounded-[24px] overflow-hidden bg-[#efe7de] min-h-[360px]">
-              <div className="bg-[#075e54] text-white px-3 py-2.5 text-sm font-semibold">Zuhi Hijabs</div>
+          <div className="mx-auto max-w-[300px] rounded-[32px] bg-ink p-2.5">
+            <div className="rounded-[24px] overflow-hidden bg-honey-tint min-h-[360px]">
+              <div className="bg-[#075e54] text-white px-3 py-2.5 text-sm font-semibold">{BRAND.name}</div>
               <div className="p-3">
                 <div className="bg-white rounded-xl rounded-tl-sm p-2.5 text-[13px] leading-relaxed text-stone-800 whitespace-pre-line shadow-sm">
                   {preview || "Your message preview appears here."}
@@ -408,7 +406,7 @@ function QueueView({ queue, reload, act }: any) {
               {list.slice(0, 200).map((q: Q) => (
                 <tr key={q.id} className="border-t border-stone-100">
                   <td className="p-2 font-medium whitespace-nowrap">{(q as any).channel === "push" ? "Push subscribers" : `+${q.phone}`}</td>
-                  <td className="p-2"><p className="font-semibold text-[#2d1238]">{q.ruleName}</p><p className="text-[11px] text-stone-400">{q.templateKey}</p></td>
+                  <td className="p-2"><p className="font-semibold text-primary">{q.ruleName}</p><p className="text-[11px] text-stone-400">{q.templateKey}</p></td>
                   <td className="p-2 whitespace-nowrap"><Badge tone={Q_TONE[q.status]}>{q.status}{q.dryRun ? " (test)" : ""}</Badge>{q.delivery && q.delivery !== "sent" && <span className="ml-1"><Badge tone="blue">{q.delivery}</Badge></span>}</td>
                   <td className="p-2 text-xs text-stone-500 whitespace-nowrap">{q.status === "sent" ? `Sent ${fmtDate(q.sentAt)}` : `Due ${fmtDate(q.dueAt)}`}</td>
                   <td className="p-2 text-xs text-stone-500 max-w-[260px]">{q.reason || "—"}</td>
@@ -445,13 +443,13 @@ function Audience({ contacts, reload, act }: any) {
             <tbody>
               {list.slice(0, 300).map((c: Contact) => (
                 <tr key={c.id} className="border-t border-stone-100">
-                  <td className="p-2"><p className="font-semibold text-[#2d1238]">{c.name || "—"}</p><p className="text-[11px] text-stone-400">+{c.phone}{c.email ? ` · ${c.email}` : ""}</p></td>
+                  <td className="p-2"><p className="font-semibold text-primary">{c.name || "—"}</p><p className="text-[11px] text-stone-400">+{c.phone}{c.email ? ` · ${c.email}` : ""}</p></td>
                   <td className="p-2">{c.optedOut ? <Badge tone="red">Opted out</Badge> : c.optIn ? <Badge tone="green">Subscribed</Badge> : <Badge>No consent</Badge>}{c.optInSource && <p className="text-[10px] text-stone-400 mt-0.5">via {c.optInSource}</p>}</td>
                   <td className="p-2">{c.orderCount || 0}</td>
                   <td className="p-2">₹{Math.round(c.totalSpent || 0).toLocaleString("en-IN")}</td>
                   <td className="p-2 text-right">
                     {c.optedOut ? (
-                      <Btn variant="ghost" onClick={() => { if (confirm("Only re-subscribe if she asked you to. Continue?")) act({ action: "set_optout", phone: c.phone, optedOut: false }, "Re-subscribed"); }}>Re-subscribe</Btn>
+                      <Btn variant="ghost" onClick={() => { if (confirm("Only re-subscribe if the customer asked you to. Continue?")) act({ action: "set_optout", phone: c.phone, optedOut: false }, "Re-subscribed"); }}>Re-subscribe</Btn>
                     ) : (
                       <Btn variant="danger" onClick={() => act({ action: "set_optout", phone: c.phone, optedOut: true }, "Opted out – no more messages")}>Opt out</Btn>
                     )}
@@ -467,7 +465,7 @@ function Audience({ contacts, reload, act }: any) {
         <div className="space-y-3">
           <Field label="Mobile number"><input className={inputCls} inputMode="numeric" value={add.phone} onChange={(e) => setAdd({ ...add, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} /></Field>
           <Field label="Name"><input className={inputCls} value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
-          <label className="flex items-start gap-2 text-xs text-stone-600"><input type="checkbox" className="mt-0.5 accent-[#7b2d8e]" checked={add.consent} onChange={(e) => setAdd({ ...add, consent: e.target.checked })} />She agreed to receive WhatsApp messages from Zuhi Hijabs.</label>
+          <label className="flex items-start gap-2 text-xs text-stone-600"><input type="checkbox" className="mt-0.5 accent-honey-deep" checked={add.consent} onChange={(e) => setAdd({ ...add, consent: e.target.checked })} />They agreed to receive WhatsApp messages from {BRAND.name}.</label>
           <Btn disabled={add.phone.length !== 10 || !add.consent} onClick={async () => { const r = await act({ action: "add_contact", phone: add.phone, name: add.name, consentConfirmed: add.consent }, "Customer added"); if (r) setAdd({ phone: "", name: "", consent: false }); }}><UserPlus className="w-3.5 h-3.5" /> Add customer</Btn>
         </div>
       </Card>
@@ -497,12 +495,12 @@ function RestockAlertsView({
         (r.phone && r.phone.includes(s)) ||
         (r.email && r.email.toLowerCase().includes(s)) ||
         (r.productName && r.productName.toLowerCase().includes(s)) ||
-        (r.shade && r.shade.toLowerCase().includes(s))
+        (r.variantSize && String(r.variantSize).toLowerCase().includes(s))
     );
   }, [list, q]);
 
   const handleFireAlert = async (req: any) => {
-    if (!confirm(`Send instant Restock Alert with "Shop Now" link for "${req.shade || "this shade"}" to this customer?`)) {
+    if (!confirm(`Send the back-in-stock alert for ${req.productName || "this product"}${req.variantSize ? ` (${req.variantSize})` : ""} to everyone waiting for it?`)) {
       return;
     }
     setFiringId(req.id);
@@ -513,7 +511,7 @@ function RestockAlertsView({
         body: JSON.stringify({
           action: "fire",
           productId: req.productId,
-          shade: req.shade,
+          variantSize: req.variantSize,
         }),
       });
       const data = await res.json();
@@ -551,14 +549,14 @@ function RestockAlertsView({
   return (
     <div className="space-y-4">
       <Card
-        title="Shade-Wise Restock Waiting List"
+        title="Restock waiting list"
         action={
           <div className="flex items-center gap-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 className={`${inputCls} pl-8 py-1.5 text-xs w-48 sm:w-64`}
-                placeholder="Search customer, shade, product…"
+                placeholder="Search customer, product, pack…"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
@@ -570,7 +568,7 @@ function RestockAlertsView({
         }
       >
         <p className="text-xs text-stone-500 mb-4">
-          Customers who registered to be notified the moment their preferred shade or out-of-stock hijab is available. When stock is updated in Admin &gt; Products, alerts are triggered automatically. You can also manually send alerts anytime below.
+          Customers who asked to be told when an out-of-stock product or pack size is available again. When stock is updated in Admin &gt; Products, alerts are triggered automatically. You can also manually send alerts anytime below.
         </p>
         <div className="overflow-x-auto -mx-1">
           <table className="w-full text-sm min-w-[760px]">
@@ -578,17 +576,16 @@ function RestockAlertsView({
               <tr className="text-left text-[11px] uppercase tracking-wide text-stone-400 border-b border-stone-100">
                 <th className="p-2.5">Customer & Channel</th>
                 <th className="p-2.5">Product</th>
-                <th className="p-2.5">Requested Shade</th>
-                <th className="p-2.5">Size</th>
+                <th className="p-2.5">Pack size</th>
                 <th className="p-2.5">Registered</th>
                 <th className="p-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((r) => (
-                <tr key={r.id} className="border-t border-stone-100 hover:bg-[#fff7fb]/50 transition-colors">
+                <tr key={r.id} className="border-t border-stone-100 hover:bg-honey-tint/50 transition-colors">
                   <td className="p-2.5">
-                    <p className="font-semibold text-[#2d1238]">
+                    <p className="font-semibold text-primary">
                       {r.name || "Customer"}
                     </p>
                     <div className="flex items-center gap-2 mt-0.5 text-xs text-stone-500">
@@ -599,7 +596,7 @@ function RestockAlertsView({
                       )}
                       {r.email && (
                         <span className="flex items-center gap-1 text-stone-600">
-                          <Mail className="w-3 h-3 text-[#663a8b]" /> {r.email}
+                          <Mail className="w-3 h-3 text-honey-deep" /> {r.email}
                         </span>
                       )}
                     </div>
@@ -611,25 +608,15 @@ function RestockAlertsView({
                       href={`/product/${r.productSlug}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[11px] text-[#7b2d8e] hover:underline flex items-center gap-1 mt-0.5"
+                      className="text-[11px] text-honey-deep hover:underline flex items-center gap-1 mt-0.5"
                     >
                       <span>View product</span>
                       <ExternalLink className="w-2.5 h-2.5" />
                     </a>
                   </td>
 
-                  <td className="p-2.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fbeef5] border border-[#f1d3e4] text-xs font-bold text-[#663a8b]">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full border border-black/10 shrink-0"
-                        style={{ backgroundColor: r.shadeHex || "#b1276f" }}
-                      />
-                      {r.shade || "Standard"}
-                    </span>
-                  </td>
-
                   <td className="p-2.5 text-xs text-stone-500">
-                    {r.variantSize || "Standard"}
+                    {r.variantSize || "Any pack"}
                   </td>
 
                   <td className="p-2.5 text-xs text-stone-500 whitespace-nowrap">
@@ -644,7 +631,7 @@ function RestockAlertsView({
                         busy={firingId === r.id}
                         title="Send back-in-stock alert with direct Shop Now link"
                       >
-                        <BellRing className="w-3.5 h-3.5 text-[#b1276f]" />
+                        <BellRing className="w-3.5 h-3.5 text-honey-deep" />
                         <span>Send Alert Now</span>
                       </Btn>
                       <button
@@ -664,12 +651,12 @@ function RestockAlertsView({
 
           {filtered.length === 0 && (
             <div className="py-12 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-[#fbeef5] text-[#8d2560] flex items-center justify-center mx-auto mb-3">
+              <div className="w-12 h-12 rounded-2xl bg-honey-tint text-honey-deep flex items-center justify-center mx-auto mb-3">
                 <BellRing className="w-6 h-6" />
               </div>
               <p className="text-sm font-semibold text-stone-800">No Restock Requests Waiting</p>
               <p className="text-xs text-stone-500 max-w-sm mx-auto mt-1">
-                When customers tap &ldquo;Notify Me When Available&rdquo; on any out-of-stock product or shade, they will appear here.
+                When customers tap &ldquo;Notify Me When Available&rdquo; on an out-of-stock product, they will appear here.
               </p>
             </div>
           )}

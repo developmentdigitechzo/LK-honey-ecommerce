@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { useApi } from "@/components/admin/ui";
 import { contentToBlocks, contentPlainText, toEditorHtml } from "@/lib/rich-html";
 import { RichEditor } from "./RichEditor";
+import { BRAND } from "@/config/brand";
 import {
   FileText,
   Plus,
@@ -70,22 +71,16 @@ const EMPTY_POST: BlogPost = {
   excerpt: "",
   content: "",
   featureImage: "",
-  category: "Styling Guides",
+  category: "Recipes & Uses",
   tags: [],
   status: "published",
   publishAt: new Date().toISOString(),
   metaTitle: "",
   metaDescription: "",
-  author: "Zuhi Style Editor",
+  author: BRAND.name,
 };
 
-const SUGGESTED_CATEGORIES = [
-  "Styling Guides",
-  "Fabric & Care",
-  "Eid & Festive",
-  "Trend Perspectives",
-  "Brand Stories",
-];
+const SUGGESTED_CATEGORIES = ["Recipes & Uses", "Storage & Care", "From the Farm", "Brand Stories", "News & Offers"];
 
 // Helper to calculate approximate reading time
 function getReadingTime(text: string): string {
@@ -232,7 +227,7 @@ export default function BlogAdminCMS() {
       ...editPost,
       status,
       publishAt: editPost.publishAt || new Date().toISOString(),
-      metaTitle: editPost.metaTitle || `${editPost.title} | Zuhi Hijabs`,
+      metaTitle: editPost.metaTitle || `${editPost.title} | ${BRAND.name}`,
       metaDescription: editPost.metaDescription || editPost.excerpt || editPost.title,
     };
 
@@ -272,9 +267,9 @@ export default function BlogAdminCMS() {
   const metrics = useMemo(() => {
     if (!posts) return { total: 0, styling: 0, fabric: 0, festive: 0 };
     const published = posts.filter((p) => p.status === "published" || !p.status);
-    const styling = posts.filter((p) => (p.category || "").toLowerCase().includes("styling")).length;
-    const fabric = posts.filter((p) => (p.category || "").toLowerCase().includes("fabric")).length;
-    const festive = posts.filter((p) => (p.category || "").toLowerCase().includes("festive") || (p.category || "").toLowerCase().includes("eid")).length;
+    const styling = posts.filter((p) => (p.category || "").toLowerCase().includes("recipe")).length;
+    const fabric = posts.filter((p) => (p.category || "").toLowerCase().includes("storage")).length;
+    const festive = posts.filter((p) => (p.category || "").toLowerCase().includes("farm")).length;
 
     return {
       total: published.length,
@@ -310,7 +305,7 @@ export default function BlogAdminCMS() {
               <FileText className="w-3.5 h-3.5 text-amber-600" />
               <span>Content Management System</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#2d1238] tracking-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-primary tracking-tight">
               Blog Posts &amp; Publishing CMS
             </h1>
             <p className="text-xs sm:text-sm text-stone-500 mt-1 max-w-2xl">
@@ -335,7 +330,7 @@ export default function BlogAdminCMS() {
                   formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }, 50);
               }}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2d1238] hover:bg-[#1a0821] text-white text-xs sm:text-sm font-bold transition-all shadow-md cursor-pointer hover:shadow-lg"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ink hover:bg-ink text-white text-xs sm:text-sm font-bold transition-all shadow-md cursor-pointer hover:shadow-lg"
             >
               <Plus className="w-4 h-4" />
               <span>Write New Article</span>
@@ -358,11 +353,11 @@ export default function BlogAdminCMS() {
                   <FileEdit className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-base sm:text-lg font-bold text-[#2d1238]">
+                  <h2 className="text-base sm:text-lg font-bold text-primary">
                     {editPost.id ? "Edit Article" : "Create & Publish New Article"}
                   </h2>
                   <p className="text-[11px] text-stone-400">
-                    Fill in details below to publish directly to the Zuhi Style Journal.
+                    Fill in the details below to publish to the LK Honey blog.
                   </p>
                 </div>
               </div>
@@ -371,7 +366,7 @@ export default function BlogAdminCMS() {
                   type="button"
                   onClick={handleAiDraftBlog}
                   disabled={busy !== ""}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#7b2d8e] to-[#b1276f] text-white text-xs font-bold shadow-xs hover:opacity-95 disabled:opacity-60 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-honey to-honey-deep text-white text-xs font-bold shadow-xs hover:opacity-95 disabled:opacity-60 transition cursor-pointer"
                 >
                   {busy === "ai-draft" ? (
                     <>
@@ -406,8 +401,8 @@ export default function BlogAdminCMS() {
                   type="text"
                   value={editPost.title}
                   onChange={(e) => handleTitleChange(e.target.value)}
-                  placeholder="e.g. Essential Silk & Satin Care Guide"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                  placeholder="e.g. How to store honey so it stays fresh"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
                 />
               </div>
 
@@ -421,8 +416,8 @@ export default function BlogAdminCMS() {
                     list="category-suggestions"
                     value={editPost.category}
                     onChange={(e) => setEditPost({ ...editPost, category: e.target.value })}
-                    placeholder="e.g. Styling Guides, Fabric Care"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                    placeholder="e.g. Recipes & Uses"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
                   />
                   <datalist id="category-suggestions">
                     {categories.map((c) => (
@@ -443,8 +438,8 @@ export default function BlogAdminCMS() {
                     setIsSlugCustomized(true);
                     setEditPost({ ...editPost, slug: e.target.value });
                   }}
-                  placeholder="e.g. essential-silk-satin-care-guide"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm font-mono text-stone-700 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                  placeholder="e.g. how-to-store-honey"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm font-mono text-stone-700 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
                 />
               </div>
             </div>
@@ -465,7 +460,7 @@ export default function BlogAdminCMS() {
                       publishAt: val ? new Date(val).toISOString() : new Date().toISOString(),
                     });
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
                 />
               </div>
             </div>
@@ -486,7 +481,7 @@ export default function BlogAdminCMS() {
                   value={editPost.featureImage}
                   onChange={(e) => setEditPost({ ...editPost, featureImage: e.target.value })}
                   placeholder="https://... or /uploads/... or upload file"
-                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
                 />
                 <button
                   type="button"
@@ -546,20 +541,20 @@ export default function BlogAdminCMS() {
                 value={editPost.excerpt}
                 onChange={(e) => setEditPost({ ...editPost, excerpt: e.target.value })}
                 placeholder="Provide a brief compelling summary displayed on article cards..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
               />
             </div>
 
             {/* =========================================================================
                 SEO METADATA CONTAINER (with Google Search Snippet Preview)
                 ========================================================================= */}
-            <div className="bg-[#faf8f7] border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="bg-honey-tint border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-stone-200/70 pb-3">
                 <div className="flex items-center gap-1.5">
                   <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold flex items-center justify-center">
                     @
                   </span>
-                  <span className="text-xs sm:text-sm font-bold text-[#2d1238]">
+                  <span className="text-xs sm:text-sm font-bold text-primary">
                     Search Engine Optimization (SEO Metadata)
                   </span>
                 </div>
@@ -585,8 +580,8 @@ export default function BlogAdminCMS() {
                     type="text"
                     value={editPost.metaTitle || ""}
                     onChange={(e) => setEditPost({ ...editPost, metaTitle: e.target.value })}
-                    placeholder={`Default: ${editPost.title || "Article Title"} | Zuhi Hijabs`}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                    placeholder={`Default: ${editPost.title || "Article title"} | ${BRAND.name}`}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
                   />
                   <p className="text-[11px] text-stone-400 mt-1">Recommended: 50–60 characters</p>
                 </div>
@@ -607,7 +602,7 @@ export default function BlogAdminCMS() {
                     value={editPost.metaDescription || ""}
                     onChange={(e) => setEditPost({ ...editPost, metaDescription: e.target.value })}
                     placeholder="Default: Auto-populates from Short Summary / Excerpt..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+                    className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
                   />
                   <p className="text-[11px] text-stone-400 mt-1">Recommended: 150–160 characters</p>
                 </div>
@@ -619,15 +614,15 @@ export default function BlogAdminCMS() {
                   Google Search Snippet Preview
                 </p>
                 <h3 className="text-base sm:text-lg font-medium text-[#1a0dab] hover:underline cursor-pointer leading-snug">
-                  {editPost.metaTitle || (editPost.title ? `${editPost.title} | Zuhi Hijabs` : "Article Title | Zuhi Hijabs")}
+                  {editPost.metaTitle || (editPost.title ? `${editPost.title} | ${BRAND.name}` : `Article title | ${BRAND.name}`)}
                 </h3>
                 <p className="text-[#006621] text-xs font-mono mt-0.5">
-                  https://zuhihijabs.in/blog/{editPost.slug || "article-slug"}
+                  {BRAND.siteUrl.replace(/^https?:\/\//, "")}/blog/{editPost.slug || "article-slug"}
                 </p>
                 <p className="text-xs text-stone-600 mt-1 line-clamp-2 leading-relaxed">
                   {editPost.metaDescription ||
                     editPost.excerpt ||
-                    "Compelling article summary and styling guide for modest fashion queens..."}
+                    "A short summary of the article for search results."}
                 </p>
               </div>
             </div>
@@ -667,7 +662,7 @@ export default function BlogAdminCMS() {
                   type="button"
                   onClick={() => handleSave("published")}
                   disabled={busy !== ""}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#2d1238] hover:bg-[#1a0821] text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-ink hover:bg-ink text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
                 >
                   {busy === "published" ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -696,7 +691,7 @@ export default function BlogAdminCMS() {
 
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs">
             <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-              Styling Guides
+              Recipes &amp; Uses
             </p>
             <p className="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-2">
               {metrics.styling}
@@ -705,16 +700,16 @@ export default function BlogAdminCMS() {
 
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs">
             <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-              Fabric &amp; Care
+              Storage &amp; Care
             </p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-[#7b2d8e] mt-2">
+            <p className="text-2xl sm:text-3xl font-extrabold text-honey-deep mt-2">
               {metrics.fabric}
             </p>
           </div>
 
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs">
             <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-              Eid &amp; Festive
+              From the Farm
             </p>
             <p className="text-2xl sm:text-3xl font-extrabold text-stone-800 mt-2">
               {metrics.festive}
@@ -732,7 +727,7 @@ export default function BlogAdminCMS() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search article title, category, author..."
-            className="w-full pl-11 pr-4 py-3 rounded-2xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 shadow-2xs transition-all"
+            className="w-full pl-11 pr-4 py-3 rounded-2xl border border-stone-200 bg-white text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 shadow-2xs transition-all"
           />
           {searchQuery && (
             <button
@@ -776,20 +771,20 @@ export default function BlogAdminCMS() {
                 return (
                   <div
                     key={post.id || post.slug}
-                    className="grid grid-cols-12 gap-4 px-5 py-4 items-center hover:bg-[#faf7f9]/60 transition-colors"
+                    className="grid grid-cols-12 gap-4 px-5 py-4 items-center hover:bg-honey-tint/60 transition-colors"
                   >
                     {/* Column 1: Image Thumbnail + Title + Excerpt */}
                     <div className="col-span-12 sm:col-span-4 flex items-center gap-3.5 min-w-0">
                       <div className="w-16 h-12 rounded-lg bg-stone-100 border border-stone-200/80 overflow-hidden shrink-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={post.featureImage || "/images/zuhi/cat-modal-hijabs.svg"}
+                          src={post.featureImage || BRAND.logo.badge}
                           alt={post.title}
                           className="w-full h-full object-cover"
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-bold text-sm text-[#2d1238] hover:text-[#7b2d8e] transition-colors truncate">
+                        <h3 className="font-bold text-sm text-primary hover:text-honey-deep transition-colors truncate">
                           {post.title}
                         </h3>
                         <p className="text-xs text-stone-400 truncate mt-0.5">
@@ -866,15 +861,15 @@ export default function BlogAdminCMS() {
               {/* Modal Header */}
               <div className="flex items-center justify-between px-6 py-4 border-b border-stone-100">
                 <div className="flex items-center gap-2">
-                  <Eye className="w-4 h-4 text-[#7b2d8e]" />
-                  <span className="text-sm font-bold text-[#2d1238]">Article Live Preview</span>
+                  <Eye className="w-4 h-4 text-honey-deep" />
+                  <span className="text-sm font-bold text-primary">Article Live Preview</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <a
                     href={`/blog/${previewPost.slug}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#7b2d8e] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-honey-deep hover:underline"
                   >
                     Open in new tab <ExternalLink className="w-3 h-3" />
                   </a>
@@ -904,15 +899,15 @@ export default function BlogAdminCMS() {
                   <span className="inline-flex items-center px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/80 font-bold text-[11px] uppercase tracking-wider mb-2">
                     {previewPost.category}
                   </span>
-                  <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2d1238] leading-tight">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold text-primary leading-tight">
                     {previewPost.title}
                   </h1>
                   <p className="text-xs text-stone-400 mt-2">
-                    Published {formatDisplayDate(previewPost.publishAt)} · {getReadingTime(previewPost.content)} · By {previewPost.author || "Zuhi Style Editor"}
+                    Published {formatDisplayDate(previewPost.publishAt)} · {getReadingTime(previewPost.content)} · By {previewPost.author || BRAND.name}
                   </p>
                 </div>
 
-                <div className="border-t border-stone-100 pt-6 zuhi-prose text-stone-700">
+                <div className="border-t border-stone-100 pt-6 lk-prose text-stone-700">
                   {contentToBlocks(previewPost.content || "").map((b, idx) =>
                     b.type === "html" ? (
                       <div key={idx} dangerouslySetInnerHTML={{ __html: b.html }} />
@@ -933,7 +928,7 @@ export default function BlogAdminCMS() {
               <div className="px-6 py-4 bg-stone-50 border-t border-stone-100 flex justify-end">
                 <button
                   onClick={() => setPreviewPost(null)}
-                  className="px-5 py-2 rounded-xl bg-[#2d1238] text-white text-xs font-bold cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-ink text-white text-xs font-bold cursor-pointer"
                 >
                   Close Preview
                 </button>

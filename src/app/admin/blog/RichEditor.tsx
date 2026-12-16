@@ -300,7 +300,7 @@ export function RichEditor({ value, onChange, say }: Props) {
                 type="button"
                 onClick={() => setMode(m)}
                 className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                  mode === m ? "bg-[#2d1238] text-white shadow-2xs" : "text-stone-600 hover:text-stone-900"
+                  mode === m ? "bg-ink text-white shadow-2xs" : "text-stone-600 hover:text-stone-900"
                 }`}
               >
                 {m === "text" ? "Text" : "HTML"}
@@ -373,7 +373,7 @@ export function RichEditor({ value, onChange, say }: Props) {
         <div className="relative">
           {empty && (
             <p className="absolute left-5 top-5 text-sm text-stone-400 pointer-events-none select-none">
-              Write your styling guide, fabric tips or brand story here…
+              Write your recipe, storage tips or farm story here…
             </p>
           )}
           <div
@@ -388,7 +388,7 @@ export function RichEditor({ value, onChange, say }: Props) {
             onFocus={onEditorFocus}
             onPaste={onPaste}
             onBlur={emit}
-            className="zuhi-prose zuhi-editor w-full min-h-[340px] max-h-[640px] overflow-y-auto p-5 rounded-b-xl border border-stone-200 border-t-0 bg-white text-stone-800 focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+            className="lk-prose lk-editor w-full min-h-[340px] max-h-[640px] overflow-y-auto p-5 rounded-b-xl border border-stone-200 border-t-0 bg-white text-stone-800 focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
           />
         </div>
       ) : (
@@ -401,7 +401,7 @@ export function RichEditor({ value, onChange, say }: Props) {
           }}
           spellCheck={false}
           placeholder="<p>HTML of your article…</p>"
-          className="w-full p-4 rounded-b-xl border border-stone-200 border-t-0 bg-white font-mono text-xs sm:text-sm text-stone-800 leading-relaxed focus:outline-none focus:border-[#7b2d8e] focus:ring-2 focus:ring-[#7b2d8e]/15 transition-all"
+          className="w-full p-4 rounded-b-xl border border-stone-200 border-t-0 bg-white font-mono text-xs sm:text-sm text-stone-800 leading-relaxed focus:outline-none focus:border-honey-deep focus:ring-2 focus:ring-honey/15 transition-all"
         />
       )}
     </div>

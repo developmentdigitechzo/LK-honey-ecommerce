@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { req, call, quiet, customer } = require("./_helpers.cjs");
+const { req, call, quiet, customer } = require("./helpers/bughunt.cjs");
 const session = require("@/lib/session");
 
 const EUC = "lk-eucalyptus-honey";

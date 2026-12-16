@@ -66,8 +66,8 @@ export default function PopupsAdmin() {
         }
       >
         <div className="rounded-xl overflow-hidden border border-stone-200 mb-4">
-          <div className="bg-gradient-to-r from-[#663a8b] via-[#8d2560] to-[#b1276f] text-white text-center text-xs font-medium py-2 px-3">
-            ✿ {anns?.find((a) => a.active)?.text || "Free Shipping on 10+ Hijabs | Premium Hijab Boutique (default – add messages below)"} ✿
+          <div className="bg-gradient-to-r from-honey-deep via-honey-deep to-honey-deep text-white text-center text-xs font-medium py-2 px-3">
+            {anns?.find((a) => a.active)?.text || "No active message yet. Add one below."}
           </div>
           <p className="text-[11px] text-stone-400 px-3 py-1.5 bg-stone-50">Live preview · {anns?.filter((a) => a.active).length || 0} active message(s)</p>
         </div>
@@ -75,8 +75,8 @@ export default function PopupsAdmin() {
           {anns?.map((a, i) => (
             <li key={a.id} className="py-2.5 flex flex-wrap items-center gap-3">
               <div className="flex flex-col">
-                <button aria-label="Move up" onClick={() => move(i, -1)} className="p-0.5 text-stone-400 hover:text-[#7b2d8e]"><ArrowUp className="w-3.5 h-3.5" /></button>
-                <button aria-label="Move down" onClick={() => move(i, 1)} className="p-0.5 text-stone-400 hover:text-[#7b2d8e]"><ArrowDown className="w-3.5 h-3.5" /></button>
+                <button aria-label="Move up" onClick={() => move(i, -1)} className="p-0.5 text-stone-400 hover:text-honey-deep"><ArrowUp className="w-3.5 h-3.5" /></button>
+                <button aria-label="Move down" onClick={() => move(i, 1)} className="p-0.5 text-stone-400 hover:text-honey-deep"><ArrowDown className="w-3.5 h-3.5" /></button>
               </div>
               <input className={`${inputCls} flex-1 min-w-[220px]`} defaultValue={a.text} maxLength={140} onBlur={(e) => e.target.value !== a.text && saveAnn({ ...a, text: e.target.value }, "Message updated")} aria-label="Message text" />
               <input className={`${inputCls} !w-44`} placeholder="Link (optional)" defaultValue={a.link || ""} onBlur={(e) => e.target.value !== (a.link || "") && saveAnn({ ...a, link: e.target.value || undefined }, "Link updated")} aria-label="Link" />
@@ -87,14 +87,14 @@ export default function PopupsAdmin() {
           ))}
         </ul>
         <div className="flex flex-wrap gap-2 mt-3">
-          <input className={`${inputCls} flex-1 min-w-[220px]`} maxLength={140} placeholder="New message, e.g. Eid Edit is live – 12 new satin shades" value={newAnn.text} onChange={(e) => setNewAnn({ ...newAnn, text: e.target.value })} />
-          <input className={`${inputCls} !w-44`} placeholder="/category/satin-collection" value={newAnn.link} onChange={(e) => setNewAnn({ ...newAnn, link: e.target.value })} />
+          <input className={`${inputCls} flex-1 min-w-[220px]`} maxLength={140} placeholder="New message, e.g. Fresh batch of honey now in stock" value={newAnn.text} onChange={(e) => setNewAnn({ ...newAnn, text: e.target.value })} />
+          <input className={`${inputCls} !w-44`} placeholder="/shop (optional link)" value={newAnn.link} onChange={(e) => setNewAnn({ ...newAnn, link: e.target.value })} />
           <Btn disabled={newAnn.text.trim().length < 3} onClick={async () => { const r = await saveAnn({ text: newAnn.text, link: newAnn.link || undefined, active: true }, "Message added"); if (r) setNewAnn({ text: "", link: "" }); }}><Plus className="w-3.5 h-3.5" /> Add</Btn>
         </div>
       </Card>
 
       <div className="flex items-center justify-between mt-6 mb-3">
-        <h2 className="text-sm font-bold text-[#2d1238]">Popups</h2>
+        <h2 className="text-sm font-bold text-primary">Popups</h2>
         <Btn onClick={() => setEdit({ ...defaults })}><Plus className="w-3.5 h-3.5" /> New popup</Btn>
       </div>
       {popups && popups.length === 0 && <Card><p className="text-sm text-stone-500 text-center py-4">No popups yet. Start with the ready-made “WhatsApp welcome offer”.</p></Card>}
@@ -104,14 +104,14 @@ export default function PopupsAdmin() {
           return (
             <div key={p.id} className="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 flex flex-col gap-3">
               <div className="flex items-start justify-between gap-2">
-                <div><p className="font-bold text-[#2d1238] text-sm">{p.name}</p><p className="text-[11px] text-stone-500">{TYPE_LABEL[p.type]} · {TRIGGER_LABEL(p)} · {p.pages} pages</p></div>
+                <div><p className="font-bold text-primary text-sm">{p.name}</p><p className="text-[11px] text-stone-500">{TYPE_LABEL[p.type]} · {TRIGGER_LABEL(p)} · {p.pages} pages</p></div>
                 <Toggle on={p.active} label={`${p.name} live`} onChange={(v) => savePopup({ ...p, active: v }, v ? "Popup is live" : "Popup paused")} />
               </div>
               <div className="flex gap-2">{p.active ? <Badge tone="green">Live</Badge> : <Badge>Paused</Badge>}{p.endAt && <Badge tone="blue">until {new Date(p.endAt).toLocaleDateString("en-IN")}</Badge>}</div>
               <div className="grid grid-cols-3 text-center bg-stone-50 rounded-xl py-2">
-                <div><p className="font-bold text-[#2d1238]">{p.views}</p><p className="text-[10px] text-stone-400">Views</p></div>
-                <div><p className="font-bold text-[#2d1238]">{p.conversions}</p><p className="text-[10px] text-stone-400">{p.type === "whatsapp_optin" ? "Opt-ins" : "Clicks"}</p></div>
-                <div><p className="font-bold text-[#2d1238]">{rate}%</p><p className="text-[10px] text-stone-400">Rate</p></div>
+                <div><p className="font-bold text-primary">{p.views}</p><p className="text-[10px] text-stone-400">Views</p></div>
+                <div><p className="font-bold text-primary">{p.conversions}</p><p className="text-[10px] text-stone-400">{p.type === "whatsapp_optin" ? "Opt-ins" : "Clicks"}</p></div>
+                <div><p className="font-bold text-primary">{rate}%</p><p className="text-[10px] text-stone-400">Rate</p></div>
               </div>
               <div className="flex gap-2 justify-end mt-auto">
                 <Btn variant="danger" onClick={async () => { if (confirm("Delete this popup?")) { await call(`/api/admin/popups?id=${p.id}`, { method: "DELETE" }); load(); } }}>Delete</Btn>
@@ -141,13 +141,13 @@ function PopupEditor({ p: init, onClose, onSave, busy }: any) {
       <div className="w-full max-w-4xl max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-stone-200 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 bg-stone-50/70 shrink-0">
-          <h3 className="text-base font-bold text-[#2d1238]">
+          <h3 className="text-base font-bold text-primary">
             {init.id ? "Edit popup" : "New popup"}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-stone-400 hover:text-[#2d1238] hover:bg-stone-200/60 transition cursor-pointer"
+            className="p-2 rounded-xl text-stone-400 hover:text-primary hover:bg-stone-200/60 transition cursor-pointer"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
@@ -158,21 +158,21 @@ function PopupEditor({ p: init, onClose, onSave, busy }: any) {
         <div className="p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Live Preview */}
           <div className="lg:col-span-5 lg:sticky lg:top-0">
-            <div className="rounded-2xl bg-[#f4e6ef] p-5 border border-[#e7d0e0]">
+            <div className="rounded-2xl bg-honey-tint p-5 border border-border">
               <div className="bg-white rounded-2xl p-6 shadow-md">
-                <div className="w-10 h-10 rounded-full bg-[#fbeef5] text-[#b1276f] flex items-center justify-center mb-3">
+                <div className="w-10 h-10 rounded-full bg-honey-tint text-honey-deep flex items-center justify-center mb-3">
                   <Gift className="w-5 h-5" />
                 </div>
-                <p className="font-serif text-lg font-bold text-[#2d1238] leading-tight">
+                <p className="font-serif text-lg font-bold text-primary leading-tight">
                   {p.title || "Headline"}
                 </p>
-                <p className="text-xs text-[#5b4560] mt-1.5 leading-relaxed">{p.text}</p>
+                <p className="text-xs text-secondary mt-1.5 leading-relaxed">{p.text}</p>
                 {p.type === "whatsapp_optin" && (
                   <div className="mt-3 h-9 rounded-lg border border-stone-200 text-xs text-stone-400 flex items-center px-3">
                     +91 WhatsApp number
                   </div>
                 )}
-                <div className="mt-3 h-9 rounded-full bg-[#663a8b] text-white text-xs font-semibold flex items-center justify-center">
+                <div className="mt-3 h-9 rounded-full bg-ink-soft text-white text-xs font-semibold flex items-center justify-center">
                   {p.buttonText || "Button"}
                 </div>
               </div>
@@ -220,7 +220,7 @@ function PopupEditor({ p: init, onClose, onSave, busy }: any) {
             </select>
           </Field>
         </div>
-        {p.pages === "custom" && <Field label="Paths (comma separated)" hint="e.g. /blog, /category/satin-collection"><input className={inputCls} value={p.customPaths || ""} onChange={(e) => set("customPaths", e.target.value)} /></Field>}
+        {p.pages === "custom" && <Field label="Paths (comma separated)" hint="e.g. /blog, /shop"><input className={inputCls} value={p.customPaths || ""} onChange={(e) => set("customPaths", e.target.value)} /></Field>}
         <Field label="Show again after (days)" hint="0 = once per visit"><input type="number" min={0} className={inputCls} value={p.frequencyDays} onChange={(e) => set("frequencyDays", Number(e.target.value))} /></Field>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Start (optional)"><input type="datetime-local" className={inputCls} value={toLocalInput(p.startAt)} onChange={(e) => set("startAt", fromLocalInput(e.target.value))} /></Field>

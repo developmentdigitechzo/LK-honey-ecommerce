@@ -83,6 +83,10 @@ export interface SessionPayload {
   email?: string;
   adminRole?: AdminRole; // admin sessions only; missing on older tokens = super_admin
   name?: string;
+  /** Admin sessions: token version of the account (see admin-guard.ts). Missing = 0. */
+  tv?: number;
+  /** Customer sessions: the customer's sessionVersion when the token was issued. Missing = 0. */
+  sv?: number;
   exp: number; // unix seconds
 }
 
@@ -92,7 +96,7 @@ export function createToken(
   role: SessionPayload["role"],
   sub: string,
   email?: string,
-  extra?: { adminRole?: AdminRole; name?: string }
+  extra?: { adminRole?: AdminRole; name?: string; tv?: number; sv?: number }
 ): string {
   const ttl = role === "admin" ? ADMIN_TTL_SECONDS : CUSTOMER_TTL_SECONDS;
   const payload: SessionPayload = {

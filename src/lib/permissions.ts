@@ -53,6 +53,8 @@ const API_RULES: [string, Section][] = [
   ["/api/admin/announcements", "marketing"],
   ["/api/admin/broadcasts", "marketing"],
   ["/api/admin/ai", "blog"], // AI writer is used by marketing and blog; both roles that have either may use it
+  ["/api/admin/ai-image", "catalog"], // AI product image helper (product editor)
+  ["/api/notify-me", "marketing"], // back-in-stock list (GET/DELETE) and manual "fire"; public POST sign-up bypasses this
   ["/api/admin/blog", "blog"],
   ["/api/admin/team", "team"],
   ["/api/admin/audit", "team"],

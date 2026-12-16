@@ -92,7 +92,10 @@ test("rate limit key uses the right-most trusted proxy hop, not the spoofable fi
   process.env.TRUSTED_PROXY_HOPS = "2";
   assert.equal(clientIp(req({ "x-forwarded-for": "6.6.6.6, 203.0.113.7, 10.0.0.1" })), "203.0.113.7");
   delete process.env.TRUSTED_PROXY_HOPS;
+  // HIGH-2: x-real-ip is only believed when TRUST_X_REAL_IP=1 (see tests/regression-security.test.cjs)
+  process.env.TRUST_X_REAL_IP = "1";
   assert.equal(clientIp(req({ "x-real-ip": "198.51.100.2", "x-forwarded-for": "6.6.6.6" })), "198.51.100.2");
+  delete process.env.TRUST_X_REAL_IP;
 });
 
 test("uploads: type from magic bytes; SVG, HTML and oversized files are rejected", () => {

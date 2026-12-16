@@ -39,6 +39,7 @@ const PUBLIC_POST = [
   "/api/customers", // sign-up
   "/api/customers/login",
   "/api/customers/logout",
+  "/api/customers/cart", // signed-in customer's cart sync (customer session checked in route)
   "/api/customers/forgot",
   "/api/customers/reset",
   "/api/contact",

@@ -3,8 +3,11 @@ import fs from "fs";
 import path from "path";
 import type { Order, OrderStatus, PaymentStatus } from "@/types";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "@/types";
+import type { PoolClient } from "pg";
 import { getDbPool, withTransaction } from "./db";
 import { dataDir } from "./data-dir";
+import { readJsonFileStrict } from "./json-file";
+import { kvGet, kvPut } from "./kv-store";
 import { fmtOrderDate } from "./time";
 
 /**
@@ -75,21 +78,19 @@ export function mapDbRowToOrder(o: any, items: any[] = []): Order {
     razorpayPaymentId: o.razorpay_payment_id || undefined,
     needsReview: Boolean(o.needs_review) || undefined,
     reviewReason: o.review_reason || undefined,
+    ...(o.customer_id ? { customerId: String(o.customer_id) } : {}),
+    ...(o.stock_deducted === true || o.stock_deducted === false ? { stockDeducted: o.stock_deducted } : {}),
+    ...(o.idempotency_key ? { idempotencyKey: String(o.idempotency_key) } : {}),
   };
 }
 
 /* ------------------------------------------------------------- JSON fallback */
 
+/** Reads the JSON order file. A corrupted file throws (never treated as empty, so it is never overwritten). */
 export function getCustomOrders(): Order[] {
-  try {
-    const f = fileOf();
-    if (!fs.existsSync(f)) return [];
-    const list = JSON.parse(fs.readFileSync(f, "utf-8") || "[]");
-    return Array.isArray(list) ? list : [];
-  } catch (err: any) {
-    console.error("Error reading orders file:", err?.message);
-    return [];
-  }
+  const list = readJsonFileStrict<unknown>(fileOf(), []);
+  if (!Array.isArray(list)) throw new Error(`Orders file ${fileOf()} does not contain a list.`);
+  return list as Order[];
 }
 
 export function saveCustomOrders(orders: Order[]): void {
@@ -149,6 +150,79 @@ export async function getOrderByRazorpayId(razorpayOrderId: string): Promise<Ord
   return getCustomOrders().find((o) => o.razorpayOrderId === razorpayOrderId) || null;
 }
 
+/** Orders of one customer account: matched by customer id, or by the account's email (exact, case-insensitive). */
+export async function getOrdersForCustomer(customerId: string, email: string): Promise<Order[]> {
+  const e = String(email || "").trim().toLowerCase();
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query(
+      "SELECT * FROM orders WHERE customer_id = $1 OR ($2 <> '' AND LOWER(customer_email) = $2) ORDER BY created_at DESC LIMIT 200",
+      [customerId, e]
+    );
+    if (!res.rows.length) return [];
+    const ids = res.rows.map((r: any) => r.id);
+    const items = await pool.query("SELECT * FROM order_items WHERE order_id = ANY($1::text[]) ORDER BY id ASC", [ids]);
+    const byOrder: Record<string, any[]> = {};
+    for (const it of items.rows) (byOrder[it.order_id] ||= []).push(it);
+    return res.rows.map((row: any) => mapDbRowToOrder(row, byOrder[row.id] || []));
+  }
+  return getAllOrders().filter(
+    (o) => (o.customerId && o.customerId === customerId) || (!!e && (o.customer?.email || "").trim().toLowerCase() === e)
+  );
+}
+
+export async function getOrderByIdempotencyKey(key: string): Promise<Order | null> {
+  if (!key) return null;
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query("SELECT id FROM orders WHERE idempotency_key = $1 LIMIT 1", [key]);
+    return res.rows[0] ? getOrderByIdFromDb(res.rows[0].id) : null;
+  }
+  return getCustomOrders().find((o) => o.idempotencyKey === key) || null;
+}
+
+/** Cash-on-delivery orders of this phone (last 10 digits) that are still open and unpaid. */
+export async function countOpenUnpaidCodOrders(phone: string): Promise<number> {
+  const digits = String(phone || "").replace(/\D/g, "").slice(-10);
+  if (digits.length !== 10) return 0;
+  const pool = getDbPool();
+  if (pool) {
+    const res = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM orders
+       WHERE RIGHT(REGEXP_REPLACE(COALESCE(customer_phone, ''), '\\D', '', 'g'), 10) = $1
+         AND payment_method = 'Cash on Delivery' AND payment_status = 'Pending'
+         AND order_status NOT IN ('Delivered', 'Cancelled')`,
+      [digits]
+    );
+    return res.rows[0]?.n || 0;
+  }
+  return getCustomOrders().filter(
+    (o) =>
+      (o.customer?.phone || "").replace(/\D/g, "").slice(-10) === digits &&
+      o.paymentMethod === "Cash on Delivery" &&
+      o.paymentStatus === "Pending" &&
+      o.status !== "Delivered" &&
+      o.status !== "Cancelled"
+  ).length;
+}
+
+/* ------------------------------------------------------------- tombstones */
+// An order deleted by an admin must never be re-created by a late webhook / verify-payment retry.
+const TOMBSTONES = "deleted_orders";
+
+export async function isRazorpayOrderTombstoned(razorpayOrderId: string): Promise<boolean> {
+  if (!razorpayOrderId) return false;
+  return !!(await kvGet(TOMBSTONES, `rzp:${razorpayOrderId}`.slice(0, 120)));
+}
+
+async function writeTombstone(order: Order): Promise<void> {
+  const at = new Date().toISOString();
+  await kvPut(TOMBSTONES, { id: `order:${order.id}`.slice(0, 120), orderId: order.id, at });
+  if (order.razorpayOrderId) {
+    await kvPut(TOMBSTONES, { id: `rzp:${order.razorpayOrderId}`.slice(0, 120), orderId: order.id, at });
+  }
+}
+
 /* ------------------------------------------------------------------- writes */
 
 export type NewOrder = Omit<Order, "id" | "date" | "createdAt"> & { id?: string };
@@ -157,17 +231,18 @@ export type NewOrder = Omit<Order, "id" | "date" | "createdAt"> & { id?: string 
  * Inserts an order. When `razorpayOrderId` is set and an order for it already exists, nothing is inserted
  * and `{ created: false, order: existing }` is returned (idempotent per payment).
  */
-export async function insertOrderOnce(data: NewOrder): Promise<{ created: boolean; order: Order }> {
-  const id = data.id || newOrderId();
-  const pool = getDbPool();
-  if (pool) {
-    const result = await withTransaction(async (client) => {
-      const res = await client.query(
+/**
+ * Postgres insert of one order + items on the given transaction client.
+ * Returns null on a conflict (same Razorpay order id or idempotency key already has an order).
+ */
+export async function insertOrderRow(client: PoolClient, id: string, data: NewOrder): Promise<Order | null> {
+  const res = await client.query(
         `INSERT INTO orders (
            id, customer_name, customer_email, customer_phone, shipping_address, shipping_state, shipping_city, shipping_pincode,
            subtotal, delivery_charge, discount, total_amount, payment_method, payment_status, order_status, notes,
-           coupon_code, razorpay_order_id, razorpay_payment_id, needs_review, review_reason
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+           coupon_code, razorpay_order_id, razorpay_payment_id, needs_review, review_reason,
+           customer_id, stock_deducted, idempotency_key
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
          ON CONFLICT DO NOTHING
          RETURNING *`,
         [
@@ -192,9 +267,12 @@ export async function insertOrderOnce(data: NewOrder): Promise<{ created: boolea
           data.razorpayPaymentId || null,
           Boolean(data.needsReview),
           data.reviewReason || null,
+          data.customerId || null,
+          typeof data.stockDeducted === "boolean" ? data.stockDeducted : null,
+          data.idempotencyKey || null,
         ]
       );
-      if (!res.rows[0]) return null; // conflict: this payment already has an order
+      if (!res.rows[0]) return null; // conflict: this payment / idempotency key already has an order
       const items: any[] = [];
       for (const it of data.items) {
         const r = await client.query(
@@ -205,19 +283,35 @@ export async function insertOrderOnce(data: NewOrder): Promise<{ created: boolea
         items.push(r.rows[0]);
       }
       return mapDbRowToOrder(res.rows[0], items);
-    });
+}
+
+/** The order that already holds this Razorpay order id / idempotency key (after an insert conflict). */
+export async function findConflictingOrder(data: NewOrder): Promise<Order | null> {
+  return (
+    (data.razorpayOrderId ? await getOrderByRazorpayId(data.razorpayOrderId) : null) ||
+    (data.idempotencyKey ? await getOrderByIdempotencyKey(data.idempotencyKey) : null)
+  );
+}
+
+export async function insertOrderOnce(data: NewOrder): Promise<{ created: boolean; order: Order }> {
+  const id = data.id || newOrderId();
+  const pool = getDbPool();
+  if (pool) {
+    const result = await withTransaction((client) => insertOrderRow(client, id, data));
     if (result) return { created: true, order: result };
-    const existing = data.razorpayOrderId ? await getOrderByRazorpayId(data.razorpayOrderId) : null;
+    const existing = await findConflictingOrder(data);
     if (!existing) throw new Error("Order could not be saved (id conflict).");
     return { created: false, order: existing };
   }
 
   return withFileLock(() => {
     const all = getCustomOrders();
-    if (data.razorpayOrderId) {
-      const dup = all.find((o) => o.razorpayOrderId === data.razorpayOrderId);
-      if (dup) return { created: false, order: dup };
-    }
+    const dup = all.find(
+      (o) =>
+        (data.razorpayOrderId && o.razorpayOrderId === data.razorpayOrderId) ||
+        (data.idempotencyKey && o.idempotencyKey === data.idempotencyKey)
+    );
+    if (dup) return { created: false, order: dup };
     const now = new Date();
     const order: Order = { ...data, id, date: fmtOrderDate(now), createdAt: now.getTime() } as Order;
     all.unshift(order);
@@ -236,7 +330,7 @@ export async function updateOrderStatusInDb(
   status?: OrderStatus,
   paymentStatus?: PaymentStatus,
   tracking?: { trackingId?: string; trackingCourier?: string },
-  extra?: { needsReview?: boolean; reviewReason?: string; notes?: string }
+  extra?: { needsReview?: boolean; reviewReason?: string; notes?: string; stockDeducted?: boolean; sideEffectsDone?: boolean }
 ): Promise<Order | null> {
   if (status && !(ORDER_STATUSES as readonly string[]).includes(status)) throw new Error("Invalid order status.");
   if (paymentStatus && !(PAYMENT_STATUSES as readonly string[]).includes(paymentStatus)) throw new Error("Invalid payment status.");
@@ -257,6 +351,7 @@ export async function updateOrderStatusInDb(
     if (extra?.needsReview !== undefined) add("needs_review", extra.needsReview);
     if (extra?.reviewReason !== undefined) add("review_reason", extra.reviewReason || null);
     if (extra?.notes !== undefined) add("notes", extra.notes || null);
+    if (extra?.stockDeducted !== undefined) add("stock_deducted", extra.stockDeducted);
     if (!sets.length) return existing;
     await pool.query(`UPDATE orders SET ${sets.join(", ")}, updated_at = NOW() WHERE id = $1`, values);
     return getOrderByIdFromDb(existing.id);
@@ -273,6 +368,8 @@ export async function updateOrderStatusInDb(
     if (extra?.needsReview !== undefined) o.needsReview = extra.needsReview || undefined;
     if (extra?.reviewReason !== undefined) o.reviewReason = extra.reviewReason || undefined;
     if (extra?.notes !== undefined) o.notes = extra.notes || undefined;
+    if (extra?.stockDeducted !== undefined) o.stockDeducted = extra.stockDeducted;
+    if (extra?.sideEffectsDone !== undefined) o.sideEffectsDone = extra.sideEffectsDone;
     all[i] = o;
     saveCustomOrders(all);
     return o;
@@ -303,6 +400,9 @@ export async function transitionOrderStatus(id: string, from: OrderStatus[], to:
 }
 
 export async function deleteOrderFromDb(id: string): Promise<boolean> {
+  const existing = await getOrderByIdFromDb(id);
+  if (existing) await writeTombstone(existing);
+  if (existing) id = existing.id;
   const pool = getDbPool();
   if (pool) {
     await pool.query("DELETE FROM order_items WHERE order_id = $1", [id]);

@@ -1,15 +1,15 @@
 /**
  * Bug hunt: PostgreSQL-only races. Skipped unless LK_TEST_BUGHUNT_PG_URL points at a THROWAWAY database
  * (a different one from LK_TEST_PG_URL: this file drops and recreates every table). Example:
- *   LK_TEST_BUGHUNT_PG_URL=postgresql://postgres@localhost:5432/lk_bughunt node --require ./tests/setup/register.cjs --test tests/bughunt/postgres.test.cjs
- * Tests named BH-* are EXPECTED TO FAIL until fixed; tests named CLEAN-* are evidence that an angle holds.
+ *   LK_TEST_BUGHUNT_PG_URL=postgresql://postgres@localhost:5432/lk_bughunt node --require ./tests/setup/register.cjs --test tests/regression-postgres.test.cjs
+ * BH-* tests are regression guards for fixed bugs; CLEAN-* tests are evidence that an angle holds.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { req, call, quiet, customer } = require("./_helpers.cjs");
+const { req, call, quiet, customer } = require("./helpers/bughunt.cjs");
 
 const URL = process.env.LK_TEST_BUGHUNT_PG_URL;
 const opts = { skip: URL ? false : "set LK_TEST_BUGHUNT_PG_URL to run the PostgreSQL bug-hunt tests" };
@@ -20,7 +20,7 @@ test.before(async () => {
   const { getDbPool } = require("@/lib/db");
   const pool = getDbPool();
   await pool.query("DROP TABLE IF EXISTS order_items, orders, coupon_redemptions, coupons, products, categories, lk_kv, admin_credentials, customers, reviews, subscribers, contact_messages, email_campaigns, site_images, lk_uploads CASCADE");
-  await pool.query(fs.readFileSync(path.join(__dirname, "..", "..", "db", "schema.sql"), "utf8"));
+  await pool.query(fs.readFileSync(path.join(__dirname, "..", "db", "schema.sql"), "utf8"));
 });
 
 test.after(async () => {

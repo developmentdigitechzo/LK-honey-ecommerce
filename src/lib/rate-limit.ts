@@ -7,17 +7,24 @@ import { NextRequest, NextResponse } from "next/server";
  *  - rateLimitShared(): same rule stored in the shared store (lk_kv in Postgres when DATABASE_URL is set),
  *    used for logins so the limit holds across instances. Not strictly atomic, which is fine for throttling.
  *
- * Client IP: platform headers set by the hosting edge are preferred (x-vercel-forwarded-for, cf-connecting-ip,
- * x-real-ip). For X-Forwarded-For, the client-supplied left-most value is spoofable, so we take the entry
- * TRUSTED_PROXY_HOPS from the right (default 1 = the address our own proxy saw).
+ * Client IP: a header is only believed when the deployment says which edge sets it, because any client can
+ * send any header and a fresh fake value per request would get a fresh rate-limit bucket.
+ *   - x-vercel-forwarded-for: only on Vercel (VERCEL is set by the platform).
+ *   - cf-connecting-ip: only when TRUST_CF=1 (the site sits behind Cloudflare and the origin only accepts Cloudflare).
+ *   - x-real-ip: only when TRUST_X_REAL_IP=1 (your own nginx / proxy overwrites it).
+ *   - X-Forwarded-For: the client-supplied left-most value is spoofable, so we take the entry
+ *     TRUSTED_PROXY_HOPS from the right (default 1 = the address our own proxy saw).
  */
 const buckets = new Map<string, number[]>();
 
 type HeaderReq = { headers: { get(name: string): string | null } };
 
 export function clientIp(req: HeaderReq): string {
+  const env = process.env;
   const platform =
-    req.headers.get("x-vercel-forwarded-for") || req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip");
+    (env.VERCEL ? req.headers.get("x-vercel-forwarded-for") : null) ||
+    (env.TRUST_CF === "1" ? req.headers.get("cf-connecting-ip") : null) ||
+    (env.TRUST_X_REAL_IP === "1" ? req.headers.get("x-real-ip") : null);
   if (platform) return platform.split(",")[0].trim();
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) {

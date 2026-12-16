@@ -108,7 +108,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           {enquiry ? (
             <WhatsAppButton
               message={`Hi LK Honey, I'd like to know the price of ${product.name}${variants[0]?.size ? ` (${variants[0].size})` : ""}.`}
-              label="Ask on WhatsApp"
+              label="Enquire"
               variant="secondary"
               size="sm"
               isFullWidth
@@ -121,7 +121,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
               width="100%"
               icon={justAdded ? <Check size={16} /> : <ShoppingBag size={16} />}
               onClick={onAdd}
-            />
+            >
+              {justAdded ? "Added" : (
+                <>
+                  <span className="sm:hidden">Add</span>
+                  <span className="hidden sm:inline">Add to cart</span>
+                </>
+              )}
+            </Button>
           ) : (
             <Button label="Notify me" variant="secondary" size="sm" width="100%" icon={<Bell size={16} />} href={`${href}#notify`} as={Link} />
           )}

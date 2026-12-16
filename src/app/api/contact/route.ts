@@ -6,12 +6,16 @@ import {
   updateMessageStatusInDb,
   deleteMessageFromDb,
 } from "@/lib/messages-store";
+import { requireAdmin } from "@/lib/admin-guard";
+import { readJsonObject, badRequest, serverError, str, isValidEmail } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/contact -> List all contact messages
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const denied = await requireAdmin(req, "inbox");
+    if (denied) return denied;
     const messages = await getAllMessagesFromDb();
     const stats = {
       total: messages.length,
@@ -21,8 +25,7 @@ export async function GET() {
     };
     return NextResponse.json({ success: true, messages, stats });
   } catch (error: any) {
-    console.error("GET /api/contact error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError("GET /api/contact", error);
   }
 }
 
@@ -32,14 +35,20 @@ export async function POST(req: NextRequest) {
     const limited = rateLimit(req, "contact", 5, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json();
-    const result = await addMessageToDb({
-      name: body.name,
-      email: body.email,
-      phone: body.phone,
-      topic: body.topic,
-      message: body.message,
-    });
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
+    const name = str(body.name, 100, { required: true });
+    if (!name) return badRequest("Please enter your name (up to 100 characters).");
+    if (!isValidEmail(body.email)) return badRequest("Please enter a valid email address.");
+    const phone = str(body.phone, 20);
+    if (phone === null) return badRequest("Please enter a valid phone number.");
+    const topic = str(body.topic, 100);
+    if (topic === null) return badRequest("Please choose a valid topic.");
+    const message = str(body.message, 5000, { required: true });
+    if (!message) return badRequest("Please enter a message (up to 5,000 characters).");
+
+    const result = await addMessageToDb({ name, email: String(body.email).trim(), phone: phone || undefined, topic: topic || undefined, message });
 
     if (!result.success) {
       return NextResponse.json({ success: false, error: result.error }, { status: 400 });
@@ -54,16 +63,19 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (error: any) {
-    console.error("POST /api/contact error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError("POST /api/contact", error);
   }
 }
 
 // PUT /api/contact -> Update message status (e.g. "Read" or "Replied")
 export async function PUT(req: NextRequest) {
   try {
-    const body = await req.json();
-    if (!body.id || !body.status) {
+    const denied = await requireAdmin(req, "inbox");
+    if (denied) return denied;
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
+    if (typeof body.id !== "string" || !["New", "Read", "Replied"].includes(body.status)) {
       return NextResponse.json(
         { success: false, error: "Message ID and status are required." },
         { status: 400 }
@@ -77,14 +89,15 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({ success: true, message: updated });
   } catch (error: any) {
-    console.error("PUT /api/contact error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError("PUT /api/contact", error);
   }
 }
 
 // DELETE /api/contact?id=... -> Delete a message
 export async function DELETE(req: NextRequest) {
   try {
+    const denied = await requireAdmin(req, "inbox");
+    if (denied) return denied;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 
@@ -99,7 +112,6 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true, message: "Message deleted successfully." });
   } catch (error: any) {
-    console.error("DELETE /api/contact error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError("DELETE /api/contact", error);
   }
 }

@@ -64,7 +64,7 @@ function CollectionCard({ product, index }: { product: Product; index: number })
           <div className="mt-auto flex flex-col gap-2 pt-2">
             {enquiry ? (
               <WhatsAppButton
-                label="Ask on WhatsApp"
+                label="Enquire"
                 size="sm"
                 variant="secondary"
                 isFullWidth

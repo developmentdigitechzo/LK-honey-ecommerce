@@ -6,6 +6,9 @@ import { validateCustomerDetails } from "@/lib/validation";
 import { rateLimit } from "@/lib/rate-limit";
 import { contextFromRequest } from "@/lib/meta-capi";
 import { emitEvent } from "@/lib/automations";
+import { readJsonObject } from "@/lib/http";
+import { getVerifiedCustomer } from "@/lib/customer-session";
+import { allowPaymentPendingMessage } from "@/lib/wa-throttle";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +21,12 @@ export async function POST(req: NextRequest) {
     const limited = rateLimit(req, "create-order", 20, 60 * 60_000);
     if (limited) return limited;
 
-    const body = await req.json().catch(() => null);
-    if (!body) return NextResponse.json({ success: false, error: "Invalid request." }, { status: 400 });
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
     const details = validateCustomerDetails(body.customer);
-    if (!details.ok) return NextResponse.json({ success: false, error: details.error }, { status: 400 });
+    if (!details.ok) return NextResponse.json({ success: false, error: details.error, ...(details.code ? { code: details.code } : {}) }, { status: 400 });
 
     const lines = parseCartLines(body.items);
     if (!lines) return NextResponse.json({ success: false, error: "Your cart is empty or invalid." }, { status: 400 });
@@ -64,17 +68,22 @@ export async function POST(req: NextRequest) {
       paymentMethod: "Online (Razorpay)",
       createdAt: Date.now(),
       meta: contextFromRequest(req),
+      customerId: (await getVerifiedCustomer(req).catch(() => null))?.id,
     });
 
     // WhatsApp: a retry link if no payment arrives within 5 minutes (cancelled once the order is placed).
-    emitEvent("payment_pending", {
-      phone: details.customer.phone,
-      name: details.customer.fullName,
-      email: details.customer.email,
-      refId: order.id,
-      amount: priced.total,
-      product: priced.items[0]?.name,
-    }).catch(() => {});
+    // Only after the checkout passed validation, and at most once per phone per 30 minutes (this endpoint is
+    // public: it must not be usable to spam someone's WhatsApp).
+    if (await allowPaymentPendingMessage(details.customer.phone)) {
+      emitEvent("payment_pending", {
+        phone: details.customer.phone,
+        name: details.customer.fullName,
+        email: details.customer.email,
+        refId: order.id,
+        amount: priced.total,
+        product: priced.items[0]?.name,
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

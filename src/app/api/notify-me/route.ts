@@ -9,7 +9,8 @@ import {
 } from "@/lib/automations";
 import { getProductBySlugFromDb, getProductByIdFromDb } from "@/lib/products-store";
 import { normalizeIndianNumber } from "@/lib/whatsapp";
-import { getAdminSession } from "@/lib/session";
+import { requireAdmin } from "@/lib/admin-guard";
+import { readJsonObject } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -26,14 +27,14 @@ export async function POST(req: NextRequest) {
   if (limited) return limited;
 
   try {
-    const b = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const b = parsed.body;
 
     // Check if this is an admin manual trigger action
     if (b?.action === "fire") {
-      const admin = await getAdminSession(req);
-      if (!admin) {
-        return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-      }
+      const denied = await requireAdmin(req, "marketing");
+      if (denied) return denied;
       const productId = String(b.productId || "");
       const variant = b.variantSize ? String(b.variantSize) : undefined;
       const res = await fireBackInStock(productId, variant);
@@ -47,8 +48,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawPhone = String(b?.phone || "").trim();
+    if ((b?.phone !== undefined && typeof b.phone !== "string") || (b?.email !== undefined && typeof b.email !== "string")) {
+      return NextResponse.json({ success: false, error: "Please enter a valid WhatsApp number or email address." }, { status: 400 });
+    }
+    const rawPhone = String(b?.phone || "").trim().slice(0, 20);
     const rawEmail = String(b?.email || "").trim().toLowerCase();
+    if (rawEmail.length > 254) {
+      return NextResponse.json({ success: false, error: "Please enter a valid email address." }, { status: 400 });
+    }
     const method: "whatsapp" | "email" | "both" =
       b?.method === "email" || b?.method === "both" || b?.method === "whatsapp"
         ? b.method
@@ -153,9 +160,8 @@ export async function POST(req: NextRequest) {
  */
 export async function GET(req: NextRequest) {
   // Contains customer phones/emails: admin only (middleware also blocks public GET).
-  if (!getAdminSession(req)) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   try {
     const list = await listNotifyRequests();
     // Return sorted newest first
@@ -165,7 +171,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, count: sorted.length, requests: sorted });
   } catch (err: any) {
     console.error("notify-me GET error:", err);
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Could not load the list." }, { status: 500 });
   }
 }
 
@@ -175,10 +181,8 @@ export async function GET(req: NextRequest) {
  */
 export async function DELETE(req: NextRequest) {
   try {
-    const admin = await getAdminSession(req);
-    if (!admin) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const denied = await requireAdmin(req, "marketing");
+    if (denied) return denied;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ success: false, error: "Missing id" }, { status: 400 });
@@ -186,6 +190,7 @@ export async function DELETE(req: NextRequest) {
     await deleteNotifyRequest(id);
     return NextResponse.json({ success: true });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    console.error("notify-me DELETE error:", err);
+    return NextResponse.json({ success: false, error: "Could not delete the request." }, { status: 500 });
   }
 }

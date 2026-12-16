@@ -1,5 +1,5 @@
 import { kvGet, kvList, kvPut, newId } from "./kv-store";
-import { listContacts, Contact } from "./contacts";
+import { listContacts, Contact, isMarketingConfirmed } from "./contacts";
 import { getTemplate } from "./wa-templates";
 import { isDigitechzo, publicSiteUrl } from "./whatsapp";
 import { commonVars, type QueueItem } from "./automations";
@@ -45,7 +45,8 @@ const QUEUE = "wa_queue";
 const SITE = () => publicSiteUrl();
 
 export async function resolveSegment(seg: Segment): Promise<Contact[]> {
-  const contacts = (await listContacts()).filter((c) => c.optIn && !c.optedOut);
+  // Marketing: only CONFIRMED opt-ins (a web form can be filled in with anyone's number)
+  const contacts = (await listContacts()).filter((c) => isMarketingConfirmed(c));
   const now = Date.now();
   switch (seg.type) {
     case "repeat":

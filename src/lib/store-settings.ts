@@ -103,7 +103,8 @@ export function sanitizeSettingsUpdate(body: Record<string, any>): Partial<Store
     courierName: str(body.courierName, 60),
     deliveryEstimate: str(body.deliveryEstimate, 60),
     pendingNote: str(body.pendingNote, 240),
-    codEnabled: body.codEnabled !== undefined ? Boolean(body.codEnabled) : undefined,
+    // only a real boolean true turns COD on (Boolean("false") would be true)
+    codEnabled: body.codEnabled !== undefined ? body.codEnabled === true : undefined,
     codFee: body.codFee !== undefined ? num(body.codFee) : undefined,
     codMaxOrderValue: body.codMaxOrderValue !== undefined ? num(body.codMaxOrderValue) : undefined,
     pricesIncludeGst:

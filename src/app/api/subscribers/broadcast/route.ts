@@ -5,11 +5,14 @@ import {
   buildCampaignEmailHtml,
   deleteCampaignFromDb,
 } from "@/lib/subscribers-store";
+import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/subscribers/broadcast -> Get all sent campaigns
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   try {
     const campaigns = await getCampaignsFromDb();
     return NextResponse.json({ success: true, campaigns });
@@ -21,6 +24,8 @@ export async function GET() {
 
 // POST /api/subscribers/broadcast -> Broadcast an email campaign to all active subscribers
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   try {
     const body = await req.json();
 
@@ -84,6 +89,8 @@ export async function POST(req: NextRequest) {
 
 // DELETE /api/subscribers/broadcast?id=xyz -> Delete a broadcast campaign from history
 export async function DELETE(req: NextRequest) {
+  const denied = await requireAdmin(req, "marketing");
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
