@@ -1,0 +1,57 @@
+# Client pending information: LK Honey Products
+
+Client contact: Kishore, +91 90806 29743, kishoremadhuram@gmail.com, KTC Nagar, Tirunelveli.
+Rule: nothing in this list may be invented. Until answered, the site uses the default shown and the item stays configurable.
+
+## Pending items
+
+| # | Item | Why needed | Where it plugs in | Default until answered |
+|---|---|---|---|---|
+| 1 | Domain name (and who controls DNS) | SSL, canonical URLs, sitemap, emails, WhatsApp links, Razorpay webhook URL | `NEXT_PUBLIC_APP_URL`, `src/config/brand.ts`, Vercel domain settings | Staging `*.vercel.app` URL, `noindex` |
+| 2 | Google account (for Analytics, Search Console, Business Profile) | GA4 property, Search Console verification, Google Business Profile link | `NEXT_PUBLIC_GA_ID`, `brand.ts` GBP URL | No analytics; no GBP link |
+| 3 | Brand colour confirmation (honey amber/gold palette from logo) | Final theme tokens | `src/theme/` lk-honey Astryx theme | Palette sampled from the logo, marked provisional |
+| 4 | Honey Mixed Nuts: price, sizes (350 g confirmed?), variants | Cannot sell without price | Product seed / admin Products | Enquiry-only, "Enquire on WhatsApp", not purchasable |
+| 5 | Stock quantity per product and size | Out-of-stock handling and low-stock alerts | Admin Products > variant stock | Stock "not tracked" (always available) |
+| 6 | GST: are prices inclusive? GSTIN and rate | Invoice, checkout wording, tax lines | `brand.ts` (GSTIN), pricing settings, invoice email | Prices shown as listed, no tax wording |
+| 7 | Real product photos (all sizes, jar, label, lifestyle) | PDP, shop, ads | `public/images/lk/products/` or admin upload | Illustrative AI visuals only (clearly generic, no fake packaging) |
+| 8 | Lab/purity certificates and test reports | Trust section, FSSAI-safe claims | PDP "Quality" tab, `public/docs/` | Section hidden; no purity claims |
+| 9 | FSSAI licence number and GSTIN | Legal footer, labels, invoices | `brand.ts`, footer, policy pages | Not shown |
+| 10 | Payments: online-only or COD allowed (and COD charge/limits) | Checkout options, server rules | `brand.ts` `codEnabled`, checkout | Online (Razorpay test mode) only, COD off |
+| 11 | Razorpay account and KYC status | Live payments | Env: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Test keys only; no live payments |
+| 12 | Delivery area (all India or selected states), charges, free-shipping threshold, delivery time, courier | Shipping calculation, delivery promise text | Admin Settings > Shipping, `brand.ts` | Placeholder flat fee in admin, "delivery details on confirmation" text |
+| 13 | Return/refund/cancellation policy (honey is food: usually no returns except damaged/wrong) | Policy pages | `/shipping-policy`, `/refund-policy`, `/terms` | Draft clearly marked "to be confirmed", not published |
+| 14 | Social media handles (Instagram, Facebook, YouTube) | Footer links, schema `sameAs` | `brand.ts` socials | No social icons shown |
+| 15 | Language: English only or English + Tamil | Content volume, routing, fonts | `brand.ts` locale, i18n setup | English only |
+| 16 | Reference websites the client likes | Design direction | Design system notes | Premium minimal honey brand style |
+| 17 | Who manages orders and by which channel (WhatsApp, email, admin panel); order alert number/email | New-order notifications, admin accounts | Env `WHATSAPP_*`, SMTP, admin team users | Alerts to kishoremadhuram@gmail.com and +91 90806 29743 once SMTP/WhatsApp is configured |
+| 18 | Official logo files (SVG/PNG, light and dark) | Header, favicon, emails, invoices | `public/brand/`, `brand.ts` logo paths | Text lockup "LK - Honey & Honey Mixed Nuts" |
+| 19 | Business address and map pin for Contact page; shop timings | Contact page map, schema | `brand.ts` address, geo | KTC Nagar, Tirunelveli (pin not set) |
+| 20 | Email sender (SMTP account or domain email) | Order confirmation emails | SMTP env / Admin Settings | Emails not sent |
+| 21 | WhatsApp: Business API approval vs plain click-to-chat | Automated WhatsApp order confirmation | `WHATSAPP_*` env, gateway choice | Floating click-to-chat button only; no automated messages |
+| 22 | Google Business Profile URL (later) | Local SEO | `brand.ts` | Not shown |
+| 23 | Meta Pixel ID (only if running ads) | Ad tracking | `NEXT_PUBLIC_META_PIXEL_ID` | Disabled |
+| 24 | Owner photo/story and brand story text (if wanted) | About page | About page content | Short neutral text, flagged for approval |
+| 25 | Assets already received: 3 description images (IMG_2291 to IMG_2293.PNG) and Kishore's 47-second voice note | May contain product descriptions, pricing or requirements | Content, catalogue copy | Not yet processed: images need to be opened and the voice note transcribed before any final content decision |
+
+## Ready-to-send WhatsApp message (English)
+
+Hello Kishore, this is the Digitechzo team working on the LK Honey Products website. The site is taking shape and we need a few details from you to finish it. You can reply in one message or one by one, whichever is easier.
+
+1. Do you already have a website domain name (for example lkhoney.in)? If not, should we suggest and buy one for you?
+2. Which Google email should we use for Google Analytics and Google Business Profile?
+3. Please confirm the main brand colours (we are using honey gold and amber from your logo).
+4. Honey Mixed Nuts 350 g: what is the price? Are there any other pack sizes?
+5. How many jars of each honey (500 g and 1 kg) do you have in stock right now?
+6. Are your prices inclusive of GST? Please share your GSTIN and FSSAI licence number.
+7. Please send clear photos of each product (jars, labels, 500 g and 1 kg) and any lab or purity certificates you have.
+8. Should customers pay online only (UPI/cards), or do you also want Cash on Delivery?
+9. Do you have a Razorpay account? We will need it for online payments (business PAN and bank details are needed for approval).
+10. Which areas will you deliver to, what delivery charge should we keep, how many days does delivery take, and which courier do you use?
+11. What is your return or replacement policy (for example only for damaged or wrong items)?
+12. Please share your Instagram, Facebook and YouTube page links.
+13. Should the website be in English only, or English and Tamil?
+14. Are there any websites you like and want us to take inspiration from?
+15. Who will manage new orders, and should we send order alerts to WhatsApp +91 90806 29743, to kishoremadhuram@gmail.com, or both?
+16. Please also resend your logo as a file (PNG or SVG), and confirm the shop address and timings for the Contact page.
+
+Thank you, Kishore. We will keep the site private until you approve everything.
