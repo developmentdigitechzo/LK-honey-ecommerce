@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 
 /**
  * Editable site images (Admin → Site images). No photos are shipped with the code yet:
@@ -38,6 +38,7 @@ export function getSiteImagesFromFile(): Record<string, string> {
 }
 
 export function saveSiteImagesToFile(data: Record<string, string>): void {
+  assertFileStoreWritable();
   try {
     const dir = path.dirname(IMAGES_FILE);
     if (!fs.existsSync(dir)) {

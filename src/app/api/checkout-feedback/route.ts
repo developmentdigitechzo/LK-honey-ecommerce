@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
-import fs from "fs";
-import path from "path";
+import { kvPut, newId } from "@/lib/kv-store";
 
 export const dynamic = "force-dynamic";
 
-const DATA_FILE = path.join(process.cwd(), "src", "data", "checkout-feedback.json");
-const MAX_ENTRIES = 1000;
+/** Stored in the document store (Postgres `lk_kv`, collection "checkout_feedback"; JSON file only without a database). */
+const COLLECTION = "checkout_feedback";
 
 // POST /api/checkout-feedback -> store why a shopper left checkout (no personal data)
 export async function POST(req: NextRequest) {
@@ -28,24 +27,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, skipped: true });
     }
 
-    let entries: any[] = [];
-    try {
-      entries = JSON.parse(fs.readFileSync(DATA_FILE, "utf-8"));
-      if (!Array.isArray(entries)) entries = [];
-    } catch {
-      entries = [];
-    }
-
-    entries.unshift({
-      id: `fb-${Date.now()}`,
+    await kvPut(COLLECTION, {
+      id: newId("fb-"),
       reasons,
       other,
-      cartTotal: Number(body.cartTotal) || 0,
-      itemCount: Number(body.itemCount) || 0,
+      cartTotal: Math.max(0, Math.min(10_000_000, Number(body.cartTotal) || 0)),
+      itemCount: Math.max(0, Math.min(1000, Math.floor(Number(body.itemCount) || 0))),
       createdAt: new Date().toISOString(),
     });
-
-    fs.writeFileSync(DATA_FILE, JSON.stringify(entries.slice(0, MAX_ENTRIES), null, 2), "utf-8");
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error("POST /api/checkout-feedback error:", error);

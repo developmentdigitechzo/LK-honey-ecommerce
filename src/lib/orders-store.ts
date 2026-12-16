@@ -5,7 +5,7 @@ import type { Order, OrderStatus, PaymentStatus } from "@/types";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "@/types";
 import type { PoolClient } from "pg";
 import { getDbPool, withTransaction } from "./db";
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 import { readJsonFileStrict } from "./json-file";
 import { kvGet, kvPut } from "./kv-store";
 import { fmtOrderDate } from "./time";
@@ -95,6 +95,7 @@ export function getCustomOrders(): Order[] {
 }
 
 export function saveCustomOrders(orders: Order[]): void {
+  assertFileStoreWritable();
   const f = fileOf();
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;

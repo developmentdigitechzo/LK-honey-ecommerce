@@ -3,7 +3,7 @@ import path from "path";
 import type { PoolClient } from "pg";
 import type { Product, ProductPriceTier, ProductVariant } from "@/types";
 import { getDbPool, withTransaction } from "./db";
-import { dataDir, seedDir } from "./data-dir";
+import { dataDir, seedDir, assertFileStoreWritable } from "./data-dir";
 import { readJsonFileStrict } from "./json-file";
 import { cached, invalidateAndRevalidate, onStockChanged } from "./cache";
 
@@ -252,6 +252,7 @@ export function getCustomProducts(): Product[] {
 }
 
 export function saveCustomProducts(products: Product[]): void {
+  assertFileStoreWritable();
   const f = jsonFile();
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;

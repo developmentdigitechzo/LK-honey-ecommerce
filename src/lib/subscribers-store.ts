@@ -1,4 +1,4 @@
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 import { BRAND } from "@/config/brand";
 import { publicSiteUrl } from "./whatsapp";
 import { EMAIL_COLORS as EC, emailButton, emailShell, esc } from "./email-layout";
@@ -367,6 +367,7 @@ export function getSubscribers(): Subscriber[] {
 }
 
 export function saveSubscribers(subscribers: Subscriber[]): boolean {
+  assertFileStoreWritable();
   try {
     ensureDirectoryExists(SUBSCRIBERS_FILE);
     fs.writeFileSync(SUBSCRIBERS_FILE, JSON.stringify(subscribers, null, 2), "utf-8");
@@ -439,6 +440,7 @@ export function getCampaigns(): EmailCampaign[] {
 }
 
 export function saveCampaign(campaign: EmailCampaign): boolean {
+  assertFileStoreWritable();
   try {
     const campaigns = getCampaigns();
     campaigns.unshift(campaign);
@@ -452,6 +454,7 @@ export function saveCampaign(campaign: EmailCampaign): boolean {
 }
 
 export function deleteCampaign(id: string): boolean {
+  assertFileStoreWritable();
   try {
     const campaigns = getCampaigns();
     const filtered = campaigns.filter((c) => c.id !== id);

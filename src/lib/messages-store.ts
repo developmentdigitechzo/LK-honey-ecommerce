@@ -1,4 +1,4 @@
-import { dataDir } from "./data-dir";
+import { assertFileStoreWritable, dataDir, isServerlessHost } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
@@ -135,6 +135,7 @@ export async function deleteMessageFromDb(id: string): Promise<boolean> {
 
 // ================= Legacy File Helpers (Fallback Only) =================
 function ensureFile(): void {
+  if (isServerlessHost() && !process.env.LK_DATA_DIR) return; // read-only disk: reads see an empty list, writes fail below
   const dir = path.dirname(MESSAGES_FILE);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -152,6 +153,7 @@ export function getAllMessages(): ContactMessage[] {
 }
 
 function saveMessages(messages: ContactMessage[]): void {
+  assertFileStoreWritable();
   ensureFile();
   fs.writeFileSync(MESSAGES_FILE, JSON.stringify(messages, null, 2), "utf-8");
 }
