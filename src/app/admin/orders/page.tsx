@@ -279,12 +279,12 @@ function OrderDrawer({
               width="100%"
               icon={<Icon icon={next === "Shipped" ? Truck : PackageCheck} />}
               isLoading={busy === next}
-              onClick={() => put({ status: next, ...(next === "Shipped" && trackingDirty ? { trackingCourier: courier, trackingId: tracking } : {}) }, next, `Order is now ${STATUS_LABEL[next]}`)}
+              onClick={() => put({ status: next, ...(trackingDirty ? { trackingCourier: courier.trim(), trackingId: tracking.trim() } : {}) }, next, `Order is now ${STATUS_LABEL[next]}`)}
             />
           )}
           <HStack gap={2} wrap="wrap">
             {skipSteps.map((s) => (
-              <Button key={s} size="sm" label={`Mark ${STATUS_LABEL[s].toLowerCase()}`} isLoading={busy === s} onClick={() => put({ status: s }, s, `Order is now ${STATUS_LABEL[s]}`)} />
+              <Button key={s} size="sm" label={`Mark ${STATUS_LABEL[s].toLowerCase()}`} isLoading={busy === s} onClick={() => put({ status: s, ...(trackingDirty ? { trackingCourier: courier.trim(), trackingId: tracking.trim() } : {}) }, s, `Order is now ${STATUS_LABEL[s]}`)} />
             ))}
             {allowed.includes("Cancelled") && (
               <Button size="sm" variant="destructive" label="Cancel order" icon={<Icon icon={XCircle} />} onClick={() => setConfirmCancel(true)} />
@@ -346,8 +346,8 @@ function OrderDrawer({
 
       <Card title="Shipping" padding={3}>
         <Grid columns={{ minWidth: 180, repeat: "fill" }} gap={3}>
-          <TextInput label="Courier" placeholder="e.g. India Post" value={courier} onChange={setCourier} width="100%" />
-          <TextInput label="Tracking ID" value={tracking} onChange={setTracking} width="100%" />
+          <TextInput label="Courier" placeholder="e.g. India Post" value={courier} onChange={(v) => setCourier(v.slice(0, 80))} width="100%" />
+          <TextInput label="Tracking ID" value={tracking} onChange={(v) => setTracking(v.slice(0, 120))} width="100%" />
         </Grid>
         <HStack>
           <Button

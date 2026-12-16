@@ -1,10 +1,9 @@
 import crypto from "crypto";
-import { kvClaim, kvDelete, kvGet, kvInsertIfAbsent, kvList, kvPut, newId } from "./kv-store";
-import { canMessage, getContact, isMarketingConfirmed, listContacts, saveContact, upsertContact, type Contact } from "./contacts";
+import { kvClaim, kvDelete, kvFind, kvGet, kvInsertIfAbsent, kvList, kvPatch, kvPut, newId } from "./kv-store";
+import { addMarketingSend, canMessage, getContact, isMarketingConfirmed, listContacts, saveContact, upsertContact, type Contact } from "./contacts";
 import { resolveTemplate, type WaTemplate } from "./wa-templates";
 import { isDigitechzo, normalizeIndianNumber, publicSiteUrl } from "./whatsapp";
-import { sendMail } from "./mailer";
-import { generateRestockEmailHtml } from "./restock-email";
+import { emailAllowed, unsubscribeUrl } from "./notify-email-consent";
 import { BRAND, whatsappLink } from "@/config/brand";
 import { paceSend } from "./wa-throttle";
 import { DEFAULT_REFILL, planRefill, sanitizeRefill, type RefillConfig } from "./retention-refill";
@@ -121,7 +120,17 @@ export interface QueueItem {
   sendingReal?: boolean;
   /** The owner sent a simulated message by hand (wa.me). */
   manualSentAt?: string;
+  /**
+   * Email channel: the address captured SERVER-SIDE when the event was queued (from the order or the signed-in
+   * session). Never read from the contact record at send time, which a stranger could have edited.
+   */
+  email?: string;
+  /** The customer ticked the email consent box (back-in-stock requests). */
+  emailConsent?: boolean;
 }
+
+/** Who a queue item is for: the phone, or the email address for email-only people (back-in-stock by email). */
+export const identityOf = (q: Pick<QueueItem, "phone" | "email">) => q.phone || (q.email ? `e:${q.email.toLowerCase()}` : "");
 
 const RULES = "wa_rules";
 const QUEUE = "wa_queue";
@@ -142,8 +151,8 @@ export const DEFAULT_RULES: DefaultRule[] = [
   R({ id: "r_order_shipped", group: "Order updates", kind: "transactional", name: "Order shipped", description: "Sends the courier and tracking number as soon as you mark the order Shipped.", trigger: "order_shipped", delayMinutes: 0, templateKey: "order_shipped", stopIfOrderedSince: false, enabled: true, capMax: 0, capDays: 1, quietHours: false }),
   R({ id: "r_order_delivered", group: "Order updates", kind: "transactional", name: "Order delivered", description: "Confirms delivery and offers help if anything is not right.", trigger: "order_delivered", delayMinutes: 0, templateKey: "order_delivered", stopIfOrderedSince: false, enabled: true, capMax: 0, capDays: 1, quietHours: false }),
 
-  R({ id: "r_cart_1h", group: "Win back lost sales", kind: "marketing", name: "Abandoned cart: 1 hour", description: "A gentle reminder one hour after someone leaves checkout without ordering.", trigger: "cart_abandoned", delayMinutes: 60, templateKey: "abandoned_cart", stopIfOrderedSince: true, enabled: true, capMax: 1, capDays: 2 }),
-  R({ id: "r_cart_24h", group: "Win back lost sales", kind: "marketing", name: "Abandoned cart: 24 hours", description: "A second reminder a day later. You can add one of your own active coupons.", trigger: "cart_abandoned", delayMinutes: DAY, templateKey: "abandoned_cart_24h", stopIfOrderedSince: true, enabled: true, capMax: 1, capDays: 3 }),
+  R({ id: "r_cart_1h", group: "Win back lost sales", kind: "marketing", name: "Abandoned cart: 1 hour", description: "A gentle reminder one hour after someone leaves checkout without ordering.", trigger: "cart_abandoned", delayMinutes: 60, templateKey: "abandoned_cart", stopIfOrderedSince: true, enabled: false, capMax: 1, capDays: 2 }),
+  R({ id: "r_cart_24h", group: "Win back lost sales", kind: "marketing", name: "Abandoned cart: 24 hours", description: "A second reminder a day later. You can add one of your own active coupons.", trigger: "cart_abandoned", delayMinutes: DAY, templateKey: "abandoned_cart_24h", stopIfOrderedSince: true, enabled: false, capMax: 1, capDays: 3 }),
   R({ id: "r_payment_recovery", group: "Win back lost sales", kind: "transactional", name: "Payment drop-off recovery", description: "A retry link when someone opened the payment but it never completed.", trigger: "payment_pending", delayMinutes: 5, templateKey: "payment_recovery", stopIfOrderedSince: true, enabled: true, capMax: 1, capDays: 1, quietHours: false }),
 
   R({ id: "r_signup_1d", group: "New sign-ups", kind: "marketing", name: "Signed up, no order: day 1", description: "A friendly nudge one day after sign-up to people who have not ordered yet.", trigger: "customer_registered", delayMinutes: DAY, templateKey: "signup_nudge_1d", stopIfOrderedSince: true, onlyIfNeverOrdered: true, enabled: false, capMax: 1, capDays: 30 }),
@@ -151,12 +160,12 @@ export const DEFAULT_RULES: DefaultRule[] = [
   R({ id: "r_welcome_1", group: "New sign-ups", kind: "marketing", name: "Welcome message", description: "An instant welcome after sign-up (off by default).", trigger: "customer_registered", delayMinutes: 0, templateKey: "welcome_new", stopIfOrderedSince: true, enabled: false, capMax: 1, capDays: 365 }),
   R({ id: "r_browse_1d", group: "New sign-ups", kind: "marketing", name: "Looked but did not buy", description: "One day after a signed-in customer who opted in viewed a product and did not order.", trigger: "product_viewed", delayMinutes: DAY, templateKey: "browse_followup", stopIfOrderedSince: true, enabled: false, capMax: 1, capDays: 7 }),
 
-  R({ id: "r_refill", group: "Repeat customers", kind: "marketing", name: "Refill reminder", description: "Reminds the customer to reorder after the pack has typically lasted, with a one-tap reorder link.", trigger: "order_delivered", delayMinutes: 30 * DAY, templateKey: "refill_reminder", stopIfOrderedSince: true, enabled: true, capMax: 1, capDays: 14, refill: DEFAULT_REFILL }),
-  R({ id: "r_review_request", group: "Repeat customers", kind: "marketing", name: "Review request", description: "Asks for a short review a few days after delivery.", trigger: "order_delivered", delayMinutes: 3 * DAY, templateKey: "review_request", stopIfOrderedSince: false, enabled: true, capMax: 1, capDays: 14 }),
-  R({ id: "r_winback", group: "Repeat customers", kind: "marketing", name: "Win-back", description: "A friendly note when a customer has not ordered for a while.", trigger: "order_placed", delayMinutes: 60 * DAY, templateKey: "winback_offer", stopIfOrderedSince: true, enabled: true, capMax: 1, capDays: 30 }),
+  R({ id: "r_refill", group: "Repeat customers", kind: "marketing", name: "Refill reminder", description: "Reminds the customer to reorder after the pack has typically lasted, with a one-tap reorder link.", trigger: "order_delivered", delayMinutes: 30 * DAY, templateKey: "refill_reminder", stopIfOrderedSince: true, enabled: false, capMax: 1, capDays: 14, refill: DEFAULT_REFILL }),
+  R({ id: "r_review_request", group: "Repeat customers", kind: "marketing", name: "Review request", description: "Asks for a short review a few days after delivery.", trigger: "order_delivered", delayMinutes: 3 * DAY, templateKey: "review_request", stopIfOrderedSince: false, enabled: false, capMax: 1, capDays: 14 }),
+  R({ id: "r_winback", group: "Repeat customers", kind: "marketing", name: "Win-back", description: "A friendly note when a customer has not ordered for a while.", trigger: "order_placed", delayMinutes: 60 * DAY, templateKey: "winback_offer", stopIfOrderedSince: true, enabled: false, capMax: 1, capDays: 30 }),
 
-  R({ id: "r_back_in_stock", group: "Stock and price alerts", kind: "marketing", name: "Back in stock", description: "Tells customers who tapped “Notify me” that the product is available again.", trigger: "back_in_stock", delayMinutes: 0, templateKey: "back_in_stock", stopIfOrderedSince: false, enabled: true, capMax: 0, capDays: 1 }),
-  R({ id: "r_price_drop", group: "Stock and price alerts", kind: "marketing", name: "Wishlist price drop", description: "Tells customers when something on their wishlist gets cheaper (off by default).", trigger: "price_drop", delayMinutes: 30, templateKey: "price_drop", stopIfOrderedSince: false, enabled: false, capMax: 0, capDays: 1 }),
+  R({ id: "r_back_in_stock", group: "Stock and price alerts", kind: "marketing", name: "Back in stock", description: "Tells customers who tapped “Notify me” that the product is available again.", trigger: "back_in_stock", delayMinutes: 0, templateKey: "back_in_stock", stopIfOrderedSince: false, enabled: false, capMax: 1, capDays: 1 }),
+  R({ id: "r_price_drop", group: "Stock and price alerts", kind: "marketing", name: "Wishlist price drop", description: "Tells customers when something on their wishlist gets cheaper (off by default).", trigger: "price_drop", delayMinutes: 30, templateKey: "price_drop", stopIfOrderedSince: false, enabled: false, capMax: 1, capDays: 1 }),
 ];
 
 const DEFAULTS_BY_ID = Object.fromEntries(DEFAULT_RULES.map((r) => [r.id, r]));
@@ -185,17 +194,16 @@ export async function listRules(): Promise<Rule[]> {
   if (missing.length || meta.ids.length < DEFAULT_RULES.length) {
     for (const d of missing) {
       const r = { ...d, updatedAt: iso() } as Rule;
-      await kvPut(RULES, r);
-      all.push(r);
+      if (await kvInsertIfAbsent(RULES, r)) all.push(r); // two first visits at once cannot overwrite each other
     }
-    await kvPut(META, { ...meta, ids: DEFAULT_RULES.map((d) => d.id) });
+    if (missing.length || meta.ids.length < DEFAULT_RULES.length) await kvPut(META, { ...meta, ids: DEFAULT_RULES.map((d) => d.id) });
   }
   const order = DEFAULT_RULES.map((r) => r.id);
   return all.map(normalizeRule).sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
 }
 
 /** An active, started, not-expired coupon with this code (the owner's own coupon, never created here). */
-async function activeCoupon(code: string) {
+export async function activeCoupon(code: string) {
   const { getCouponByCode } = await import("./coupons-store");
   const c = await getCouponByCode(code);
   if (!c || c.status !== "Active") return null;
@@ -210,7 +218,16 @@ const intIn = (v: unknown, min: number, max: number, fallback: number) => {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 };
 
-export async function saveRule(input: Partial<Rule> & { id?: string }): Promise<Rule> {
+const TEMPLATE_KEY = /^[a-z0-9_]{1,60}$/;
+const LANGS = ["en", "ta"];
+
+export async function saveRule(rawInput: Partial<Rule> & { id?: string }): Promise<Rule> {
+  // A field the caller did not send must keep its stored value (an explicit `undefined` must not wipe it)
+  const input = Object.fromEntries(Object.entries(rawInput).filter(([, v]) => v !== undefined)) as Partial<Rule> & { id?: string };
+  if (input.channels !== undefined && !Array.isArray(input.channels)) throw new Error("Choose WhatsApp, email or both.");
+  if (input.templateKey !== undefined && !TEMPLATE_KEY.test(String(input.templateKey))) throw new Error("Choose a message from the list.");
+  if (input.language !== undefined && !LANGS.includes(String(input.language))) throw new Error("Choose English or Tamil.");
+  if (input.name !== undefined && !String(input.name).trim()) throw new Error("Give the automation a name.");
   let stored = input.id ? await kvGet<Rule>(RULES, input.id) : null;
   if (!stored && input.id && DEFAULTS_BY_ID[input.id]) {
     await listRules(); // first use: the built-in flows are created on demand
@@ -237,7 +254,10 @@ export async function saveRule(input: Partial<Rule> & { id?: string }): Promise<
   if (!merged.channels.length) throw new Error("Choose WhatsApp, email or both.");
 
   if (input.quietHours !== undefined) merged.quietHours = !!input.quietHours;
-  merged.capMax = intIn(input.capMax ?? existing?.capMax ?? 0, 0, 50, 0);
+  const promo = (merged.kind || "marketing") !== "transactional";
+  // Promotional flows always keep quiet hours and at least a 1-per-period cap: these are not owner settings
+  if (promo) merged.quietHours = true;
+  merged.capMax = intIn(input.capMax ?? existing?.capMax ?? (promo ? 1 : 0), promo ? 1 : 0, 50, promo ? 1 : 0);
   merged.capDays = intIn(input.capDays ?? existing?.capDays ?? 1, 1, 365, 1);
   if (input.minCartValue !== undefined) merged.minCartValue = Math.max(0, Number(input.minCartValue) || 0) || undefined;
 
@@ -260,6 +280,7 @@ export async function saveRule(input: Partial<Rule> & { id?: string }): Promise<
   if (merged.enabled || input.templateKey !== undefined || input.channels !== undefined) {
     for (const c of merged.channels) {
       const t = await resolveTemplate(merged.templateKey, merged.language, c);
+      if (t && promo && t.category === "UTILITY") throw new Error(`“${merged.name}” is promotional, so it cannot use a message marked as an order update. Mark the message “Marketing” in Templates first.`);
       if (!t) throw new Error(c === "email" ? "There is no email version of this message yet. Write it in Templates, or turn email off for this flow." : `Template “${merged.templateKey}” was not found.`);
     }
   }
@@ -291,6 +312,10 @@ export interface EventContext {
   items?: { id?: string; name?: string; weight?: string; quantity?: number }[];
   trackingId?: string;
   courier?: string;
+  /** Only these channels (the customer asked to be told by email or WhatsApp specifically). Default: the flow's channels. */
+  only?: Channel[];
+  /** The customer ticked the email consent box for this request. */
+  emailConsent?: boolean;
 }
 
 /**
@@ -373,6 +398,7 @@ async function enrichFromOrder(trigger: Trigger, ctx: EventContext): Promise<Eve
     const o = await getOrderByIdFromDb(ctx.refId);
     if (!o) return ctx;
     const out: EventContext = { ...ctx };
+    if (o.customer?.email) out.email = o.customer.email; // the order's own address, captured when it was placed
     out.items = ctx.items || (o.items || []).map((i) => ({ id: i.id, name: i.name, weight: i.weight, quantity: i.quantity }));
     if (out.amount == null) out.amount = o.totalAmount;
     if (!out.product) out.product = o.items?.[0]?.name;
@@ -393,7 +419,7 @@ async function enrichFromOrder(trigger: Trigger, ctx: EventContext): Promise<Eve
 
 interface MakeArgs {
   rule: Rule;
-  contact: Contact;
+  contact: Pick<Contact, "phone" | "name" | "email">;
   ctx: EventContext;
   trigger: Trigger;
   ref: string;
@@ -414,16 +440,21 @@ function makeItems({ rule, contact, ctx, trigger, ref, baseMs }: MakeArgs): Queu
     }
   }
   const out: QueueItem[] = [];
-  for (const channel of ruleChannels(rule)) {
-    if (channel === "email" && !(contact.email || ctx.email)) continue; // nothing to send to
+  const wanted = ruleChannels(rule);
+  const channels = ctx.only?.length ? ctx.only : wanted;
+  for (const channel of channels) {
+    if (channel === "email" && !ctx.email) continue; // only an address captured server-side with the event counts
+    if (channel === "whatsapp" && !contact.phone) continue;
+    const who = contact.phone || `e:${String(ctx.email).toLowerCase()}`;
     out.push({
-      id: idempotencyKey(rule.id, contact.phone, ref, channel),
+      id: idempotencyKey(rule.id, who, ref, channel),
       ruleId: rule.id,
       ruleName: rule.name,
       templateKey: rule.templateKey,
       language: rule.language || "en",
       phone: contact.phone,
-      vars: varsFor(ctx, rule, contact, focus),
+      ...(channel === "email" ? { email: String(ctx.email).trim().toLowerCase(), emailConsent: ctx.emailConsent === true } : {}),
+      vars: varsFor(ctx, rule, contact as Contact, focus),
       refId: ref,
       trigger,
       channel,
@@ -437,17 +468,30 @@ function makeItems({ rule, contact, ctx, trigger, ref, baseMs }: MakeArgs): Queu
   return out;
 }
 
+/**
+ * Cancels a message that is still waiting. One atomic step (pending → cancelled), so a message a worker has just
+ * started sending is never "cancelled" on paper while it still goes out.
+ */
+export async function cancelPending(id: string, reason: string): Promise<QueueItem | null> {
+  const claimed = await kvClaim<QueueItem>(QUEUE, id, "pending", "cancelled");
+  if (!claimed) return null;
+  return kvPatch<QueueItem>(QUEUE, id, { reason });
+}
+
 /** Records a store event and schedules every matching automation. Safe to call from request handlers (never throws). */
 export async function emitEvent(trigger: Trigger, rawCtx: EventContext): Promise<number> {
   try {
     const ctx = await enrichFromOrder(trigger, rawCtx);
-    const contact = await upsertContact({ phone: ctx.phone, name: ctx.name, email: ctx.email });
-    if (!contact) return 0;
-    const phone = contact.phone;
-    const queue = await kvList<QueueItem>(QUEUE);
+    const emailOnly = !ctx.phone && !!ctx.email;
+    // fill-only: a name/email typed into a public form never replaces what is already stored for that number
+    const contact = emailOnly ? null : await upsertContact({ phone: ctx.phone, name: ctx.name, email: ctx.email });
+    if (!contact && !emailOnly) return 0;
+    const phone = contact?.phone || "";
+    const person: Pick<Contact, "phone" | "name" | "email"> = contact || { phone: "", name: ctx.name, email: ctx.email };
+    const queue = phone ? await kvFind<QueueItem>(QUEUE, { eq: { phone } }) : [];
     const baseMs = ctx.at && !Number.isNaN(new Date(ctx.at).getTime()) ? new Date(ctx.at).getTime() : Date.now();
 
-    if (trigger === "order_placed") {
+    if (trigger === "order_placed" && contact) {
       // Count an order once even if the event is delivered twice
       const first = !ctx.refId || (await kvInsertIfAbsent("wa_order_seen", { id: String(ctx.refId).slice(0, 100), at: iso() }));
       if (first) {
@@ -458,22 +502,22 @@ export async function emitEvent(trigger: Trigger, rawCtx: EventContext): Promise
         await saveContact(contact);
       }
       // A real order cancels any pending abandoned-cart, payment and browse reminders
-      for (const q of queue.filter((q) => q.phone === phone && ["cart_abandoned", "payment_pending", "product_viewed"].includes(q.trigger) && q.status === "pending")) {
-        await kvPut(QUEUE, { ...q, status: "cancelled", reason: "Customer completed an order" });
+      for (const q of queue.filter((q) => ["cart_abandoned", "payment_pending", "product_viewed"].includes(q.trigger) && q.status === "pending")) {
+        await cancelPending(q.id, "Customer completed an order");
       }
     }
     if (trigger === "customer_registered" && queue.some((q) => q.phone === phone && q.trigger === "customer_registered")) return 0; // welcome series once per person
     if (trigger === "product_viewed" && !isMarketingConfirmed(contact)) return 0; // only known contacts who opted in
     if (trigger === "cart_abandoned") {
       // Only the latest cart counts
-      for (const q of queue.filter((q) => q.phone === phone && q.trigger === "cart_abandoned" && q.status === "pending")) {
-        await kvPut(QUEUE, { ...q, status: "cancelled", reason: "Replaced by a newer cart" });
+      for (const q of queue.filter((q) => q.trigger === "cart_abandoned" && q.status === "pending")) {
+        await cancelPending(q.id, "Replaced by a newer cart");
       }
     }
     if (trigger === "payment_pending") {
       // Only the latest payment attempt is chased
-      for (const q of queue.filter((q) => q.phone === phone && q.trigger === "payment_pending" && q.status === "pending")) {
-        await kvPut(QUEUE, { ...q, status: "cancelled", reason: "Replaced by a newer payment attempt" });
+      for (const q of queue.filter((q) => q.trigger === "payment_pending" && q.status === "pending")) {
+        await cancelPending(q.id, "Replaced by a newer payment attempt");
       }
     }
 
@@ -483,7 +527,7 @@ export async function emitEvent(trigger: Trigger, rawCtx: EventContext): Promise
     for (const r of rules) {
       if (r.minCartValue && (ctx.cartValue ?? ctx.amount ?? 0) < r.minCartValue) continue;
       if (ctx.refId && trigger !== "cart_abandoned" && queue.some((q) => q.ruleId === r.id && q.refId === ctx.refId && q.phone === phone && q.channel === undefined)) continue; // older items without a channel
-      for (const item of makeItems({ rule: r, contact, ctx, trigger, ref, baseMs })) {
+      for (const item of makeItems({ rule: r, contact: person, ctx, trigger, ref, baseMs })) {
         if (await kvInsertIfAbsent(QUEUE, item)) n++;
       }
     }
@@ -548,6 +592,8 @@ export interface RunOptions {
   ids?: string[];
   /** Admin pressed Send now: ignore quiet hours and frequency caps (consent and opt-out still apply). */
   force?: boolean;
+  /** Stop taking new items after this time (ms since epoch): keeps a cron call inside the host's time limit. */
+  deadline?: number;
 }
 
 const DEFAULT_BATCH = () => Math.max(20, Number(process.env.WA_BATCH || 150));
@@ -555,6 +601,10 @@ const DEFAULT_BATCH = () => Math.max(20, Number(process.env.WA_BATCH || 150));
 /**
  * Sends everything that is due, one batch (default 150). Safe to run from several places at once: each item is
  * claimed atomically, so a message is processed by exactly one worker.
+ *
+ * What is "promotional" is decided by the FLOW (its kind) and by broadcasts, never by the editable template label.
+ * Promotional messages ALWAYS get: a confirmed opt-in, quiet hours, a per-flow cap and the weekly cap. "Send now"
+ * from the admin may skip only the per-flow cap.
  */
 export async function runQueue(arg?: number | RunOptions): Promise<RunResult> {
   const opts: RunOptions = typeof arg === "number" ? { limit: arg } : arg || {};
@@ -562,17 +612,30 @@ export async function runQueue(arg?: number | RunOptions): Promise<RunResult> {
   const out: RunResult = { processed: 0, sent: 0, simulated: 0, skipped: 0, failed: 0, deferred: 0 };
   const now = Date.now();
 
-  const snapshot = await kvList<QueueItem>(QUEUE);
-  const due = snapshot
-    .filter((q) => (opts.ids ? opts.ids.includes(q.id) && q.status === "pending" : q.status === "pending" && new Date(q.dueAt).getTime() <= now))
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
-    .slice(0, limit);
+  let due: QueueItem[];
+  if (opts.ids) {
+    due = [];
+    for (const id of opts.ids) {
+      const q = await kvGet<QueueItem>(QUEUE, id);
+      if (q && q.status === "pending") due.push(q);
+    }
+  } else {
+    due = await kvFind<QueueItem>(QUEUE, { eq: { status: "pending" }, lte: { field: "dueAt", value: new Date(now).toISOString() }, limit });
+  }
+  due = due.sort((a, b) => a.dueAt.localeCompare(b.dueAt)).slice(0, limit);
   const rules = Object.fromEntries((await listRules()).map((r) => [r.id, r]));
 
-  // Recent sends per (flow, customer, channel) for the frequency cap; updated as this batch sends
-  const sendLog = snapshot
-    .filter((q) => (q.status === "sent" || q.status === "simulated") && q.sentAt)
-    .map((q) => ({ key: `${q.ruleId}|${q.phone}|${q.channel || "whatsapp"}`, at: new Date(q.sentAt!).getTime() }));
+  // Recent sends per customer, loaded when first needed (frequency cap, weekly cap); updated as this batch sends
+  type Sent = { ruleId: string; channel: string; at: number };
+  const sendLogs = new Map<string, Sent[]>();
+  const logOf = async (q: QueueItem): Promise<Sent[]> => {
+    const id = identityOf(q);
+    if (!sendLogs.has(id)) {
+      const rows = q.phone ? await kvFind<QueueItem>(QUEUE, { eq: { phone: q.phone } }) : q.email ? await kvFind<QueueItem>(QUEUE, { eq: { email: q.email } }) : [];
+      sendLogs.set(id, rows.filter((x) => (x.status === "sent" || x.status === "simulated") && x.sentAt).map((x) => ({ ruleId: x.ruleId, channel: x.channel || "whatsapp", at: new Date(x.sentAt!).getTime() })));
+    }
+    return sendLogs.get(id)!;
+  };
   const tplCache = new Map<string, WaTemplate | null>();
   const getTpl = async (key: string, lang: string, channel: Channel) => {
     const k = `${key}|${lang}|${channel}`;
@@ -583,10 +646,11 @@ export async function runQueue(arg?: number | RunOptions): Promise<RunResult> {
   let mailLive: boolean | null = null;
 
   for (const d of due) {
+    if (opts.deadline && Date.now() > opts.deadline) break; // the rest stay pending for the next call
     const q = await kvClaim<QueueItem>(QUEUE, d.id, "pending", "sending");
     if (!q) continue; // another worker has it
     q.claimedAt = iso();
-    await kvPut(QUEUE, q);
+    await kvPatch(QUEUE, q.id, { claimedAt: q.claimedAt });
     out.processed++;
     const finish = async (status: QueueStatus, reason?: string, extra: Partial<QueueItem> = {}) => {
       await kvPut(QUEUE, { ...q, ...extra, sendingReal: undefined, status, reason });
@@ -596,12 +660,20 @@ export async function runQueue(arg?: number | RunOptions): Promise<RunResult> {
       else if (status === "pending") out.deferred++;
       else out.skipped++;
     };
+    /** Quiet hours: promotional messages wait for 09:30 IST. Always applies to promotional messages. */
+    const waitForMorning = async () => {
+      const resume = quietHoursResume(new Date());
+      if (!resume) return false;
+      await finish("pending", "Waiting for 9:30 AM (quiet hours)", { dueAt: resume.toISOString() });
+      return true;
+    };
 
     // Broadcasts (one-time sends from Admin → Broadcasts)
     if (q.broadcastId) {
       const bc = await kvGet<any>("wa_broadcasts", q.broadcastId);
       if (!bc || bc.status === "cancelled") { await finish("cancelled", "Broadcast cancelled"); continue; }
       if (q.channel === "push") {
+        if (await waitForMorning()) continue; // promotional push is held overnight too
         const { sendPushToAll } = await import("./push");
         const r = await sendPushToAll(q.push || { title: bc.name, body: "" });
         await finish(r.error ? "failed" : "sent", r.error, { sentAt: iso(), pushResult: { sent: r.sent, removed: r.removed } });
@@ -612,77 +684,97 @@ export async function runQueue(arg?: number | RunOptions): Promise<RunResult> {
     if (!rule || !rule.enabled) { await finish("cancelled", "Automation is turned off"); continue; }
     const channel: Channel = q.channel === "email" ? "email" : "whatsapp";
 
-    const contact = await getContact(q.phone);
+    const contact = q.phone ? await getContact(q.phone) : null;
     if (rule.stopIfOrderedSince && contact?.lastOrderAt && contact.lastOrderAt > q.createdAt) {
       await finish("cancelled", "Customer ordered again"); continue;
     }
     if (rule.onlyIfNeverOrdered && (contact?.orderCount || 0) > 0) {
       await finish("cancelled", "Customer has already ordered"); continue;
     }
-    const allowed = canMessage(contact);
-    if (!allowed.ok) { await finish("skipped", allowed.reason); continue; }
+
+    const tpl = await getTpl(q.templateKey, q.language, channel);
+    if (!tpl) { await finish("skipped", `Template “${q.templateKey}” not found${channel === "email" ? " (email)" : ""}`); continue; }
+
+    // Promotional = decided by the flow / broadcast. The template's own label can only make a message MORE restricted.
+    const marketing = !!q.broadcastId || (rule.kind || "marketing") !== "transactional" || tpl.category === "MARKETING";
+
+    // Consent, per channel. WhatsApp: opt-in and no STOP. Email: its own opt-in / unsubscribe for promotional mail.
+    let toEmail = "";
+    if (channel === "whatsapp") {
+      const allowed = canMessage(contact);
+      if (!allowed.ok) { await finish("skipped", allowed.reason); continue; }
+      if (marketing && !isMarketingConfirmed(contact)) {
+        await finish("skipped", "Marketing needs a confirmed WhatsApp opt-in (reply, admin, or a paid order)");
+        continue;
+      }
+    } else {
+      toEmail = q.email || (marketing ? "" : contact?.email || "");
+      const allowed = await emailAllowed({ to: toEmail, marketing, contact, consent: q.emailConsent });
+      if (!allowed.ok) { await finish("skipped", allowed.reason); continue; }
+    }
 
     // "Notify me" and the wishlist can both ask about the same restock: she hears it once
     if (q.trigger === "back_in_stock") {
       const dayAgo = Date.now() - DAY * 60_000;
-      const told = snapshot.some((x) => x.id !== q.id && x.trigger === "back_in_stock" && x.phone === q.phone && x.status === "sent" && x.vars.product_link === q.vars.product_link && new Date(x.sentAt || 0).getTime() > dayAgo);
+      const rows = q.phone ? await kvFind<QueueItem>(QUEUE, { eq: { phone: q.phone } }) : await kvFind<QueueItem>(QUEUE, { eq: { email: q.email || "" } });
+      const told = rows.some((x) => x.id !== q.id && x.trigger === "back_in_stock" && (x.channel || "whatsapp") === channel && x.status === "sent" && x.vars.product_link === q.vars.product_link && new Date(x.sentAt || 0).getTime() > dayAgo);
       if (told) { await finish("skipped", "Already told her about this restock"); continue; }
     }
 
-    const tpl = await getTpl(q.templateKey, q.language, channel);
-    if (!tpl) { await finish("skipped", `Template “${q.templateKey}” not found${channel === "email" ? " (email)" : ""}`); continue; }
     // Meta approval only applies to the live Meta Cloud API; the gateway sends plain text, a simulation sends nothing,
     // and a template the owner approved in Meta by hand (metaName) is trusted.
     if (channel === "whatsapp" && waLive && !isDigitechzo() && !tpl.metaName && tpl.status !== "APPROVED") {
       await finish("skipped", `Template not approved by Meta yet (${tpl.status}). Add its approved Meta name, or submit it.`); continue;
     }
-    if (channel === "email" && !contact?.email) { await finish("skipped", "No email address on file"); continue; }
-    if (missingCoupon(tpl, q.vars)) { await finish("skipped", "This message uses a coupon code but the flow has none. Choose a coupon in the flow."); continue; }
-    if (rule.coupon && /\{\{\s*(coupon_code|coupon)\s*\}\}/.test(tpl.body) && !(await activeCoupon(rule.coupon))) {
-      await finish("skipped", `Coupon ${rule.coupon} is no longer active`); continue;
+
+    // Coupon: a flow's coupon is whatever the flow says NOW (so removing it from the flow stops it going out); every
+    // code that is about to be sent, flow or broadcast, must be an active coupon at this moment.
+    const vars = { ...q.vars };
+    if (!q.broadcastId) vars.coupon = vars.coupon_code = rule.coupon || "-";
+    const codeIn = [vars.coupon_code, vars.coupon].find((c) => c && c.trim() && c.trim() !== "-") || "";
+    const usesCoupon = /\{\{\s*(coupon_code|coupon)\s*\}\}/.test(`${tpl.body} ${tpl.subject || ""} ${tpl.footer || ""}`);
+    if (missingCoupon(tpl, vars)) { await finish("skipped", "This message uses a coupon code but there is none. Choose a coupon in the flow."); continue; }
+    if (usesCoupon && codeIn && !(await activeCoupon(codeIn))) {
+      await finish("skipped", `Coupon ${codeIn} is no longer active`); continue;
     }
 
-    const marketing = tpl.category === "MARKETING";
-    if (marketing && !isMarketingConfirmed(contact)) {
-      await finish("skipped", "Marketing needs a confirmed WhatsApp opt-in (reply, admin, or a paid order)");
-      continue;
+    const log = await logOf(q);
+    if (marketing) {
+      // Quiet hours and the weekly cap are not settings: they always apply to promotional messages, even on "Send now".
+      if (await waitForMorning()) continue;
+      const weekAgo = Date.now() - 7 * DAY * 60_000;
+      const recentCount = contact
+        ? (contact.lastMarketingSends || []).filter((t) => new Date(t).getTime() > weekAgo).length
+        : log.filter((x) => x.at > weekAgo).length;
+      if (recentCount >= MARKETING_CAP()) {
+        if (q.reschedules >= 5) { await finish("skipped", "Weekly marketing limit reached"); continue; }
+        await finish("pending", "Weekly limit reached – moved to tomorrow", {
+          dueAt: new Date(Date.now() + DAY * 60_000).toISOString(),
+          reschedules: q.reschedules + 1,
+        });
+        continue;
+      }
+    } else if (rule.quietHours && !opts.force) {
+      if (await waitForMorning()) continue;
     }
     if (!opts.force) {
-      const quiet = rule.quietHours ?? marketing;
-      if (quiet) {
-        const resume = quietHoursResume(new Date());
-        if (resume) { await finish("pending", "Waiting for 9:30 AM (quiet hours)", { dueAt: resume.toISOString() }); continue; }
-      }
-      if (rule.capMax && rule.capMax > 0) {
+      const capMax = marketing ? Math.max(1, rule.capMax || 1) : rule.capMax || 0;
+      if (capMax > 0) {
         const since = Date.now() - Math.max(1, rule.capDays || 1) * DAY * 60_000;
-        const sentIn = sendLog.filter((x) => x.key === `${rule.id}|${q.phone}|${channel}` && x.at > since).length;
-        if (sentIn >= rule.capMax) {
-          await finish("skipped", `Frequency cap: already sent ${sentIn} in the last ${rule.capDays} day(s)`);
-          continue;
-        }
-      }
-      if (marketing) {
-        const weekAgo = Date.now() - 7 * DAY * 60_000;
-        const recent = (contact!.lastMarketingSends || []).filter((t) => new Date(t).getTime() > weekAgo);
-        if (recent.length >= MARKETING_CAP()) {
-          if (q.reschedules >= 5) { await finish("skipped", "Weekly marketing limit reached"); continue; }
-          await finish("pending", "Weekly limit reached – moved to tomorrow", {
-            dueAt: new Date(Date.now() + DAY * 60_000).toISOString(),
-            reschedules: q.reschedules + 1,
-          });
+        const sentIn = log.filter((x) => x.ruleId === rule.id && x.channel === channel && x.at > since).length;
+        if (sentIn >= capMax) {
+          await finish("skipped", `Frequency cap: already sent ${sentIn} in the last ${rule.capDays || 1} day(s)`);
           continue;
         }
       }
     }
 
-    const rendered = renderTemplate(tpl, q.vars);
+    const rendered = renderTemplate(tpl, vars, channel === "email" ? { unsubscribeUrl: unsubscribeUrl(toEmail) } : {});
     const live = channel === "whatsapp" ? waLive : (mailLive ??= await emailLive());
     const logSend = async (status: "sent" | "simulated", extra: Partial<QueueItem>) => {
-      if (marketing && contact) {
-        contact.lastMarketingSends = [...(contact.lastMarketingSends || []), iso()].slice(-10);
-        await saveContact(contact);
-      }
-      sendLog.push({ key: `${rule.id}|${q.phone}|${channel}`, at: Date.now() });
+      // field-level update: never write a stale copy of the contact back over a STOP that arrived meanwhile
+      if (marketing && contact) await addMarketingSend(contact.phone, iso());
+      log.push({ ruleId: rule.id, channel, at: Date.now() });
       await finish(status, status === "simulated" ? `Simulation: ${channel === "email" ? "email (SMTP)" : "WhatsApp"} is not connected yet` : undefined, { sentAt: iso(), rendered, attempts: q.attempts + 1, ...extra });
     };
 
@@ -691,40 +783,48 @@ export async function runQueue(arg?: number | RunOptions): Promise<RunResult> {
       continue;
     }
 
-    // Real send. Mark first, so a crash during the call is never resent automatically.
-    q.sendingReal = true;
-    await kvPut(QUEUE, q);
+    // Real send. Pace first, then look at consent ONE LAST TIME (a STOP may have arrived while we waited), then mark the
+    // start of the send so a crash during the call is never resent automatically.
     await paceSend();
-    const r =
-      channel === "email"
-        ? await deliverEmail(String(contact?.email || ""), rendered)
-        : await deliverWhatsApp(q.phone, tpl, q.vars, rendered);
+    if (channel === "whatsapp") {
+      const again = canMessage(await getContact(q.phone));
+      if (!again.ok) { await finish("skipped", again.reason); continue; }
+    } else if (marketing && (await emailAllowed({ to: toEmail, marketing, contact: q.phone ? await getContact(q.phone) : null, consent: q.emailConsent })).ok === false) {
+      await finish("skipped", "Customer unsubscribed from email"); continue;
+    }
+    q.sendingReal = true;
+    await kvPatch(QUEUE, q.id, { sendingReal: true });
+    const r = channel === "email" ? await deliverEmail(toEmail, rendered) : await deliverWhatsApp(q.phone, tpl, vars, rendered);
     if (r.ok) {
       await logSend("sent", { messageId: r.messageId, delivery: "sent" });
-    } else if (q.attempts + 1 < 3) {
-      await finish("pending", `Retrying: ${r.error}`, { attempts: q.attempts + 1, dueAt: new Date(Date.now() + 15 * 60_000 * (q.attempts + 1)).toISOString() });
+    } else if (r.ambiguous) {
+      // Timed out / connection dropped: the provider may have accepted it. Never resend on our own.
+      await finish("failed", `Not sure it went out (${r.error}). Check the chat, and press Retry only if it did not.`, { attempts: q.attempts + 1 });
+    } else if (q.attempts + 1 < 3 && (r.retryable === true || (r.retryable === undefined && channel === "email"))) {
+      await finish("pending", `Retrying: ${r.error}`, { attempts: q.attempts + 1, dueAt: new Date(Date.now() + (r.retryAfterMs ?? 15 * 60_000 * (q.attempts + 1))).toISOString() });
     } else {
       await finish("failed", r.error, { attempts: q.attempts + 1 });
     }
   }
 
-  // Housekeeping: forget finished items older than 120 days
-  if (!opts.ids && Math.random() < 0.05) {
-    const cutoff = new Date(Date.now() - 120 * DAY * 60_000).toISOString();
-    for (const q of snapshot) {
-      if (q.status !== "pending" && q.status !== "sending" && q.createdAt < cutoff) await kvDelete(QUEUE, q.id);
-    }
-  }
-  // Items stuck in "sending" (process crashed mid-send) are released after 30 minutes. If a real send had started,
-  // we cannot know whether it went out: it becomes "failed" for the owner to check, never an automatic resend.
   if (!opts.ids) {
-    for (const q of snapshot) {
-      if (q.status === "sending" && q.claimedAt && Date.now() - new Date(q.claimedAt).getTime() > 30 * 60_000) {
-        const fresh = await kvGet<QueueItem>(QUEUE, q.id);
-        if (!fresh || fresh.status !== "sending") continue;
-        await kvPut(QUEUE, fresh.sendingReal
-          ? { ...fresh, status: "failed", sendingReal: undefined, reason: "Interrupted while sending. Check the chat; press Retry only if it did not go out." }
-          : { ...fresh, status: "pending", reason: "Recovered after an interrupted send" });
+    // Housekeeping once a day: forget cancelled / skipped / failed items older than 120 days. Items that were sent or
+    // simulated are kept, because their fixed ids are what stops an old event from sending a second time.
+    const hk = await kvGet<any>(META, "housekeeping");
+    if (!hk || Date.now() - new Date(hk.at || 0).getTime() > DAY * 60_000) {
+      const cutoff = new Date(Date.now() - 120 * DAY * 60_000).toISOString();
+      for (const st of ["cancelled", "skipped", "failed"]) {
+        for (const q of await kvFind<QueueItem>(QUEUE, { eq: { status: st } })) if (q.createdAt < cutoff) await kvDelete(QUEUE, q.id);
+      }
+      await kvPut(META, { id: "housekeeping", at: iso() });
+    }
+    // Items stuck in "sending" (process crashed mid-send) are released after 30 minutes. If a real send had started,
+    // we cannot know whether it went out: it becomes "failed" for the owner to check, never an automatic resend.
+    for (const q of await kvFind<QueueItem>(QUEUE, { eq: { status: "sending" } })) {
+      if (q.claimedAt && Date.now() - new Date(q.claimedAt).getTime() > 30 * 60_000) {
+        await kvPut(QUEUE, q.sendingReal
+          ? { ...q, status: "failed", sendingReal: undefined, reason: "Interrupted while sending. Check the chat; press Retry only if it did not go out." }
+          : { ...q, status: "pending", reason: "Recovered after an interrupted send" });
       }
     }
     await kvPut(META, { id: "worker", lastRunAt: iso(), lastResult: out });
@@ -733,11 +833,11 @@ export async function runQueue(arg?: number | RunOptions): Promise<RunResult> {
 }
 
 /** Cron entry: keeps taking batches until nothing is due (or the time / batch budget is used up). */
-export async function runQueueBatches(maxBatches = 10, budgetMs = 50_000): Promise<RunResult & { batches: number }> {
+export async function runQueueBatches(maxBatches = 10, budgetMs = 45_000): Promise<RunResult & { batches: number }> {
   const total: RunResult & { batches: number } = { processed: 0, sent: 0, simulated: 0, skipped: 0, failed: 0, deferred: 0, batches: 0 };
   const t0 = Date.now();
   while (total.batches < maxBatches && Date.now() - t0 < budgetMs) {
-    const r = await runQueue();
+    const r = await runQueue({ deadline: t0 + budgetMs });
     total.batches++;
     for (const k of ["processed", "sent", "simulated", "skipped", "failed", "deferred"] as const) total[k] += r[k];
     if (r.processed - r.deferred <= 0) break; // nothing left that is due
@@ -757,15 +857,19 @@ export async function listQueue(): Promise<QueueItem[]> {
 export async function updateQueueItem(id: string, action: "cancel" | "retry" | "send_now" | "mark_sent"): Promise<QueueItem | null> {
   const q = await kvGet<QueueItem>(QUEUE, id);
   if (!q) return null;
-  if (action === "cancel" && q.status === "pending") return kvPut<QueueItem>(QUEUE, { ...q, status: "cancelled", reason: "Cancelled by admin" });
-  if (action === "retry" && ["failed", "skipped", "cancelled", "simulated"].includes(q.status))
+  if (action === "cancel" && q.status === "pending") return (await cancelPending(id, "Cancelled by admin")) || (await kvGet<QueueItem>(QUEUE, id));
+  if (action === "retry" && ["failed", "skipped", "cancelled", "simulated"].includes(q.status)) {
+    // A message the owner already sent by hand, or one about an order that was cancelled, must not be sent again
+    if (q.manualSentAt) throw new Error("You already sent this one by hand.");
+    if (q.status === "cancelled" && /order was cancelled|completed an order|ordered again/i.test(q.reason || "")) throw new Error("This message was cancelled on purpose and cannot be sent again.");
     return kvPut<QueueItem>(QUEUE, { ...q, status: "pending", reason: "Retry requested by admin", dueAt: iso(), attempts: 0, reschedules: 0, sendingReal: undefined, rendered: undefined, sentAt: undefined, delivery: undefined });
+  }
   if (action === "send_now" && q.status === "pending") {
-    await kvPut(QUEUE, { ...q, dueAt: iso() });
+    await kvPatch(QUEUE, id, { dueAt: iso() });
     await runQueue({ ids: [id], force: true });
     return kvGet<QueueItem>(QUEUE, id);
   }
-  if (action === "mark_sent" && q.status === "simulated") return kvPut<QueueItem>(QUEUE, { ...q, manualSentAt: iso() });
+  if (action === "mark_sent" && q.status === "simulated") return kvPatch<QueueItem>(QUEUE, id, { manualSentAt: iso() });
   return q;
 }
 
@@ -782,11 +886,12 @@ export async function ruleStats(): Promise<Record<string, Record<string, number>
 
 /** Delivery receipts from the WhatsApp webhook. */
 export async function applyDeliveryStatus(messageId: string, status: string): Promise<void> {
-  if (!["sent", "delivered", "read", "failed"].includes(status)) return;
-  const q = (await kvList<QueueItem>(QUEUE)).find((x) => x.messageId === messageId);
+  if (!["sent", "delivered", "read", "failed"].includes(status) || !messageId) return;
+  const q = (await kvFind<QueueItem>(QUEUE, { eq: { messageId: String(messageId) }, limit: 1 }))[0];
   if (!q) return;
   const rank = { sent: 1, delivered: 2, read: 3, failed: 0 } as Record<string, number>;
-  if (status === "failed" || rank[status] > rank[q.delivery || "sent"]) await kvPut(QUEUE, { ...q, delivery: status as any });
+  // patch only the `delivery` field, so a late receipt cannot overwrite a newer status
+  if (status === "failed" || rank[status] > rank[q.delivery || "sent"]) await kvPatch(QUEUE, q.id, { delivery: status });
 }
 
 /* ---------------- Back-in-stock requests ---------------- */
@@ -843,6 +948,7 @@ export async function addNotifyRequest(
     shade: item.shade || "Standard",
     variantSize: item.variantSize || "Standard",
     method: item.method || (phone && email ? "both" : email ? "email" : "whatsapp"),
+    consent: item.consent === true,
     createdAt: iso(),
     status: "pending",
   };
@@ -875,55 +981,31 @@ export async function fireBackInStock(
     return wanted === String(restockedVariant).trim().toLowerCase();
   });
 
-  const site = SITE();
   let whatsappsSent = 0;
   let emailsSent = 0;
 
+  // Both channels go through the queue, so consent, opt-out / unsubscribe, quiet hours, caps, the message log and
+  // simulation mode (no keys) all apply. A request is removed only once its message is queued.
   for (const r of reqs) {
-    const directProductLink = `${site}/product/${r.productSlug}`;
     const variantLabel = r.variantSize && r.variantSize !== "Standard" ? r.variantSize : "";
-
-    // 1. WhatsApp notification: through the queue only, so consent, STOP and the message log apply
+    const base = {
+      name: r.name,
+      refId: `${targetId}-${new Date().toISOString().slice(0, 10)}`,
+      product: variantLabel ? `${r.productName} (${variantLabel})` : r.productName,
+      productSlug: r.productSlug,
+    };
+    let queued = 0;
     if (r.phone && r.method !== "email") {
-      whatsappsSent += await emitEvent("back_in_stock", {
-        phone: r.phone,
-        name: r.name,
-        refId: `${targetId}-${new Date().toISOString().slice(0, 10)}`,
-        product: variantLabel ? `${r.productName} (${variantLabel})` : r.productName,
-        productSlug: r.productSlug,
-      });
+      const n = await emitEvent("back_in_stock", { ...base, phone: r.phone, only: ["whatsapp"] });
+      whatsappsSent += n;
+      queued += n;
     }
-
-    // 2. Email notification with direct Shop Now button
     if (r.email && r.method !== "whatsapp") {
-      try {
-        const emailSubject = `Back in stock: ${r.productName}${variantLabel ? ` (${variantLabel})` : ""} at ${BRAND.name}`;
-        const emailHtml = generateRestockEmailHtml({
-          customerName: r.name,
-          productName: r.productName,
-          variantLabel,
-          productUrl: directProductLink,
-          appUrl: site,
-        });
-
-        const res = await sendMail({
-          to: r.email,
-          subject: emailSubject,
-          html: emailHtml,
-        });
-
-        if (res.success) {
-          emailsSent++;
-        } else {
-          console.warn("fireBackInStock email warning:", res.error);
-        }
-      } catch (mailErr) {
-        console.warn("fireBackInStock email send error:", mailErr);
-      }
+      const n = await emitEvent("back_in_stock", { ...base, phone: r.phone && r.method === "both" ? r.phone : "", email: r.email, emailConsent: r.consent === true, only: ["email"] });
+      emailsSent += n;
+      queued += n;
     }
-
-    // Remove from pending list
-    await kvDelete(NOTIFY, r.id);
+    if (queued > 0) await kvDelete(NOTIFY, r.id); // nothing queued (flow is off, or already queued) keeps the request for the next restock
   }
 
   const notifiedCount = reqs.length;
@@ -934,11 +1016,10 @@ export async function fireBackInStock(
 /** An order was cancelled: stop every not-yet-sent message about it (shipped, delivered, review, win-back). */
 export async function cancelOrderMessages(orderId: string): Promise<number> {
   let n = 0;
-  for (const q of await kvList<QueueItem>(QUEUE)) {
-    if (q.status !== "pending" || !q.refId) continue;
+  for (const q of await kvFind<QueueItem>(QUEUE, { eq: { status: "pending" } })) {
+    if (!q.refId) continue;
     if (q.refId === orderId || q.refId.startsWith(`${orderId}-`)) {
-      await kvPut(QUEUE, { ...q, status: "cancelled", reason: "Order was cancelled" });
-      n++;
+      if (await cancelPending(q.id, "Order was cancelled")) n++;
     }
   }
   return n;

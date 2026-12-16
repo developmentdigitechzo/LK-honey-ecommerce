@@ -181,7 +181,7 @@ export function QueueTab({ data, onChanged }: { data: Overview; onChanged: () =>
             ) : null}
             {open.status === "pending" ? (
               <>
-                <Button label="Send now" width="100%" icon={<Icon icon={Send} />} isLoading={busy === open.id + "send_now"} onClick={() => act(open, "send_now", "Processed")} />
+                <Button label="Send now" width="100%" icon={<Icon icon={Send} />} isLoading={busy === open.id + "send_now"} onClick={() => { if (window.confirm("Send this message now? It goes to the customer immediately. Promotional messages still wait for 9:30 am if it is night in India.")) act(open, "send_now", "Processed"); }} />
                 <Button label="Cancel this message" variant="ghost" width="100%" icon={<Icon icon={X} />} isLoading={busy === open.id + "cancel"} onClick={() => act(open, "cancel", "Cancelled")} />
               </>
             ) : null}

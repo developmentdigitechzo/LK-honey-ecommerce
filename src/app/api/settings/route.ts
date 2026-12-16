@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStoreSettingsFromDb, publicStoreSettings, sanitizeSettingsUpdate, updateStoreSettingsInDb } from "@/lib/store-settings";
+import { getStoreSettingsFromDb, publicStoreSettings, sanitizeSettingsUpdate, updateStoreSettingsInDb, validateSettingsInput } from "@/lib/store-settings";
 import { getVerifiedAdmin, requireAdmin, roleAllows } from "@/lib/admin-guard";
 import { roleOf } from "@/lib/permissions";
 import { readJsonObject } from "@/lib/http";
@@ -33,6 +33,8 @@ export async function POST(request: NextRequest) {
   try {
     const parsed = await readJsonObject(request);
     if (!parsed.ok) return parsed.res;
+    const problem = validateSettingsInput(parsed.body);
+    if (problem) return NextResponse.json({ success: false, error: problem }, { status: 400 });
     const updates = sanitizeSettingsUpdate(parsed.body);
     const saved: Record<string, any> = { ...(await updateStoreSettingsInDb(updates)) };
     saved.smtpPassSet = !!saved.smtpPass;

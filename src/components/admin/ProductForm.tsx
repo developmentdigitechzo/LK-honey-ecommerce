@@ -20,6 +20,7 @@ import { ArrowLeft, ArrowRight, ExternalLink, ImagePlus, RefreshCw, Save, Star, 
 import { prepareImageForUpload } from "@/lib/compress-image";
 import type { Product } from "@/types";
 import { Card, PageHead, useApi } from "./ui";
+import { useUnsavedGuard } from "./useUnsavedGuard";
 import { AdminVariantEditor, blankPack, packsFromVariants, validatePacks, variantsFromPacks, type PackFormItem } from "./AdminVariantEditor";
 
 interface FormState {
@@ -34,6 +35,8 @@ interface FormState {
   images: string[];
   status: "Published" | "Draft" | "Unpublished";
   isFeatured: boolean;
+  /** "Available to buy": the manual in-stock switch the storefront honours (off = cannot be bought). */
+  inStock: boolean;
   metaTitle: string;
   metaDescription: string;
   sortOrder: string;
@@ -51,6 +54,7 @@ const fromProduct = (p?: Product | null): FormState => ({
   images: p?.images?.length ? [...p.images] : p?.image ? [p.image] : [],
   status: (["Published", "Draft", "Unpublished"].includes(String(p?.status)) ? p!.status : "Draft") as FormState["status"],
   isFeatured: !!p?.isFeatured,
+  inStock: p ? p.inStock !== false : true,
   metaTitle: p?.metaTitle || "",
   metaDescription: p?.metaDescription || "",
   sortOrder: p?.sortOrder !== undefined && p?.sortOrder !== null ? String(p.sortOrder) : "",
@@ -86,15 +90,8 @@ export function ProductForm({ product }: { product?: Product | null }) {
       .catch(() => {});
   }, []);
 
-  // warn before leaving with unsaved edits
-  useEffect(() => {
-    if (!dirty) return;
-    const h = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
-  }, [dirty]);
+  // warn before leaving with unsaved edits (refresh/close AND in-app links)
+  useUnsavedGuard(dirty);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setDirty(true);
@@ -180,6 +177,7 @@ export function ProductForm({ product }: { product?: Product | null }) {
       image: f.images[0] || "",
       status: f.status,
       isFeatured: f.isFeatured,
+      inStock: f.inStock,
       metaTitle: f.metaTitle.trim(),
       metaDescription: f.metaDescription.trim(),
       variants: variantsFromPacks(packs),
@@ -315,6 +313,20 @@ export function ProductForm({ product }: { product?: Product | null }) {
 
       <Card title="Visibility">
         <Selector label="Status" options={statusOptions} value={f.status} onChange={(v) => set("status", (v || "Draft") as FormState["status"])} />
+        <Switch
+          label="Available to buy"
+          description={
+            !f.inStock
+              ? pricedCount > 0
+                ? "OFF: customers cannot buy this even though it has a price. Turn on to put it on sale."
+                : "OFF: not for sale. Add a price, then turn this on to put it on sale."
+              : enquiryOnly
+              ? "On, but there is no price yet, so customers see “Ask on WhatsApp”."
+              : "On: customers can add it to the cart (unless a pack is out of stock)."
+          }
+          value={f.inStock}
+          onChange={(v) => set("inStock", v)}
+        />
         <Switch label="Feature on the home page" description="Up to 4 products" value={f.isFeatured} onChange={(v) => set("isFeatured", v)} />
         <TextInput label="Sort order" isOptional inputMode="numeric" description="Lower numbers show first" value={f.sortOrder} onChange={(v) => set("sortOrder", v.replace(/[^\d-]/g, ""))} width={160} />
       </Card>

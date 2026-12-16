@@ -176,6 +176,9 @@ async function run(width) {
     await page.locator('[data-field="address"] input, [data-field="address"] textarea').fill("12 Test Street, KTC Nagar");
     await page.locator('[data-field="city"] input, [data-field="city"] textarea').fill("Tirunelveli");
     await page.locator('[data-field="pincode"] input, [data-field="pincode"] textarea').fill("627011");
+    // State starts empty on purpose (no silent default): pick it like a shopper does.
+    await page.locator('[data-field="state"]').getByRole("combobox").first().click().catch(async () => page.locator('[data-field="state"] button').first().click());
+    await page.getByRole("option", { name: "Tamil Nadu", exact: true }).first().click();
     await page.waitForTimeout(1200);
     check(`[${tag}] checkout: WhatsApp opt-in unticked by default`, !(await page.getByRole("checkbox", { name: /WhatsApp/ }).isChecked()));
     errors.length = 0;

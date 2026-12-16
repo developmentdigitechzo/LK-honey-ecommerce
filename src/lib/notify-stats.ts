@@ -5,7 +5,7 @@ import type { Order } from "@/types";
 
 /**
  * Results per flow. "Converted" = the same customer placed an order within 7 days AFTER the message was sent
- * (or simulated), counted from real orders. It shows who ordered after a message, not proof the message caused it.
+ * (sent for real, or a simulated message the owner sent by hand), counted from real orders. It shows who ordered after a message, not proof the message caused it.
  */
 export const CONVERSION_DAYS = 7;
 const last10 = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
@@ -44,14 +44,21 @@ export function computeFlowStats(queue: QueueItem[], orders: Order[], kinds: Rec
     else if (q.status === "failed") s.failed++;
     else if (q.status === "skipped") s.skipped++;
     else if (q.status === "cancelled") s.cancelled++;
-
-    if ((q.status === "sent" || q.status === "simulated") && q.sentAt) {
-      const from = new Date(q.sentAt).getTime();
-      const to = from + CONVERSION_DAYS * 86_400_000;
-      for (const o of byPhone.get(last10(q.phone)) || []) {
-        if (o.id === q.refId) continue; // the order the message is about is not a new sale
-        if (o.createdAt > from && o.createdAt <= to) (winners[q.ruleId] ||= new Map()).set(o.id, Number(o.totalAmount) || 0);
+  }
+  // Attribution: only messages that really reached the customer count (sent, or a simulated one the owner sent by
+  // hand). A message that was only simulated cannot have caused an order. Each order is credited to ONE flow: the
+  // latest qualifying message before it, so revenue is never counted twice across flows.
+  const delivered = queue
+    .filter((q) => !q.broadcastId && kinds[q.ruleId] !== "transactional" && q.sentAt && (q.status === "sent" || (q.status === "simulated" && q.manualSentAt)))
+    .map((q) => ({ ruleId: q.ruleId, phone: last10(q.phone), at: new Date(q.status === "simulated" ? q.manualSentAt! : q.sentAt!).getTime(), refId: q.refId }));
+  for (const [phone, list] of byPhone) {
+    for (const o of list) {
+      let best: (typeof delivered)[number] | null = null;
+      for (const m of delivered) {
+        if (m.phone !== phone || m.refId === o.id) continue; // the order the message is about is not a new sale
+        if (o.createdAt > m.at && o.createdAt <= m.at + CONVERSION_DAYS * 86_400_000 && (!best || m.at > best.at)) best = m;
       }
+      if (best) (winners[best.ruleId] ||= new Map()).set(o.id, Number(o.totalAmount) || 0);
     }
   }
   for (const [ruleId, s] of Object.entries(stats)) {

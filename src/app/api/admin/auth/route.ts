@@ -5,6 +5,7 @@ import { ROLE_LABELS, ROLE_SECTIONS, roleOf } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { bumpAdminTokenVersion, getAdminTokenVersion, getVerifiedAdmin } from "@/lib/admin-guard";
 import { readJsonObject } from "@/lib/http";
+import { passwordProblem } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: "Not signed in." }, { status: 401 });
   }
   const role = roleOf(session.adminRole);
+  const ownerEmail = (await getOwnerEmail().catch(() => "")).toLowerCase();
   return NextResponse.json({
     success: true,
+    // true only for the store owner (a team member with the Super Admin role is not the owner)
+    isOwner: !!ownerEmail && (session.sub || "").toLowerCase() === ownerEmail,
     email: session.email || session.sub,
     name: session.name || "Admin",
     role,
@@ -51,9 +55,8 @@ export async function POST(req: NextRequest) {
       if (newPassword !== confirmPassword) {
         return NextResponse.json({ success: false, error: "Passwords do not match." }, { status: 400 });
       }
-      if (String(newPassword).length < MIN_ADMIN_PASSWORD) {
-        return NextResponse.json({ success: false, error: `Password must be at least ${MIN_ADMIN_PASSWORD} characters long.` }, { status: 400 });
-      }
+      const problem = passwordProblem(newPassword, MIN_ADMIN_PASSWORD);
+      if (problem) return NextResponse.json({ success: false, error: problem }, { status: 400 });
     }
 
     let result;

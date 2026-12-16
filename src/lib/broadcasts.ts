@@ -1,8 +1,8 @@
-import { kvGet, kvList, kvPut, newId } from "./kv-store";
+import { kvClaim, kvFind, kvGet, kvInsertIfAbsent, kvList, kvPatch, kvPut, newId } from "./kv-store";
 import { listContacts, Contact, isMarketingConfirmed } from "./contacts";
 import { getTemplate } from "./wa-templates";
 import { isDigitechzo, publicSiteUrl } from "./whatsapp";
-import { commonVars, type QueueItem } from "./automations";
+import { activeCoupon, cancelPending, commonVars, idempotencyKey, type QueueItem } from "./automations";
 
 /**
  * One-time broadcasts to a segment of opted-in customers (WhatsApp) and/or all push subscribers.
@@ -33,7 +33,7 @@ export interface Broadcast {
   extraVars?: Record<string, string>;
   source?: string; // e.g. "coupon:CODE" for automatic broadcasts
   scheduledAt: string;
-  status: "draft" | "scheduled" | "cancelled";
+  status: "draft" | "scheduling" | "scheduled" | "cancelled";
   audience?: number;
   createdBy?: string;
   createdAt: string;
@@ -96,19 +96,34 @@ export async function saveBroadcast(input: Partial<Broadcast>, by: string): Prom
     const body = String(b.push?.body || "").trim().slice(0, 140);
     const url = String(b.push?.url || "/").trim();
     if (!title || !body) throw new Error("Add a notification title and message.");
-    if (!/^(\/|https:\/\/)/.test(url)) throw new Error("Notification link must start with / or https://");
+    if (!/^(\/(?![\/\\])|https:\/\/)/.test(url)) throw new Error("Notification link must start with / (one slash) or https://");
     b.push = { title, body, url };
   }
   if (b.segment.type === "category" && !b.segment.category) throw new Error("Choose a category.");
+  if (b.coupon) {
+    b.coupon = String(b.coupon).trim().toUpperCase();
+    if (!(await activeCoupon(b.coupon))) throw new Error(`Coupon ${b.coupon} is not an active coupon. Create or switch it on in Coupons first.`);
+  }
   b.status = "draft";
   return kvPut(C, b);
 }
 
 /** Validates, snapshots the audience into the queue and marks the broadcast scheduled. */
 export async function scheduleBroadcast(id: string): Promise<Broadcast> {
-  const b = await kvGet<Broadcast>(C, id);
-  if (!b) throw new Error("Broadcast not found.");
-  if (b.status !== "draft") throw new Error("This broadcast is already scheduled.");
+  const found = await kvGet<Broadcast>(C, id);
+  if (!found) throw new Error("Broadcast not found.");
+  // First one wins: a double click, a second admin or a retry cannot queue the audience twice
+  const b = await kvClaim<Broadcast>(C, id, "draft", "scheduling");
+  if (!b) throw new Error("This broadcast is already scheduled.");
+  try {
+    return await scheduleClaimed(b);
+  } catch (e) {
+    await kvPatch(C, id, { status: "draft" }); // nothing was half-sent: items have fixed ids, so scheduling again is safe
+    throw e;
+  }
+}
+
+async function scheduleClaimed(b: Broadcast): Promise<Broadcast> {
   const due = new Date(b.scheduledAt).getTime() < Date.now() ? new Date().toISOString() : b.scheduledAt;
   let audience = 0;
 
@@ -116,12 +131,14 @@ export async function scheduleBroadcast(id: string): Promise<Broadcast> {
     if (!b.templateKey) throw new Error("Choose a WhatsApp template.");
     const tpl = await getTemplate(b.templateKey, b.language || "en");
     if (!tpl) throw new Error("Template not found.");
+    if (tpl.category === "UTILITY") throw new Error("A broadcast is promotional, so it cannot use a message marked as an order update. Mark the message “Marketing” in Templates.");
+    if (b.coupon && !(await activeCoupon(b.coupon))) throw new Error(`Coupon ${b.coupon} is no longer active.`);
     if (tpl.status !== "APPROVED" && process.env.WHATSAPP_DRY_RUN !== "true" && !isDigitechzo()) throw new Error("This template is not approved by Meta yet.");
     const people = await resolveSegment(b.segment);
     if (!people.length) throw new Error("No subscribed customers match this segment yet.");
     for (const c of people) {
       const item: QueueItem = {
-        id: newId("q_"),
+        id: idempotencyKey(`bc_${b.id}`, c.phone, b.id, "whatsapp"),
         ruleId: `bc_${b.id}`,
         ruleName: `Broadcast: ${b.name}`,
         templateKey: tpl.key,
@@ -129,7 +146,7 @@ export async function scheduleBroadcast(id: string): Promise<Broadcast> {
         phone: c.phone,
         vars: {
           ...commonVars(c),
-          ...(b.coupon ? { coupon: b.coupon.toUpperCase() } : {}),
+          ...(b.coupon ? { coupon: b.coupon.toUpperCase(), coupon_code: b.coupon.toUpperCase() } : {}),
           ...Object.fromEntries(Object.entries(b.extraVars || {}).filter(([, v]) => String(v || "").trim())),
         },
         trigger: "broadcast",
@@ -141,7 +158,7 @@ export async function scheduleBroadcast(id: string): Promise<Broadcast> {
         channel: "whatsapp",
         broadcastId: b.id,
       };
-      await kvPut(QUEUE, item);
+      await kvInsertIfAbsent(QUEUE, item);
     }
     audience += people.length;
   }
@@ -149,7 +166,7 @@ export async function scheduleBroadcast(id: string): Promise<Broadcast> {
   if (b.channel !== "whatsapp") {
     if (!b.push?.title || !b.push?.body) throw new Error("Add a push title and message.");
     const item: QueueItem = {
-      id: newId("q_"),
+      id: idempotencyKey(`bc_${b.id}`, "push-subscribers", b.id, "push"),
       ruleId: `bc_${b.id}`,
       ruleName: `Push: ${b.name}`,
       templateKey: "push",
@@ -166,7 +183,7 @@ export async function scheduleBroadcast(id: string): Promise<Broadcast> {
       broadcastId: b.id,
       push: b.push,
     };
-    await kvPut(QUEUE, item);
+    await kvInsertIfAbsent(QUEUE, item);
   }
 
   b.status = "scheduled";
@@ -181,8 +198,8 @@ export async function cancelBroadcast(id: string): Promise<Broadcast> {
   b.status = "cancelled";
   b.updatedAt = new Date().toISOString();
   await kvPut(C, b);
-  for (const q of await kvList<QueueItem>(QUEUE)) {
-    if (q.broadcastId === id && q.status === "pending") await kvPut(QUEUE, { ...q, status: "cancelled", reason: "Broadcast cancelled" });
+  for (const q of await kvFind<QueueItem>(QUEUE, { eq: { status: "pending" } })) {
+    if (q.broadcastId === id) await cancelPending(q.id, "Broadcast cancelled");
   }
   return b;
 }

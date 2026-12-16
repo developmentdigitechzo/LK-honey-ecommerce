@@ -74,6 +74,8 @@ export default function TeamPage() {
     setFormError("");
     if (!draft.name.trim()) return setFormError("Enter a name.");
     if (!draft.id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email)) return setFormError("Enter a valid email.");
+    if (draft.password.length > 200) return setFormError("Password must be at most 200 characters.");
+    if (draft.password && !draft.password.trim()) return setFormError("Password cannot be only spaces.");
     if (!draft.id && draft.password.length < 10) return setFormError("Password must be at least 10 characters.");
     if (draft.id && draft.password && draft.password.length < 10) return setFormError("New password must be at least 10 characters.");
     setSaving(true);

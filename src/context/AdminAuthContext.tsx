@@ -8,6 +8,8 @@ export interface AdminUser {
   role?: string;
   roleLabel?: string;
   sections?: string[];
+  /** True only for the store owner (not for a team member who has the Super Admin role). */
+  isOwner?: boolean;
 }
 
 export type AdminLoginResult = { ok: true } | { ok: false; error: string; notConfigured?: boolean };
@@ -28,7 +30,7 @@ async function readSession(): Promise<AdminUser | null> {
     const res = await fetch("/api/admin/auth", { cache: "no-store" });
     if (!res.ok) return null;
     const d = await res.json();
-    return d?.success ? { email: d.email, name: d.name || "Admin", role: d.role, roleLabel: d.roleLabel, sections: d.sections } : null;
+    return d?.success ? { email: d.email, name: d.name || "Admin", role: d.role, roleLabel: d.roleLabel, sections: d.sections, isOwner: !!d.isOwner } : null;
   } catch {
     return null;
   }

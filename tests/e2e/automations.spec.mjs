@@ -57,6 +57,7 @@ async function run(width) {
     if (/hydrat/i.test(t)) problems.push(`hydration: ${t.slice(0, 200)}`);
     else if (m.type() === "error" && !isResourceNoise(t)) problems.push(`console: ${t.slice(0, 200)} @ ${page.url()}`);
   });
+  page.on("dialog", (d) => d.accept());
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message.slice(0, 200)} @ ${page.url()}`));
   page.on("response", (r) => {
     const u = r.url();
@@ -93,7 +94,19 @@ async function run(width) {
   const phone = `98${String(Date.now()).slice(-8)}`;
   const added = await api("/api/admin/whatsapp", { action: "add_contact", phone, name: "Test Priya", email: "priya.test@example.com", consentConfirmed: true });
   check(added.success === true, "test contact added (confirmed opt-in)");
-  const cart = await page.request.post(`${BASE}/api/cart-capture`, { data: { phone, name: "Test Priya", items: [{ name: "Eucalyptus Honey", quantity: 1 }], total: 750, optIn: true } });
+  // promotional flows ship switched off: turn on the two cart flows for this run (restored at the end)
+  const wasOn = {};
+  for (const id of ["r_cart_1h", "r_cart_24h"]) {
+    const ov = await api("/api/admin/automations?view=overview");
+    wasOn[id] = ov.flows.find((f) => f.id === id).enabled;
+    if (!wasOn[id]) await api("/api/admin/automations", { action: "toggle_flow", id, enabled: true });
+  }
+  // the reminder names the product from the CATALOGUE (the browser's text is never used), so use a real product
+  const prods = await (await page.request.get(`${BASE}/api/products`)).json().catch(() => ({}));
+  const list = Array.isArray(prods) ? prods : prods.products || prods.data || [];
+  const product = list.find((p) => (!p.status || p.status === "Published") && p.price > 0) || list[0];
+  check(!!product, "a catalogue product exists for the cart reminder");
+  const cart = await page.request.post(`${BASE}/api/cart-capture`, { data: { phone, name: "Test Priya", items: [{ id: product.id, quantity: 1 }], optIn: true } });
   check((await cart.json()).scheduled >= 1, "abandoned-cart reminders scheduled");
 
   // ---- Flows tab
@@ -194,9 +207,16 @@ async function run(width) {
   await row.click();
   const q = page.getByRole("dialog");
   await q.getByRole("button", { name: "Send now" }).click();
-  await q.getByText("Simulated").first().waitFor({ timeout: 30_000 });
+  // promotional messages are always held 9 pm - 9 am India time, even on "Send now"
+  const istHour = new Date(Date.now() + 330 * 60_000).getUTCHours();
+  if (istHour >= 21 || istHour < 9) {
+    await q.getByText(/quiet hours/i).first().waitFor({ timeout: 30_000 });
+    pass("night in India: Send now keeps the promotional message waiting for 9:30 am");
+  } else {
+    await q.getByText("Simulated").first().waitFor({ timeout: 30_000 });
+  }
   const msg = await q.getByTestId("queue-message").innerText();
-  check(/Eucalyptus Honey/.test(msg) && /STOP/.test(msg) && !/\{\{/.test(msg), "simulated message shows the filled-in text with the opt-out line");
+  check(/\S/.test(product.name) && msg.includes(product.name) && /STOP/.test(msg) && !/\{\{/.test(msg), "simulated message shows the filled-in text with the opt-out line");
   const href = await q.getByRole("link", { name: "Send via WhatsApp" }).getAttribute("href");
   check(/^https:\/\/wa\.me\/91\d{10}\?text=/.test(href || ""), "one-tap wa.me link is present");
   await shot("queue-item");
@@ -208,6 +228,8 @@ async function run(width) {
   await page.getByText(/Waiting to go/).first().waitFor();
   await shot("results");
   await overflow("Results tab");
+
+  for (const id of Object.keys(wasOn)) if (!wasOn[id]) await api("/api/admin/automations", { action: "toggle_flow", id, enabled: false });
 
   check(problems.length === 0, `no console errors, hydration warnings or failed requests${problems.length ? ": " + problems.slice(0, 5).join(" | ") : ""}`);
   await browser.close();

@@ -2,6 +2,10 @@ import crypto from "crypto";
 import type { PoolClient } from "pg";
 import { getDbPool, withTransaction } from "./db";
 import { kvGet, kvInsertIfAbsent, kvList, kvPut, kvDelete } from "./kv-store";
+import { MAX_MONEY, parseMoney } from "./validation";
+
+/** A rejected coupon input: the message is safe to show to the admin. */
+export class CouponInputError extends Error {}
 
 /**
  * Coupons. No coupon exists until the admin creates one (the client has not defined any offers).
@@ -180,16 +184,39 @@ export interface CouponInput {
   startsAt?: string;
 }
 
+const blank = (v: unknown) => v === undefined || v === null || v === "";
+
+/**
+ * Validates an admin coupon input. `partial` (updates) only checks the fields that were supplied; the update path then
+ * re-validates the whole merged coupon (so changing only the type cannot turn a fixed 500 into 500%).
+ * Returns a user-facing message, or null when fine.
+ */
 export function validateCouponInput(data: Partial<CouponInput>, partial = false): string | null {
-  if (!partial || data.code !== undefined) {
-    const code = String(data.code || "").trim().toUpperCase();
+  const d: any = data;
+  if (!partial || d.code !== undefined) {
+    const code = String(d.code || "").trim().toUpperCase();
     if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return "Coupon code must be 3–30 letters, numbers, - or _.";
   }
-  if (!partial || data.discountValue !== undefined) {
-    const v = Number(data.discountValue);
-    if (!(v > 0)) return "Discount value must be greater than zero.";
-    if ((data.discountType || "fixed") === "percentage" && v > 100) return "Percentage discount cannot exceed 100%.";
+  if (!blank(d.discountType) && d.discountType !== "fixed" && d.discountType !== "percentage") {
+    return "Discount type must be a fixed amount or a percentage.";
   }
+  if (!partial || d.discountValue !== undefined) {
+    const v = parseMoney(d.discountValue);
+    if (v === null || !(v > 0)) return `Discount value must be a number above zero and at most ${MAX_MONEY.toLocaleString("en-IN")}.`;
+    if ((d.discountType || "fixed") === "percentage" && v > 100) return "Percentage discount cannot exceed 100%.";
+  }
+  if (!blank(d.minOrderValue) && parseMoney(d.minOrderValue) === null) return `Minimum order must be a number from 0 to ${MAX_MONEY.toLocaleString("en-IN")}.`;
+  if (!blank(d.maxDiscount) && parseMoney(d.maxDiscount) === null) return `Maximum discount must be a number from 0 to ${MAX_MONEY.toLocaleString("en-IN")}.`;
+  for (const [key, label] of [["usageLimit", "Usage limit"], ["perCustomerLimit", "Per-customer limit"]] as const) {
+    if (blank(d[key])) continue;
+    const n = Number(d[key]);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_MONEY) return `${label} must be a whole number (empty = unlimited).`;
+  }
+  const startMs = blank(d.startsAt) ? null : couponDateMs(String(d.startsAt), "start");
+  const endMs = blank(d.expiresAt) ? null : couponDateMs(String(d.expiresAt), "end");
+  if (!blank(d.startsAt) && startMs === null) return "Start date is not a valid date.";
+  if (!blank(d.expiresAt) && endMs === null) return "Expiry date is not a valid date.";
+  if (startMs !== null && endMs !== null && endMs < startMs) return "The expiry date is before the start date: the coupon could never be used.";
   return null;
 }
 
@@ -302,7 +329,7 @@ export async function addCouponToDb(data: CouponInput): Promise<{ success: boole
 
 export async function updateCouponInDb(id: string, updates: Partial<Coupon>): Promise<Coupon | null> {
   const err = validateCouponInput(updates as any, true);
-  if (err) throw new Error(err);
+  if (err) throw new CouponInputError(err);
   const pool = getDbPool();
   const current = pool
     ? (await pool.query("SELECT * FROM coupons WHERE id = $1", [id])).rows.map(mapDbRowToCoupon)[0]
@@ -324,6 +351,13 @@ export async function updateCouponInDb(id: string, updates: Partial<Coupon>): Pr
     usageLimit: updates.usageLimit !== undefined ? posIntOrNull(updates.usageLimit) : current.usageLimit,
     perCustomerLimit: updates.perCustomerLimit !== undefined ? posIntOrNull(updates.perCustomerLimit) : current.perCustomerLimit,
   };
+  // The merged result must be valid as a whole, and a rename must not collide with another coupon.
+  const mergedErr = validateCouponInput(next);
+  if (mergedErr) throw new CouponInputError(mergedErr);
+  if (next.code !== current.code) {
+    const clash = await getCouponByCode(next.code);
+    if (clash && clash.id !== id) throw new CouponInputError(`Coupon code '${next.code}' already exists.`);
+  }
   if (pool) {
     const res = await pool.query(
       `UPDATE coupons SET code=$2, description=$3, discount_type=$4, discount_value=$5, min_order_value=$6, max_discount=$7,

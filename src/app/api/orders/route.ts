@@ -249,6 +249,25 @@ export async function PUT(req: NextRequest) {
     const before = await getOrderByIdFromDb(String(body.id));
     if (!before) return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
 
+    // Tracking text is bounded (a 100,000 character courier / tracking id would be stored and sent to the customer).
+    for (const [key, max, label] of [["trackingId", 120, "Tracking ID"], ["trackingCourier", 80, "Courier"]] as const) {
+      const v = body[key];
+      if (v !== undefined && v !== null && (typeof v !== "string" || v.length > max)) {
+        return NextResponse.json({ success: false, error: `${label} must be text of at most ${max} characters.` }, { status: 400 });
+      }
+    }
+    // Payment status of a finished order: a cancelled order can only be marked Refunded; a delivered order cannot go back to Pending/Failed
+    // (COD: marking a delivered order Paid, or Refunded later, stays possible).
+    if (body.paymentStatus && body.paymentStatus !== before.paymentStatus) {
+      const finalStatus = body.status || before.status;
+      if (finalStatus === "Cancelled" && body.paymentStatus !== "Refunded") {
+        return NextResponse.json({ success: false, error: "A cancelled order's payment can only be marked Refunded." }, { status: 409 });
+      }
+      if (finalStatus === "Delivered" && (body.paymentStatus === "Failed" || body.paymentStatus === "Pending")) {
+        return NextResponse.json({ success: false, error: `A delivered order's payment cannot be set to ${body.paymentStatus}.` }, { status: 409 });
+      }
+    }
+
     let statusChanged = false;
     if (body.status && body.status !== before.status) {
       const to = body.status as OrderStatus;
@@ -322,14 +341,17 @@ export async function DELETE(req: NextRequest) {
     if (!deleted) {
       return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
     }
+    // Stock goes back only when the order still held it: not yet shipped or delivered (the jars left the shelf for good),
+    // not cancelled (already put back). Shipped/Delivered keep their stock counted as sold; only the coupon use is released.
+    const stockStillHeld = order.status === "Placed" || order.status === "Processing" || order.status === "Packed";
     if (order.status !== "Cancelled") {
       cancelOrderMessages(order.id).catch(() => {});
-      await restockCancelledOrder(order);
+      await restockCancelledOrder(stockStillHeld ? order : { ...order, stockDeducted: false });
     }
     logAudit(
       req,
       "Deleted order",
-      `${order.id} (${order.status}, ₹${order.totalAmount}, ${order.customer?.fullName || "?"})${order.status !== "Cancelled" && order.stockDeducted !== false ? ", stock put back" : ""}`
+      `${order.id} (${order.status}, ₹${order.totalAmount}, ${order.customer?.fullName || "?"})${stockStillHeld && order.stockDeducted !== false ? ", stock put back" : ""}`
     ).catch(() => {});
 
     return NextResponse.json({ success: true, message: "Order deleted successfully" });

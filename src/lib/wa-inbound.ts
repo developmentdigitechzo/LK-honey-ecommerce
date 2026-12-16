@@ -22,8 +22,29 @@ export interface InboundMessage {
 const SEEN = "wa_inbound_seen";
 const MAX_REPLIES_PER_HOUR = 10; // stops loops with another auto-responder
 
-export const STOP_WORDS = ["stop", "unsubscribe", "stop all", "stop messages"];
+export const STOP_WORDS = ["stop", "unsubscribe", "stop all", "stop messages", "cancel", "end", "quit"];
 export const START_WORDS = ["start", "subscribe", "unstop"];
+
+const STOP_FIRST = new Set(["stop", "unsubscribe", "cancel", "end", "quit"]);
+// "cancel my order" must NOT unsubscribe anyone: for the ambiguous words only these follow-ups count
+const STOP_FILLER = new Set(["please", "pls", "all", "messages", "message", "msgs", "sending", "subscription", "updates", "texts", "whatsapp", "now", "me", "my", "from", "this", "it", "the", "these", "promotions", "offers"]);
+const START_FIRST = new Set(["start", "subscribe", "unstop", "resume"]);
+
+/**
+ * STOP / START in any casing, with punctuation or emoji around it ("Stop.", "STOP!!", "stop please", "Unsubscribe me").
+ * The first word decides; for CANCEL and END the rest must be filler words, so "cancel my order" is just a chat message.
+ */
+export function consentIntent(message: string): "stop" | "start" | null {
+  const words = String(message || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 6) return null;
+  const [first, ...rest] = words;
+  if (STOP_FIRST.has(first)) {
+    if (first === "cancel" || first === "end") return rest.every((w) => STOP_FILLER.has(w)) ? "stop" : null;
+    return "stop";
+  }
+  if (START_FIRST.has(first) && rest.every((w) => STOP_FILLER.has(w))) return "start";
+  return null;
+}
 const TRACK = /^(please |pls )?(track|tracking|order|track order|track my order|order status|my order|where is my order|status)( please| pls)?$/;
 
 export const STOP_REPLY = () =>
@@ -76,7 +97,7 @@ export async function handleGatewayMessage(m: InboundMessage): Promise<{ handled
       ...(contact.optIn && !contact.optedOut ? { optInStatus: "confirmed" as const } : {}),
     });
 
-  const intent = STOP_WORDS.includes(text) ? "stop" : START_WORDS.includes(text) ? "start" : TRACK.test(text) ? "track" : null;
+  const intent = consentIntent(text) || (TRACK.test(text) ? "track" : null);
   if (!intent) return { handled: false };
   if (!(await accept(phone, m.messageId))) return { handled: false };
 

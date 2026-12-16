@@ -4,6 +4,7 @@ import { getCustomerSession } from "@/lib/session";
 import { getCustomerByIdFromDb } from "@/lib/customers-store";
 import { saveWishlist } from "@/lib/engagement";
 import { emitEvent } from "@/lib/automations";
+import { resolveCart } from "@/lib/notify-cart";
 
 export const dynamic = "force-dynamic";
 
@@ -49,16 +50,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, tracked: true, scheduled });
     }
     if (b.type === "cart" && Array.isArray(b.items)) {
-      const items = b.items.slice(0, 30);
-      if (!items.length) return NextResponse.json({ success: true, tracked: false });
+      const cart = await resolveCart(b.items); // names and prices from the catalogue, not from the browser
+      if (!cart.itemCount) return NextResponse.json({ success: true, tracked: false });
       const scheduled = await emitEvent("cart_abandoned", {
         phone: me.phone,
         name: me.name,
         email: me.email,
         refId: `cart-${Date.now()}`,
-        product: String(items[0]?.name || "").slice(0, 80),
-        itemCount: items.reduce((n: number, i: any) => n + (Number(i?.quantity) || 1), 0),
-        cartValue: Number(b.total) || 0,
+        product: cart.product,
+        productSlug: cart.productSlug,
+        itemCount: cart.itemCount,
+        cartValue: cart.cartValue,
       });
       return NextResponse.json({ success: true, tracked: true, scheduled });
     }

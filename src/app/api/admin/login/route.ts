@@ -9,21 +9,30 @@ import { readJsonObject } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * The request as the rate limiter should see it. X-Forwarded-For is client-controlled unless a proxy WE run
+ * overwrites it, so it is only believed when TRUST_PROXY=1; otherwise it is hidden and every client shares the
+ * "local" address (a fake header can no longer buy a fresh attempt bucket). Platform headers (Vercel, Cloudflare)
+ * keep their own env guards inside clientIp().
+ */
+function limiterRequest(req: { headers: { get(name: string): string | null } }) {
+  const trusted = process.env.TRUST_PROXY === "1";
+  return { headers: { get: (n: string) => (!trusted && n.toLowerCase() === "x-forwarded-for" ? null : req.headers.get(n)) } };
+}
+
 function signInDetail(req: NextRequest, email: string, role: string): string {
-  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown IP";
+  const ip = (process.env.TRUST_PROXY === "1" ? (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() : "") || "unknown IP";
   const ua = req.headers.get("user-agent") || "";
   const browser = /edg\//i.test(ua) ? "Edge" : /chrome|crios/i.test(ua) ? "Chrome" : /firefox|fxios/i.test(ua) ? "Firefox" : /safari/i.test(ua) ? "Safari" : "a browser";
   const os = /windows/i.test(ua) ? "Windows" : /android/i.test(ua) ? "Android" : /iphone|ipad|ios/i.test(ua) ? "iOS" : /mac os/i.test(ua) ? "macOS" : /linux/i.test(ua) ? "Linux" : "an unknown device";
   return `${email} (${role}) signed in to the admin panel from ${ip} using ${browser} on ${os}.`;
 }
 
-/** A header-less request: the per-account limiter keys on the target email only (same bucket for every IP). */
-const ACCOUNT_KEY_REQ = { headers: { get: () => null } };
-
 export async function POST(req: NextRequest) {
   try {
-    // 5 attempts per IP per 15 minutes
-    const limited = await rateLimitShared(req, "admin-login", 5, 15 * 60_000);
+    const lreq = limiterRequest(req);
+    // 20 attempts per IP per 15 minutes (any account) ...
+    const limited = await rateLimitShared(lreq, "admin-login", 20, 15 * 60_000);
     if (limited) return limited;
 
     const parsed = await readJsonObject(req);
@@ -36,17 +45,17 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    // ...and 10 attempts per target account per 15 minutes from anywhere (spreading guesses over many IPs
-    // does not help). The IP is not part of this key.
+    // ...and 5 attempts per (account + IP): guessing one password list from one address is stopped, but a stranger
+    // can only lock the real user out of THEIR OWN address, never out of the real user's.
     const target = email.trim().toLowerCase();
-    const perAccount = await rateLimitShared(ACCOUNT_KEY_REQ, "admin-login-account", 10, 15 * 60_000, target);
+    const perAccount = await rateLimitShared(lreq, "admin-login-account", 5, 15 * 60_000, target);
     if (perAccount) return perAccount;
 
     const owner = await verifyAdminLogin(email, password);
 
     if (owner.ok) {
-      await resetRateLimitShared(req, "admin-login");
-      await resetRateLimitShared(ACCOUNT_KEY_REQ, "admin-login-account", target);
+      await resetRateLimitShared(lreq, "admin-login");
+      await resetRateLimitShared(lreq, "admin-login-account", target);
       const tv = await getAdminTokenVersion(owner.email);
       const res = NextResponse.json({ success: true, user: { email: owner.email, name: "Owner" } });
       res.cookies.set(
@@ -61,8 +70,8 @@ export async function POST(req: NextRequest) {
     // Team members (Admin → Team) sign in with their own email and password
     const member = await verifyMemberLogin(email, password);
     if (member) {
-      await resetRateLimitShared(req, "admin-login");
-      await resetRateLimitShared(ACCOUNT_KEY_REQ, "admin-login-account", target);
+      await resetRateLimitShared(lreq, "admin-login");
+      await resetRateLimitShared(lreq, "admin-login-account", target);
       const tv = await getAdminTokenVersion(member.email);
       const res = NextResponse.json({ success: true, user: { email: member.email, name: member.name, role: member.role } });
       res.cookies.set(

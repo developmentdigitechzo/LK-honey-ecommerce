@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { Category } from "@/types";
@@ -5,6 +6,18 @@ import { getAllProducts, getCustomProducts, saveCustomProducts } from "@/lib/pro
 import { getDbPool } from "./db";
 import { cached, invalidateAndRevalidate } from "./cache";
 import { dataDir, seedDir } from "./data-dir";
+
+/** A category that cannot be saved (message is safe to show to the admin). */
+export class CategoryInputError extends Error {
+  constructor(message: string, public status = 400) {
+    super(message);
+  }
+}
+
+/** URL slug of a category name. Same rule everywhere (empty when the name has no letters or numbers). */
+export const categorySlugOf = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
+/** Ids are random (the old cat-<Date.now()> collided when two categories were created in the same millisecond). */
+export const newCategoryId = () => `cat-${crypto.randomUUID()}`;
 
 const dataFile = () => dataDir("custom-categories.json");
 
@@ -87,13 +100,10 @@ export async function getCategoryBySlugFromDb(slug: string): Promise<Category | 
 export async function addCategoryToDb(data: Partial<Category>): Promise<Category> {
   const pool = getDbPool();
   const name = data.name?.trim() || "New Category";
-  const slug =
-    data.slug?.trim() ||
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-  const id = data.id || `cat-${Date.now()}`;
+  const slug = categorySlugOf(data.slug?.trim() || name);
+  if (!slug) throw new CategoryInputError("The category name needs at least one letter or number.");
+  if (await categorySlugTaken(slug)) throw new CategoryInputError(`A category with the URL "/category/${slug}" already exists. Choose a different name.`, 409);
+  const id = newCategoryId();
   const image = data.image?.trim() || "";
   const description = data.description?.trim() || "";
   const status = data.status || "Published";
@@ -271,15 +281,15 @@ export function addCategory(data: Partial<Category>): Category {
   const categories = getCustomCategories();
 
   const name = data.name?.trim() || "New Category";
-  const slug =
-    data.slug?.trim() ||
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+  const slug = categorySlugOf(data.slug?.trim() || name);
+  if (!slug) throw new CategoryInputError("The category name needs at least one letter or number.");
+  // checked in the same synchronous step as the write, so two concurrent creates cannot both pass
+  if (categories.some((c) => c.slug?.trim().toLowerCase() === slug)) {
+    throw new CategoryInputError(`A category with the URL "/category/${slug}" already exists. Choose a different name.`, 409);
+  }
 
   const newCategory: Category = {
-    id: data.id || `cat-${Date.now()}`,
+    id: newCategoryId(),
     slug: slug,
     name: name,
     image: data.image?.trim() || "",

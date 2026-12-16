@@ -18,6 +18,7 @@ import { Plus, Save, Send, Trash2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, PageHead, LoadingState, ErrorState, useApi } from "@/components/admin/ui";
 import { useAdminAuth } from "@/context/AdminAuthContext";
+import { useUnsavedGuard } from "@/components/admin/useUnsavedGuard";
 import { INDIAN_STATES, DEFAULT_PENDING_NOTE, type ShippingMode } from "@/lib/shipping";
 
 /** Text-field form of the settings (numbers stay strings while typing). */
@@ -84,6 +85,24 @@ function fromApi(s: Record<string, any>): S {
 
 const num = (v: string) => (v.trim() === "" ? 0 : Number(v));
 const digits = (v: string) => v.replace(/[^\d.]/g, "");
+const MAX_MONEY = 1_000_000;
+/** Empty is fine (means 0 / off); otherwise a plain amount like 60 or 60.50 up to the limit. */
+const goodMoney = (v: string) => v.trim() === "" || (/^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) <= MAX_MONEY);
+
+/** Field-level problems of the form, so nothing unreadable is ever saved as 0. Keys are the S field names. */
+function problemsOf(s: S): Partial<Record<keyof S | "tiers", string>> {
+  const out: Partial<Record<keyof S | "tiers", string>> = {};
+  const amount = "Enter an amount like 60 or 60.50 (up to 10,00,000).";
+  if (!s.storeName.trim()) out.storeName = "Enter the store name.";
+  if (!goodMoney(s.flatFee)) out.flatFee = amount;
+  if (!goodMoney(s.otherStatesFee)) out.otherStatesFee = amount;
+  if (!goodMoney(s.freeShippingAbove)) out.freeShippingAbove = amount;
+  if (!goodMoney(s.codFee)) out.codFee = amount;
+  if (!goodMoney(s.codMaxOrderValue)) out.codMaxOrderValue = amount;
+  if (s.shippingTiers.some((x) => !goodMoney(x.minSubtotal) || !goodMoney(x.fee))) out.tiers = amount;
+  if (s.smtpPort && !(Number(s.smtpPort) >= 1 && Number(s.smtpPort) <= 65535)) out.smtpPort = "Port must be 1 to 65535.";
+  return out;
+}
 
 function toApi(s: S) {
   return {
@@ -120,13 +139,19 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
+  /** The settings as last loaded/saved: only fields the person changed are sent (so a stale tab cannot overwrite another admin's change). */
+  const baseRef = React.useRef<S | null>(null);
+  useUnsavedGuard(dirty);
 
   const load = useCallback(async () => {
     setError("");
     try {
       const r = await fetch("/api/settings", { cache: "no-store" }).then((x) => x.json());
       if (!r?.success) throw new Error(r?.error || "Could not load settings.");
-      setS(fromApi(r.settings || {}));
+      const fresh = fromApi(r.settings || {});
+      baseRef.current = fresh;
+      setS(fresh);
       setDirty(false);
     } catch (e: any) {
       setError(e.message);
@@ -141,17 +166,39 @@ export default function SettingsPage() {
     setS((x) => (x ? { ...x, [k]: v } : x));
   };
 
+  const problems = s ? problemsOf(s) : {};
+
   const save = async () => {
     if (!s) return;
-    setSaving(true);
-    const r = await call("/api/settings", { body: toApi(s) });
-    setSaving(false);
-    if (r?.settings) {
-      setS(fromApi(r.settings));
+    setShowErrors(true);
+    if (Object.keys(problems).length) {
+      say("err", "Fix the highlighted fields first. Nothing was saved.");
+      return;
+    }
+    // send only what changed since the last load/save
+    const now = toApi(s) as Record<string, unknown>;
+    const was = baseRef.current ? (toApi(baseRef.current) as Record<string, unknown>) : {};
+    const body: Record<string, unknown> = {};
+    for (const k of Object.keys(now)) if (JSON.stringify(now[k]) !== JSON.stringify(was[k])) body[k] = now[k];
+    if (!Object.keys(body).length) {
       setDirty(false);
+      return;
+    }
+    setSaving(true);
+    const r = await call("/api/settings", { body });
+    setSaving(false);
+    // the success message only after the server really saved (call() already shows the error otherwise)
+    if (r?.success && r.settings) {
+      const fresh = fromApi(r.settings);
+      baseRef.current = fresh;
+      setS(fresh);
+      setDirty(false);
+      setShowErrors(false);
       say("ok", "Settings saved");
     }
   };
+
+  const err = (k: keyof S | "tiers") => (showErrors && problems[k] ? { type: "error" as const, message: problems[k]! } : undefined);
 
   return (
     <AdminShell title="Settings">
@@ -164,7 +211,7 @@ export default function SettingsPage() {
         <VStack gap={4} className="pb-20">
           <Card title="Store details">
             <Grid columns={{ minWidth: 220, repeat: "fill" }} gap={3}>
-              <TextInput label="Store name" value={s.storeName} onChange={(v) => set("storeName", v)} width="100%" />
+              <TextInput label="Store name" value={s.storeName} onChange={(v) => set("storeName", v)} status={err("storeName")} width="100%" />
               <TextInput label="Phone" type="tel" value={s.storePhone} onChange={(v) => set("storePhone", v)} width="100%" />
               <TextInput label="Email" type="email" value={s.storeEmail} onChange={(v) => set("storeEmail", v)} width="100%" />
               <TextInput label="Shop timings" isOptional placeholder="Mon–Sat, 9 am – 7 pm" value={s.shopTimings} onChange={(v) => set("shopTimings", v)} width="100%" />
@@ -189,13 +236,14 @@ export default function SettingsPage() {
             )}
             {s.shippingMode === "flat" && (
               <Grid columns={{ minWidth: 180, repeat: "fill" }} gap={3}>
-                <TextInput label="Flat fee (₹)" inputMode="decimal" value={s.flatFee} onChange={(v) => set("flatFee", digits(v))} width="100%" />
+                <TextInput label="Flat fee (₹)" inputMode="decimal" value={s.flatFee} onChange={(v) => set("flatFee", digits(v))} status={err("flatFee")} width="100%" />
                 <Selector label="Home state" options={INDIAN_STATES} value={s.homeState} onChange={(v) => set("homeState", v || "Tamil Nadu")} hasSearch />
-                <TextInput label="Fee outside home state (₹)" isOptional description="Empty = same fee" inputMode="decimal" value={s.otherStatesFee} onChange={(v) => set("otherStatesFee", digits(v))} width="100%" />
+                <TextInput label="Fee outside home state (₹)" isOptional description="Empty = same fee" inputMode="decimal" value={s.otherStatesFee} onChange={(v) => set("otherStatesFee", digits(v))} status={err("otherStatesFee")} width="100%" />
               </Grid>
             )}
             {s.shippingMode === "tiers" && (
               <VStack gap={2}>
+                {showErrors && problems.tiers && <Banner status="error" title={`Delivery rules: ${problems.tiers}`} collapsible={false} />}
                 {s.shippingTiers.length === 0 && <Text color="secondary">Add a rule, e.g. orders from ₹0 pay ₹60.</Text>}
                 {s.shippingTiers.map((tier, i) => (
                   <HStack key={i} gap={2} vAlign="end">
@@ -222,7 +270,7 @@ export default function SettingsPage() {
               </VStack>
             )}
             {(s.shippingMode === "flat" || s.shippingMode === "tiers") && (
-              <TextInput label="Free delivery above (₹)" isOptional description="Empty = off" inputMode="decimal" value={s.freeShippingAbove} onChange={(v) => set("freeShippingAbove", digits(v))} width={240} />
+              <TextInput label="Free delivery above (₹)" isOptional description="Empty = off" inputMode="decimal" value={s.freeShippingAbove} onChange={(v) => set("freeShippingAbove", digits(v))} status={err("freeShippingAbove")} width={240} />
             )}
             <MultiSelector
               label="States you deliver to"
@@ -247,8 +295,8 @@ export default function SettingsPage() {
             />
             {s.codEnabled && (
               <Grid columns={{ minWidth: 180, repeat: "fill" }} gap={3}>
-                <TextInput label="COD fee (₹)" isOptional inputMode="decimal" value={s.codFee} onChange={(v) => set("codFee", digits(v))} width="100%" />
-                <TextInput label="COD up to order value (₹)" isOptional description="Empty = no limit" inputMode="decimal" value={s.codMaxOrderValue} onChange={(v) => set("codMaxOrderValue", digits(v))} width="100%" />
+                <TextInput label="COD fee (₹)" isOptional inputMode="decimal" value={s.codFee} onChange={(v) => set("codFee", digits(v))} status={err("codFee")} width="100%" />
+                <TextInput label="COD up to order value (₹)" isOptional description="Empty = no limit" inputMode="decimal" value={s.codMaxOrderValue} onChange={(v) => set("codMaxOrderValue", digits(v))} status={err("codMaxOrderValue")} width="100%" />
               </Grid>
             )}
             <Selector
@@ -263,7 +311,7 @@ export default function SettingsPage() {
             />
           </Card>
 
-          <EmailCard s={s} set={set} />
+          <EmailCard s={s} set={set} portStatus={err("smtpPort")} />
 
           <PasswordCard />
 
@@ -279,7 +327,7 @@ export default function SettingsPage() {
   );
 }
 
-function EmailCard({ s, set }: { s: S; set: <K extends keyof S>(k: K, v: S[K]) => void }) {
+function EmailCard({ s, set, portStatus }: { s: S; set: <K extends keyof S>(k: K, v: S[K]) => void; portStatus?: { type: "error"; message: string } }) {
   const { call, say } = useApi();
   const [to, setTo] = useState(s.storeEmail);
   const [busy, setBusy] = useState(false);
@@ -298,7 +346,7 @@ function EmailCard({ s, set }: { s: S; set: <K extends keyof S>(k: K, v: S[K]) =
       <Text type="supporting" color="secondary">Used for order confirmations. Save first, then send a test.</Text>
       <Grid columns={{ minWidth: 200, repeat: "fill" }} gap={3}>
         <TextInput label="SMTP server" placeholder="smtp.gmail.com" value={s.smtpHost} onChange={(v) => set("smtpHost", v)} width="100%" />
-        <TextInput label="Port" inputMode="numeric" value={s.smtpPort} onChange={(v) => set("smtpPort", v.replace(/\D/g, ""))} width="100%" />
+        <TextInput label="Port" inputMode="numeric" value={s.smtpPort} onChange={(v) => set("smtpPort", v.replace(/\D/g, ""))} status={portStatus} width="100%" />
         <TextInput label="Username" value={s.smtpUser} onChange={(v) => set("smtpUser", v)} autoComplete="off" width="100%" />
         <TextInput
           label="Password / app password"
@@ -328,12 +376,15 @@ function PasswordCard() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const isOwner = user?.role === "super_admin";
+  // only the store owner can change the owner login (a Super Admin team member would get a 403)
+  const isOwner = !!user?.isOwner;
 
   const submit = async () => {
     setErr("");
     if (!current) return setErr("Enter your current password.");
     if (next && next.length < 10) return setErr("New password must be at least 10 characters.");
+    if (next && next.length > 200) return setErr("New password must be at most 200 characters.");
+    if (next && !next.trim()) return setErr("The new password cannot be only spaces.");
     if (next !== confirm) return setErr("The new passwords do not match.");
     setBusy(true);
     const r = await call("/api/admin/auth", { body: { email, currentPassword: current, newPassword: next || undefined, confirmPassword: confirm || undefined } });
@@ -350,7 +401,7 @@ function PasswordCard() {
   return (
     <Card title="Your login">
       {!isOwner ? (
-        <Text color="secondary">Team members change their password through the store owner (Team &amp; audit).</Text>
+        <Text color="secondary">Only the store owner can change the owner login. Team members ask the owner to reset their password in Team &amp; audit.</Text>
       ) : (
         <>
           {err && <Banner status="error" title={err} collapsible={false} />}

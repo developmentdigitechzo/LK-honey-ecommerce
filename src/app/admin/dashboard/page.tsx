@@ -79,7 +79,7 @@ export default function DashboardPage() {
     <AdminShell title="Dashboard">
       <PageHead
         title={hello}
-        sub={new Date(now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+        sub={new Date(now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" })}
         action={
           <>
             <Button label="Add product" icon={<Icon icon={Plus} />} href="/admin/products/new" as={Link} variant="primary" />

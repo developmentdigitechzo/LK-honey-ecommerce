@@ -1,4 +1,4 @@
-import { kvGet, kvList, kvPut } from "./kv-store";
+import { kvGet, kvList, kvPatch, kvPut } from "./kv-store";
 import { normalizeIndianNumber } from "./whatsapp";
 
 /**
@@ -137,4 +137,13 @@ export async function confirmOptIn(rawPhone: string): Promise<Contact | null> {
   const c = await kvGet<Contact>(C, phone);
   if (!c || !c.optIn || c.optedOut || c.optInStatus === "confirmed") return c;
   return saveContact({ ...c, optInStatus: "confirmed" });
+}
+
+/** Notes a promotional send for the weekly cap. Updates only that field, so a STOP saved meanwhile is never overwritten. */
+export async function addMarketingSend(rawPhone: string, at: string): Promise<void> {
+  const phone = normalizeIndianNumber(rawPhone);
+  if (!phone) return;
+  const c = await kvGet<Contact>(C, phone);
+  if (!c) return;
+  await kvPatch(C, phone, { lastMarketingSends: [...(c.lastMarketingSends || []), at].slice(-10) });
 }

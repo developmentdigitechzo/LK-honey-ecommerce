@@ -59,14 +59,15 @@ export async function GET(req: NextRequest) {
       const channel = sp.get("channel") || "";
       const search = (sp.get("q") || "").replace(/\D/g, "");
       const limit = Math.min(300, Math.max(1, Number(sp.get("limit")) || 100));
-      let items = (await listQueue()).filter((q) => !q.broadcastId);
+      const everything = (await listQueue()).filter((q) => !q.broadcastId);
+      let items = everything;
       const total = items.length;
       if (status) items = items.filter((q) => (status === "pending" ? q.status === "pending" || q.status === "sending" : q.status === status));
       if (flow) items = items.filter((q) => q.ruleId === flow);
       if (channel) items = items.filter((q) => (q.channel === "email" ? "email" : "whatsapp") === channel);
       if (search) items = items.filter((q) => q.phone.includes(search));
       const counts: Record<string, number> = {};
-      for (const q of (await listQueue()).filter((x) => !x.broadcastId)) {
+      for (const q of everything) {
         const k = q.status === "sending" ? "pending" : q.status;
         counts[k] = (counts[k] || 0) + 1;
       }
@@ -175,7 +176,7 @@ export async function POST(req: NextRequest) {
         if (!QUEUE_OPS.includes(b.op)) return fail("Unknown action");
         const q = await updateQueueItem(String(b.id), b.op);
         if (!q) return fail("Message not found", 404);
-        await logAudit(req, `Queue: ${b.op}`, `${q.ruleName} → +${q.phone}`);
+        await logAudit(req, `Queue: ${b.op}`, `${q.ruleName} (${q.id})`);
         const names = new Map((await listContacts()).map((c) => [c.phone, c.name || ""]));
         return ok({ item: (await queueView([q], names))[0] });
       }

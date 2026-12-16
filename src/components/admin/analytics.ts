@@ -10,11 +10,22 @@ export function orderTime(o: Order): number {
   return o.createdAt || new Date(o.date).getTime() || 0;
 }
 
-export function startOfDay(d = new Date()): number {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x.getTime();
+/**
+ * "Today", day buckets and report ranges are calendar days in INDIA (Asia/Kolkata, UTC+05:30, no daylight saving),
+ * whatever time zone the admin's browser is in.
+ */
+export const IST_OFFSET_MS = 19_800_000;
+const DAY_MS = 86_400_000;
+
+/** Start (00:00 IST) of the India calendar day containing `d`, as epoch ms. */
+export function startOfDay(d: Date | number = new Date()): number {
+  const t = typeof d === "number" ? d : d.getTime();
+  return Math.floor((t + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
 }
+/** "YYYY-MM-DD" of the India calendar day containing `ms`. */
+export const istYmd = (ms: number): string => new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 10);
+/** Epoch ms of 00:00 IST on a "YYYY-MM-DD" day. */
+export const istDayStart = (ymd: string): number => Date.parse(`${ymd}T00:00:00+05:30`);
 
 export interface Summary {
   revenue: number;
@@ -33,7 +44,7 @@ export function dailySeries(orders: Order[], days: number, end = new Date()): { 
   const today = startOfDay(end);
   const out = Array.from({ length: days }, (_, i) => {
     const day = today - (days - 1 - i) * 86_400_000;
-    return { day, label: new Date(day).toLocaleDateString("en-IN", { day: "numeric", month: "short" }), revenue: 0, orders: 0 };
+    return { day, label: new Date(day).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }), revenue: 0, orders: 0 };
   });
   for (const o of orders) {
     if (!isSale(o)) continue;

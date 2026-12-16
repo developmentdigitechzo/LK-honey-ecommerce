@@ -4,6 +4,7 @@ import path from "path";
 import { getDbPool } from "./db";
 import { dataDir } from "./data-dir";
 import { hashPassword, verifyPassword } from "./password";
+import { passwordProblem } from "./validation";
 
 /**
  * Owner (Super Admin) login.
@@ -87,8 +88,9 @@ export function envAdminCredentials(): { email: string; password: string } | nul
   const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD || "";
   if (!email || !password) return null;
-  if (password.length < MIN_ADMIN_PASSWORD) {
-    console.error(`ADMIN_PASSWORD is shorter than ${MIN_ADMIN_PASSWORD} characters: refusing to use it.`);
+  const problem = passwordProblem(password, MIN_ADMIN_PASSWORD);
+  if (problem) {
+    console.error(`ADMIN_PASSWORD refused: ${problem}`);
     return null;
   }
   return { email, password };
@@ -165,8 +167,14 @@ export async function updateAdminCredentialsInDb(
   if (!verifyPassword(currentPassword || "", saved.password)) throw new Error("Current password is incorrect.");
   const email = newEmail.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Please enter a valid email address.");
-  if (newPassword && newPassword.length < MIN_ADMIN_PASSWORD) {
-    throw new Error(`Password must be at least ${MIN_ADMIN_PASSWORD} characters long.`);
+  if (newPassword) {
+    const problem = passwordProblem(newPassword, MIN_ADMIN_PASSWORD);
+    if (problem) throw new Error(problem);
+  }
+  // The owner login must not collide with a team member's email (tokens and lockouts are per email).
+  const { findByEmail } = await import("./team");
+  if (email !== saved.email.trim().toLowerCase() && (await findByEmail(email))) {
+    throw new Error("A team member already uses that email. Choose a different login email.");
   }
   await saveCredentials({
     email,

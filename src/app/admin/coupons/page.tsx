@@ -119,8 +119,11 @@ export default function CouponsPage() {
     const v = Number(draft.discountValue);
     if (!draft.discountValue || !(v > 0)) e.discountValue = "Enter the discount";
     else if (draft.discountType === "percentage" && v > 90) e.discountValue = "Max 90%";
+    else if (v > 1_000_000) e.discountValue = "Too large (max 10,00,000)";
     for (const k of ["minOrderValue", "maxDiscount", "usageLimit", "perCustomerLimit"] as const) {
       if (draft[k] && !(Number(draft[k]) >= 0)) e[k] = "Enter a number";
+      else if (draft[k] && Number(draft[k]) > 1_000_000) e[k] = "Too large (max 10,00,000)";
+      else if ((k === "usageLimit" || k === "perCustomerLimit") && draft[k] && !Number.isInteger(Number(draft[k]))) e[k] = "Enter a whole number";
     }
     if (draft.startsOn && draft.expiresOn && draft.startsOn > draft.expiresOn) e.expiresOn = "Ends before it starts";
     return e;

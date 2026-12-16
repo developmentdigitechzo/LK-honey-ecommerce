@@ -231,6 +231,75 @@ async function run(width) {
   await shot("settings");
   await overflow("settings");
 
+  // ---- admin bug-hunt regressions (UI side). Writes a throw-away team member + coupon, and restores settings.
+  await (async () => {
+    const api = (method, url, data) => page.request.fetch(`${BASE}${url}`, { method, data });
+    const before = (await (await api("GET", "/api/settings")).json()).settings || {};
+
+    // B02: the product form has an explicit "Available to buy" switch (and it is on for a live product)
+    await page.goto(`${BASE}/admin/products/edit/${PRODUCT_ID}`, { waitUntil: "domcontentloaded" });
+    await settle();
+    await page.getByText("Available to buy").first().waitFor({ timeout: 60_000 });
+    pass("B02 product form shows the 'Available to buy' switch");
+
+    // U03: leaving the product editor through an in-app link with unsaved edits asks first
+    let dialogs = 0;
+    const onDialog = async (d) => { dialogs++; await d.dismiss(); };
+    page.on("dialog", onDialog);
+    await page.getByLabel("Name").first().fill("Unsaved edit");
+    await page.getByRole("link", { name: "Back" }).first().click();
+    await page.waitForTimeout(800);
+    check(/\/admin\/products\/edit\//.test(page.url()) && dialogs === 1, `U03 unsaved product edit: in-app Back asks to confirm and stays (dialogs ${dialogs})`);
+    page.off("dialog", onDialog);
+
+    // U02: a flat fee like 1.2.3 is refused in the form and nothing is saved
+    await api("POST", "/api/settings", { shippingMode: "flat", flatFee: 60 });
+    await page.goto(`${BASE}/admin/settings`, { waitUntil: "domcontentloaded" });
+    await settle();
+    await page.getByLabel("Flat fee (₹)").fill("1.2.3");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByText("Enter an amount like 60 or 60.50").first().waitFor({ timeout: 15_000 }).then(() => pass("U02 bad flat fee shows a field error"), () => fail("U02 no field error for flat fee 1.2.3"));
+    check(!(await page.getByText("Settings saved").count()), "U02 no 'Settings saved' toast for a refused save");
+    check((await (await api("GET", "/api/settings")).json()).settings.flatFee === 60, "U02 flat fee unchanged on the server (60)");
+    // U06: the owner sees the owner login form
+    check((await page.getByLabel("Current password").count()) > 0, "U06 owner sees the 'Your login' form");
+    await api("POST", "/api/settings", { shippingMode: before.shippingMode || "pending", flatFee: Number(before.flatFee) || 0 });
+
+    // U06: a Super Admin TEAM member does not
+    const memberEmail = `sa-${width}-${Date.now().toString().slice(-6)}@e2e.test`;
+    const created = await (await api("POST", "/api/admin/team", { email: memberEmail, name: "E2E SA", role: "super_admin", password: "E2e-Member-Pass-1" })).json();
+    const mctx = await browser.newContext({ viewport: { width, height: 900 } });
+    try {
+      const mpage = await mctx.newPage();
+      mpage.setDefaultNavigationTimeout(180_000);
+      const lr = await mpage.request.post(`${BASE}/api/admin/login`, { data: { email: memberEmail, password: "E2e-Member-Pass-1" } });
+      check(lr.ok(), "U06 team Super Admin signs in");
+      await mpage.goto(`${BASE}/admin/settings`, { waitUntil: "domcontentloaded" });
+      await mpage.getByText("Delivery charges").first().waitFor({ timeout: 60_000 });
+      await mpage.waitForTimeout(800);
+      check((await mpage.getByLabel("Current password").count()) === 0, "U06 team Super Admin is not shown the owner login form");
+    } finally {
+      await mctx.close();
+      if (created?.member?.id) await api("DELETE", `/api/admin/team?id=${created.member.id}`);
+    }
+
+    // U05: coupon dates are India days, not browser time (a browser in New Zealand still reads 16 Dec)
+    const tzCode = `TZ${width}${Date.now().toString().slice(-5)}`;
+    const cr = await (await api("POST", "/api/coupons", { code: tzCode, discountType: "percentage", discountValue: 10, expiresAt: "2026-12-16", startsAt: "2026-12-10" })).json();
+    const nz = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: "Pacific/Auckland", storageState: await ctx.storageState() });
+    try {
+      const npage = await nz.newPage();
+      npage.setDefaultNavigationTimeout(180_000);
+      await npage.goto(`${BASE}/admin/coupons`, { waitUntil: "domcontentloaded" });
+      await npage.getByText(tzCode).first().waitFor({ timeout: 60_000 });
+      const body = await npage.locator("body").innerText();
+      check(/until 16 Dec 2026/.test(body), "U05 coupon 'until 16 Dec 2026' reads the same in a New Zealand browser");
+    } finally {
+      await nz.close();
+      if (cr?.coupon?.id) await api("DELETE", `/api/coupons?id=${cr.coupon.id}`);
+    }
+  })();
+
   // ---- every other page loads without errors / overflow
   for (const p of OTHER_PAGES) {
     const r = await page.goto(`${BASE}${p}`, { waitUntil: "domcontentloaded" });
@@ -291,6 +360,34 @@ async function orderFixture() {
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(SHOTS, "order-detail-375@2x.png") });
     pass("fixture: order drawer opens");
+
+    // U04: courier + tracking typed in the drawer travel with the skip-step button ("Mark shipped" on a New order)
+    const r2 = await page.request.post(`${BASE}/api/orders`, {
+      data: {
+        paymentMethod: "Cash on Delivery",
+        customer: { fullName: "Test Buyer", email: "buyer2@example.test", phone: "9876543211", address: "2 Test Street", city: "Tirunelveli", state: "Tamil Nadu", pincode: "627011" },
+        items: [{ id: PRODUCT_ID, quantity: 1, weight: PACK }],
+      },
+    });
+    const id2 = (await r2.json().catch(() => ({}))).order?.id;
+    if (id2) {
+      try {
+        await page.goto(`${BASE}/admin/orders?id=${encodeURIComponent(id2)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+        await page.getByText(`Order ${id2}`).first().waitFor({ timeout: 60_000 });
+        await page.getByLabel("Courier").fill("India Post");
+        await page.getByLabel("Tracking ID").fill("TRKE2E1");
+        const resp = page.waitForResponse((x) => x.url().includes("/api/orders") && x.request().method() === "PUT", { timeout: 60_000 });
+        await page.getByRole("button", { name: "Mark shipped" }).first().click();
+        await resp;
+        const saved = (await (await page.request.get(`${BASE}/api/orders?id=${encodeURIComponent(id2)}`)).json()).order || {};
+        check(saved.status === "Shipped" && saved.trackingId === "TRKE2E1" && saved.trackingCourier === "India Post", `U04 'Mark shipped' on a New order keeps courier + tracking (${saved.status} / ${saved.trackingCourier} / ${saved.trackingId})`);
+      } finally {
+        await page.request.delete(`${BASE}/api/orders?id=${encodeURIComponent(id2)}`).catch(() => {});
+      }
+    } else fail("U04 could not place the second fixture order");
+    await page.goto(`${BASE}/admin/orders?id=${encodeURIComponent(orderId)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    await page.getByText(`Order ${orderId}`).first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(600);
 
     for (const [btn, status] of [["Start processing", "Processing"], ["Mark packed", "Packed"]]) {
       const resp = page.waitForResponse((x) => x.url().includes("/api/orders") && x.request().method() === "PUT", { timeout: 60_000 });

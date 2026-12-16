@@ -5,12 +5,14 @@ import {
   updateCouponInDb,
   deleteCouponFromDb,
   validateCouponInDb,
+  CouponInputError,
 } from "@/lib/coupons-store";
 import { parseCartLines, resolveLines } from "@/lib/pricing";
 import { rateLimit } from "@/lib/rate-limit";
 import { getVerifiedAdmin, requireAdmin, roleAllows } from "@/lib/admin-guard";
 import { roleOf } from "@/lib/permissions";
 import { readJsonObject } from "@/lib/http";
+import { logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -155,6 +157,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: result.error }, { status: 400 });
     }
 
+    await logAudit(req, "Created coupon", `${result.coupon?.code}: ${couponSummary(result.coupon)}`);
     return NextResponse.json({ success: true, coupon: result.coupon }, { status: 201 });
   } catch (error: any) {
     console.error("POST /api/coupons error:", error);
@@ -178,12 +181,13 @@ export async function PUT(req: NextRequest) {
     try {
       updated = await updateCouponInDb(body.id, body);
     } catch (e: any) {
-      console.error("PUT /api/coupons rejected:", e?.message);
-      return NextResponse.json({ success: false, error: e?.message?.length < 200 ? e.message : "Invalid coupon." }, { status: 400 });
+      if (e instanceof CouponInputError) return NextResponse.json({ success: false, error: e.message }, { status: 400 });
+      throw e;
     }
     if (!updated) {
       return NextResponse.json({ success: false, error: "Coupon not found." }, { status: 404 });
     }
+    await logAudit(req, "Updated coupon", `${updated.code}: ${couponSummary(updated)}, ${updated.status}`);
 
     return NextResponse.json({ success: true, coupon: updated });
   } catch (error: any) {
@@ -204,16 +208,22 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Coupon ID is required." }, { status: 400 });
     }
 
+    const before = (await getAllCouponsFromDb()).find((c) => c.id === id);
     const deleted = await deleteCouponFromDb(id);
     if (!deleted) {
       return NextResponse.json({ success: false, error: "Coupon not found." }, { status: 404 });
     }
+    await logAudit(req, "Deleted coupon", before?.code || id);
 
     return NextResponse.json({ success: true, message: "Coupon deleted successfully." });
   } catch (error: any) {
     console.error("DELETE /api/coupons error:", error);
     return NextResponse.json({ success: false, error: "Coupon request failed." }, { status: 500 });
   }
+}
+
+function couponSummary(c?: { discountType: string; discountValue: number }) {
+  return c ? (c.discountType === "percentage" ? `${c.discountValue}% off` : `₹${c.discountValue} off`) : "";
 }
 
 /** What a shopper may see about a coupon (no usage counts or limits). */

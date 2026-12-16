@@ -4,6 +4,7 @@ import path from "path";
 import { saveUploadToDb } from "@/lib/uploads-store";
 import { MAX_VIDEO_BYTES, validateUpload } from "@/lib/upload-validate";
 import { requireAdmin } from "@/lib/admin-guard";
+import { logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
         const uploadDir = path.join(process.cwd(), "public", "uploads");
         fs.mkdirSync(uploadDir, { recursive: true });
         fs.writeFileSync(path.join(uploadDir, filename), buffer);
+        await logAudit(req, "Uploaded file", `${publicUrl} (${Math.ceil(buffer.length / 1024)} KB)`);
         return NextResponse.json({ success: true, url: publicUrl });
       } catch (diskErr) {
         console.error("Disk upload failed, trying database:", diskErr);
@@ -54,6 +56,7 @@ export async function POST(req: NextRequest) {
     // 2) Database (works on Vercel)
     try {
       if (await saveUploadToDb(filename, mime, buffer)) {
+        await logAudit(req, "Uploaded file", `${publicUrl} (${Math.ceil(buffer.length / 1024)} KB)`);
         return NextResponse.json({ success: true, url: publicUrl });
       }
     } catch (dbErr: any) {

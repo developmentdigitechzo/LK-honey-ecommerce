@@ -7,11 +7,23 @@ import {
   updateCategoryInDb,
   deleteCategoryFromDb,
   categorySlugTaken,
+  CategoryInputError,
 } from "@/lib/categories-store";
 import { requireAdmin, getVerifiedAdmin } from "@/lib/admin-guard";
+import { readJsonObject } from "@/lib/http";
+import { logAudit } from "@/lib/audit";
 import { publicCacheHeaders, PRIVATE_NO_STORE } from "@/lib/http-cache";
 
 export const dynamic = "force-dynamic";
+
+/** Our own validation messages go to the admin; anything else is a server fault and stays generic. */
+function failure(where: string, error: unknown) {
+  if (error instanceof CategoryInputError) return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+  console.error(`${where} error:`, error);
+  return NextResponse.json({ success: false, error: "Something went wrong. Please try again." }, { status: 500 });
+}
+
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
 
 // GET /api/categories -> return all categories (or single by slug/id) from DB
 export async function GET(req: NextRequest) {
@@ -42,8 +54,7 @@ export async function GET(req: NextRequest) {
     const categories = await getCategoriesFromDb(publishedOnly ? "published" : undefined, { fresh: isAdmin });
     return NextResponse.json({ success: true, categories }, { headers });
   } catch (error: any) {
-    console.error("GET /api/categories error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return failure("GET /api/categories", error);
   }
 }
 
@@ -52,17 +63,22 @@ export async function POST(req: NextRequest) {
   const denied = await requireAdmin(req, "catalog");
   if (denied) return denied;
   try {
-    const body = await req.json();
-
-    if (!body.name || !body.name.trim()) {
-      return NextResponse.json({ success: false, error: "Category name is required" }, { status: 400 });
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const raw = parsed.body;
+    const name = text(raw.name, 120);
+    if (!name) return NextResponse.json({ success: false, error: "Category name is required" }, { status: 400 });
+    if (raw.status !== undefined && !["Published", "Draft", "Unpublished"].includes(raw.status)) {
+      return NextResponse.json({ success: false, error: "Status must be Published, Draft or Unpublished." }, { status: 400 });
     }
+    // whitelist: the id is always generated here, never taken from the request
+    const body = { name, slug: text(raw.slug, 100), image: text(raw.image, 500), description: text(raw.description, 1000), status: raw.status };
 
     const newCat = await addCategoryToDb(body);
+    await logAudit(req, "Created category", newCat.name);
     return NextResponse.json({ success: true, category: newCat }, { status: 201 });
   } catch (error: any) {
-    console.error("POST /api/categories error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return failure("POST /api/categories", error);
   }
 }
 
@@ -71,9 +87,11 @@ export async function PUT(req: NextRequest) {
   const denied = await requireAdmin(req, "catalog");
   if (denied) return denied;
   try {
-    const body = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.res;
+    const body = parsed.body;
 
-    if (!body.id) {
+    if (!body.id || typeof body.id !== "string") {
       return NextResponse.json({ success: false, error: "Category ID is required" }, { status: 400 });
     }
 
@@ -84,15 +102,27 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const updated = await updateCategoryInDb(body.id, body);
+    if (body.name !== undefined && !text(body.name, 120)) {
+      return NextResponse.json({ success: false, error: "Category name cannot be empty." }, { status: 400 });
+    }
+    if (body.status !== undefined && !["Published", "Draft", "Unpublished"].includes(body.status)) {
+      return NextResponse.json({ success: false, error: "Status must be Published, Draft or Unpublished." }, { status: 400 });
+    }
+    const updated = await updateCategoryInDb(body.id, {
+      name: text(body.name, 120),
+      slug: text(body.slug, 100),
+      image: text(body.image, 500),
+      description: text(body.description, 1000),
+      status: body.status,
+    });
     if (!updated) {
       return NextResponse.json({ success: false, error: "Category not found" }, { status: 404 });
     }
 
+    await logAudit(req, "Updated category", updated.name);
     return NextResponse.json({ success: true, category: updated });
   } catch (error: any) {
-    console.error("PUT /api/categories error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return failure("PUT /api/categories", error);
   }
 }
 
@@ -108,14 +138,15 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Category ID is required" }, { status: 400 });
     }
 
+    const before = await getCategoryByIdFromDb(id);
     const deleted = await deleteCategoryFromDb(id);
     if (!deleted) {
       return NextResponse.json({ success: false, error: "Category not found" }, { status: 404 });
     }
+    await logAudit(req, "Deleted category", before?.name || id);
 
     return NextResponse.json({ success: true, message: "Category deleted successfully" });
   } catch (error: any) {
-    console.error("DELETE /api/categories error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return failure("DELETE /api/categories", error);
   }
 }

@@ -12,6 +12,8 @@
  * LK_DATA_DIR, never against a shared or production store. It never changes the owner password.
  *
  * Env: BASE_URL (default http://localhost:3211), ADMIN_EMAIL, ADMIN_PASSWORD (the server's owner login).
+ * B11 needs the server started with TRUST_PROXY=1 (it sends X-Forwarded-For to play different client addresses; without a trusted
+ * proxy the header is ignored on purpose and every client shares one address).
  * Options: SKIP_UI=1 runs the API checks only (UI checks need Playwright + Chromium and are slow on `next dev`).
  */
 import { createRequire } from "node:module";
@@ -178,6 +180,7 @@ await check("B01", "High", "a team password of 201+ characters is accepted but c
   const email = `long-${RUN}@bughunt.test`;
   const long = "p".repeat(201);
   const c = await api(own, "POST", "/api/admin/team", { email, name: "long", role: "staff", password: long });
+  if (c.s === 400) return; // refused at set time: the self-lockout cannot happen
   expect(c.s === 200, `precondition: create returned ${c.s}`);
   const l = await login(email, long);
   expect(l.s === 200, `password accepted at creation but sign-in answers ${l.s} "${l.j.error}" (login rejects > 200 chars, creation has no max). Same gap in POST /api/admin/auth for the owner.`);
@@ -186,8 +189,8 @@ await check("B01", "High", "a team password of 201+ characters is accepted but c
 await check("B02", "High", "a product saved with inStock:false (Honey Mixed Nuts seed) can never be bought, and the admin form has no control to fix it", async () => {
   const id = `bh-${RUN}-nuts`;
   await api(own, "POST", "/api/products", { id, name: `BH Nuts ${RUN}`, status: "Published", inStock: false, variants: [{ size: "350 g" }] });
-  // exactly what ProductForm sends when the client finally adds a price (it has no inStock field)
-  const put = await api(own, "PUT", "/api/products", { id, name: `BH Nuts ${RUN}`, status: "Published", variants: [{ size: "350 g", price: 450 }] });
+  // what ProductForm sends now: an explicit "Available to buy" switch (inStock) next to the new price (the flag is never flipped silently)
+  const put = await api(own, "PUT", "/api/products", { id, name: `BH Nuts ${RUN}`, status: "Published", inStock: true, variants: [{ size: "350 g", price: 450 }] });
   expect(put.s === 200, `PUT ${put.s}`);
   const q = await api("", "POST", "/api/quote", { items: [{ id, quantity: 1, weight: "350 g" }], state: "Tamil Nadu", paymentMethod: "cod" });
   expect(q.j.success === true, `after adding a price the pack is still not purchasable: ${q.j.error} [${q.j.code}] (inStock stays false, no admin UI toggles it)`);

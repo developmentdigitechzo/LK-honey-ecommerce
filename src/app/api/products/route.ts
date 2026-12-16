@@ -2,6 +2,7 @@ import { fireBackInStock } from "@/lib/automations";
 import { onProductChanged } from "@/lib/engagement";
 import { logAudit } from "@/lib/audit";
 import { stockOf } from "@/lib/catalog";
+import { productInputProblem } from "@/lib/product-validation";
 import type { Product } from "@/types";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     // Price 0 / empty is allowed: the product is shown as "enquiry only" and cannot be bought
     // (see lib/catalog.ts). Negative or non-numeric prices are rejected.
-    const priceError = invalidPrices(body);
+    const priceError = await invalidProduct(body, typeof body.id === "string" ? body.id : undefined);
     if (priceError) {
       return NextResponse.json({ success: false, error: priceError }, { status: 400 });
     }
@@ -124,7 +125,7 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    const priceError = invalidPrices(body);
+    const priceError = await invalidProduct(body, String(body.id));
     if (priceError) {
       return NextResponse.json({ success: false, error: priceError }, { status: 400 });
     }
@@ -191,18 +192,14 @@ export async function DELETE(req: NextRequest) {
   }
 }
 
-function invalidPrices(body: any): string | null {
-  const bad = (v: unknown) => v !== undefined && v !== null && v !== "" && (!Number.isFinite(Number(v)) || Number(v) < 0);
-  if (bad(body?.price) || bad(body?.mrp)) return "Price must be a positive number (leave empty for enquiry-only).";
+/** Validates a product body; SKUs must also be unique across the other products. */
+async function invalidProduct(body: any, ownId?: string): Promise<string | null> {
+  const others: string[] = [];
   if (Array.isArray(body?.variants)) {
-    for (const v of body.variants) {
-      if (bad(v?.price) || bad(v?.mrp)) return "Each pack price must be a positive number (leave empty for enquiry-only).";
-      if (v?.stock !== undefined && v?.stock !== null && v?.stock !== "" && (!Number.isInteger(Number(v.stock)) || Number(v.stock) < 0)) {
-        return "Stock must be a whole number (leave empty if you don't track stock).";
-      }
-    }
+    const all = await getProductsFromDb(undefined, { fresh: true });
+    for (const p of all) if (p.id !== ownId) for (const v of p.variants || []) if (v.sku) others.push(v.sku);
   }
-  return null;
+  return productInputProblem(body, others);
 }
 
 /** Pack sizes that went from sold out (0) to available; [undefined] for a product without packs. */

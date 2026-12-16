@@ -52,6 +52,11 @@ const forPhone = (phone) => (q) => q.phone === phone;
 const ids = (list) => list.map((q) => q.ruleId).sort();
 const enable = async (...rules) => { for (const id of rules) await A.saveRule({ id, enabled: true }); };
 
+// Promotional flows ship switched OFF (N-15); the tests below switch on the ones they exercise
+test.before(async () => {
+  await enable("r_cart_1h", "r_cart_24h", "r_refill", "r_review_request", "r_winback", "r_back_in_stock");
+});
+
 /* ================================================================== flows per trigger */
 
 test("each store event enqueues exactly the right flows, with the right delays", async () => {
@@ -92,7 +97,7 @@ test("a flow set to WhatsApp + email makes one item per channel; no email addres
   await A.saveRule({ id: "r_order_packed", channels: ["whatsapp", "email"] });
   const withMail = await person({ email: "priya@example.com" });
   const noMail = await person();
-  await A.emitEvent("order_packed", { phone: withMail.phone, refId: "LK-E1" });
+  await A.emitEvent("order_packed", { phone: withMail.phone, email: "priya@example.com", refId: "LK-E1" });
   await A.emitEvent("order_packed", { phone: noMail.phone, refId: "LK-E2" });
   assert.deepEqual((await queue(forPhone(withMail.phone))).map((q) => q.channel).sort(), ["email", "whatsapp"]);
   assert.deepEqual((await queue(forPhone(noMail.phone))).map((q) => q.channel), ["whatsapp"]);
@@ -301,7 +306,7 @@ test("with no WhatsApp / email keys a due message is SIMULATED with its full tex
   const realFetch = global.fetch;
   global.fetch = async () => { fetched++; throw new Error("network must not be used in simulation"); };
   try {
-    await A.emitEvent("order_shipped", { phone: c.phone, name: c.name, refId: "LK-SIM1", trackingId: "ST999", courier: "ST Courier" });
+    await A.emitEvent("order_shipped", { phone: c.phone, name: c.name, email: "sim@example.com", refId: "LK-SIM1", trackingId: "ST999", courier: "ST Courier" });
     const r = await A.runQueue({ ids: (await queue(forPhone(c.phone))).map((q) => q.id) });
     assert.equal(r.simulated, 2);
     assert.equal(r.sent, 0);

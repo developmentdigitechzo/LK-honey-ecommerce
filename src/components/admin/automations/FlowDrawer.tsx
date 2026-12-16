@@ -90,7 +90,7 @@ export function FlowDrawer({
       coupon: coupon || "",
       stopIfOrderedSince: stopIfOrdered,
       quietHours: quiet,
-      capMax: Number(capMax) || 0,
+      capMax: flow.kind === "transactional" ? Number(capMax) || 0 : Math.max(1, Number(capMax) || 1),
       capDays: Math.max(1, Number(capDays) || 1),
     };
     if (!flow.refill) flowPayload.delayMinutes = delayMinutes(delayValue, delayUnit);
@@ -180,9 +180,13 @@ export function FlowDrawer({
 
       <Divider />
       <Heading level={3} className="text-sm">Limits</Heading>
-      <Switch label="Quiet hours" description="Hold messages from 9 pm to 9 am (India time) and send them at 9:30 am." value={quiet} onChange={setQuiet} />
+      {flow.kind === "transactional" ? (
+        <Switch label="Quiet hours" description="Hold messages from 9 pm to 9 am (India time) and send them at 9:30 am." value={quiet} onChange={setQuiet} />
+      ) : (
+        <Text type="supporting" color="secondary">Promotional messages are always held from 9 pm to 9 am (India time), and each customer gets at most 2 a week across all flows. These protections cannot be turned off.</Text>
+      )}
       <Grid columns={{ minWidth: 140, repeat: "fill" }} gap={3}>
-        <TextInput label="Max messages per customer" description="0 = no limit" inputMode="numeric" value={capMax} onChange={(v) => setCapMax(digits(v))} width="100%" />
+        <TextInput label="Max messages per customer" description={flow.kind === "transactional" ? "0 = no limit" : "At least 1"} inputMode="numeric" value={capMax} onChange={(v) => setCapMax(digits(v))} width="100%" />
         <TextInput label="In how many days" inputMode="numeric" value={capDays} onChange={(v) => setCapDays(digits(v))} width="100%" />
       </Grid>
 

@@ -29,7 +29,8 @@ function ensureTable(pool: any): Promise<boolean> {
          );
          CREATE INDEX IF NOT EXISTS idx_lk_kv_collection ON lk_kv(collection);
          CREATE INDEX IF NOT EXISTS idx_lk_kv_status ON lk_kv(collection, (data->>'status'));
-         CREATE INDEX IF NOT EXISTS idx_lk_kv_phone ON lk_kv(collection, (data->>'phone'));`
+         CREATE INDEX IF NOT EXISTS idx_lk_kv_phone ON lk_kv(collection, (data->>'phone'));
+         CREATE INDEX IF NOT EXISTS idx_lk_kv_message ON lk_kv(collection, (data->>'messageId'));`
       )
       .then(() => true)
       .catch((e: any) => {

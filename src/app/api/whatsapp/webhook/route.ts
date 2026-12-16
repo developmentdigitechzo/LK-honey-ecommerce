@@ -4,11 +4,10 @@ import { addMessageToDb } from "@/lib/messages-store";
 import { getContact, saveContact, setOptOut } from "@/lib/contacts";
 import { applyDeliveryStatus } from "@/lib/automations";
 import { logAudit } from "@/lib/audit";
-import { STOP_WORDS, START_WORDS, STOP_REPLY, START_REPLY } from "@/lib/wa-inbound";
+import { consentIntent, STOP_REPLY, START_REPLY } from "@/lib/wa-inbound";
 
 export const dynamic = "force-dynamic";
 
-// "cancel" alone usually means "cancel my order", so it is NOT an opt-out word (see wa-inbound STOP_WORDS)
 
 // GET: Meta webhook verification handshake
 export async function GET(req: NextRequest) {
@@ -43,18 +42,17 @@ export async function POST(req: NextRequest) {
         for (const m of value?.messages || []) {
           const from = String(m?.from || "");
           const text = String(m?.text?.body || m?.button?.text || m?.interactive?.button_reply?.title || `[${m?.type} message]`);
-          const word = text.trim().toLowerCase();
 
           const c = await getContact(from).catch(() => null);
           if (c) await saveContact({ ...c, lastInboundAt: new Date().toISOString() }).catch(() => {});
 
-          if (STOP_WORDS.includes(word)) {
+          if (consentIntent(text) === "stop") {
             await setOptOut(from, true, "whatsapp");
             await logAudit({ actor: `+${from}`, role: "customer" }, "Opted out of WhatsApp (STOP)");
             await sendWhatsAppText(from, STOP_REPLY()).catch(() => {});
             continue;
           }
-          if (START_WORDS.includes(word)) {
+          if (consentIntent(text) === "start") {
             await setOptOut(from, false, "whatsapp");
             await logAudit({ actor: `+${from}`, role: "customer" }, "Opted back in to WhatsApp (START)");
             await sendWhatsAppText(from, START_REPLY()).catch(() => {});

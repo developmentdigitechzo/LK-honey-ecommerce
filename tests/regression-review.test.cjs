@@ -88,17 +88,19 @@ test("HIGH-2 client IP: cf-connecting-ip / x-real-ip / x-vercel-forwarded-for ar
   }
 });
 
-test("HIGH-2 admin login is limited per target email too (rotating IPs does not help)", async () => {
+test("HIGH-2 admin login is limited per (email + address); a spoofed X-Forwarded-For (no TRUST_PROXY) buys no fresh attempts", async () => {
   const restore = quiet();
   try {
     const { POST } = require("@/app/api/admin/login/route");
     const statuses = [];
-    for (let i = 0; i < 11; i++) {
-      // the helper gives every request a fresh x-forwarded-for address
+    delete process.env.TRUST_PROXY;
+    for (let i = 0; i < 7; i++) {
+      // the helper gives every request a fresh x-forwarded-for address; without TRUST_PROXY=1 the header is ignored
       statuses.push((await call(POST, req("/api/admin/login", { body: { email: "Victim.Admin@example.com", password: `guess-${i}` } }))).status);
     }
-    assert.ok(statuses.slice(0, 10).every((s) => s !== 429), statuses.join(","));
-    assert.equal(statuses[10], 429, statuses.join(","));
+    assert.ok(statuses.slice(0, 5).every((s) => s !== 429), statuses.join(","));
+    assert.equal(statuses[5], 429, statuses.join(","));
+    assert.equal(statuses[6], 429, statuses.join(","));
   } finally {
     restore();
   }

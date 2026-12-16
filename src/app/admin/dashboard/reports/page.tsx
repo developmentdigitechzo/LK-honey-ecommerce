@@ -15,15 +15,11 @@ import { ArrowLeft, BarChart3, Download, IndianRupee, Receipt, ShoppingBag, XCir
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, PageHead, LoadingState, ErrorState, money } from "@/components/admin/ui";
 import { KpiTile, SalesBars } from "@/components/admin/widgets";
-import { dailySeries, downloadText, orderTime, ordersCsv, startOfDay, summarize, topProducts } from "@/components/admin/analytics";
+import { dailySeries, downloadText, istDayStart, istYmd, orderTime, ordersCsv, startOfDay, summarize, topProducts } from "@/components/admin/analytics";
 import type { Order } from "@/types";
 
 type DateStr = React.ComponentProps<typeof DateInput>["value"];
-const ymd = (ms: number) => {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` as DateStr;
-};
+const ymd = (ms: number) => istYmd(ms) as DateStr; // India calendar day, not the browser's
 const DAY = 86_400_000;
 
 export default function ReportsPage() {
@@ -54,8 +50,8 @@ export default function ReportsPage() {
     setTo(ymd(Date.now()));
   };
 
-  const fromMs = from ? new Date(`${from}T00:00:00`).getTime() : 0;
-  const toMs = to ? new Date(`${to}T00:00:00`).getTime() + DAY : Number.POSITIVE_INFINITY;
+  const fromMs = from ? istDayStart(from) : 0;
+  const toMs = to ? istDayStart(to) + DAY : Number.POSITIVE_INFINITY;
   const inRange = useMemo(() => (orders || []).filter((o) => orderTime(o) >= fromMs && orderTime(o) < toMs), [orders, fromMs, toMs]);
   const sum = useMemo(() => summarize(inRange, fromMs, toMs), [inRange, fromMs, toMs]);
   const cancelled = inRange.filter((o) => o.status === "Cancelled").length;

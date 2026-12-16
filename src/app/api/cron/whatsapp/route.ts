@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { timingSafeEqual } from "crypto";
+import { createHash, timingSafeEqual } from "crypto";
 import { runQueueBatches } from "@/lib/automations";
 
 export const dynamic = "force-dynamic";
+/** Seconds the host lets this function run. The worker stops taking batches ~15 s before this, so a send is never cut off mid-way. */
+export const maxDuration = 60;
 
 /**
  * Automation worker trigger (retention + notification messages). The app also runs the worker on its own every
@@ -14,9 +16,10 @@ export const dynamic = "force-dynamic";
  */
 function secretMatches(given: string | null, secret: string): boolean {
   if (!given) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(secret);
-  return a.length === b.length && timingSafeEqual(a, b);
+  // compare hashes: same length always, so the secret's length is not leaked either
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(secret).digest();
+  return timingSafeEqual(a, b);
 }
 
 async function handle(req: NextRequest) {
@@ -24,7 +27,7 @@ async function handle(req: NextRequest) {
   const bearer = (req.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1] || null;
   const given = req.headers.get("x-cron-secret") || bearer;
   if (!secret || !secretMatches(given, secret)) return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
-  const result = await runQueueBatches();
+  const result = await runQueueBatches(10, 45_000);
   return NextResponse.json({ success: true, ...result });
 }
 export const GET = handle;
