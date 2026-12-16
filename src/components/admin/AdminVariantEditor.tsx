@@ -30,6 +30,8 @@ export interface PackFormItem {
   stock: string;
   maxOrderQuantity: string;
   weightGrams: string;
+  /** Stock as loaded from the server (undefined for a new pack). Stock is only sent when it changed. */
+  loadedStock?: number | null;
 }
 
 let seq = 0;
@@ -60,6 +62,7 @@ export function packsFromVariants(variants?: ProductVariant[]): PackFormItem[] {
     stock: typeof v.stock === "number" ? String(v.stock) : "",
     maxOrderQuantity: str(v.maxOrderQuantity),
     weightGrams: str(v.weightGrams),
+    loadedStock: typeof v.stock === "number" ? v.stock : null,
   }));
 }
 
@@ -70,7 +73,11 @@ const num = (s: string): number | undefined => {
   return Number.isFinite(n) ? n : NaN;
 };
 
-/** Converts the form rows to API variants. Untracked stock is sent as null. */
+/**
+ * Converts the form rows to API variants. `stock` is only included when it was edited (or the pack is new):
+ * the API keeps the current stock for a variant sent without a `stock` key, so a price edit can never undo
+ * sales that happened while the editor was open. Untracked stock is sent as null.
+ */
 export function variantsFromPacks(packs: PackFormItem[]): ProductVariant[] {
   return packs
     .filter((p) => p.size.trim())
@@ -81,7 +88,8 @@ export function variantsFromPacks(packs: PackFormItem[]): ProductVariant[] {
       const mrp = num(p.mrp);
       if (mrp !== undefined && mrp > 0) v.mrp = mrp;
       if (p.sku.trim()) v.sku = p.sku.trim();
-      v.stock = p.trackStock ? Math.max(0, Math.floor(num(p.stock) || 0)) : null;
+      const stock = p.trackStock ? Math.max(0, Math.floor(num(p.stock) || 0)) : null;
+      if (p.loadedStock === undefined || stock !== p.loadedStock) v.stock = stock;
       const max = num(p.maxOrderQuantity);
       if (max !== undefined && max > 0) v.maxOrderQuantity = Math.floor(max);
       const g = num(p.weightGrams);

@@ -16,7 +16,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Badge } from "@astryxdesign/core/Badge";
-import { ArrowLeft, ArrowRight, ExternalLink, ImagePlus, Save, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, ImagePlus, RefreshCw, Save, Star, Trash2 } from "lucide-react";
 import { prepareImageForUpload } from "@/lib/compress-image";
 import type { Product } from "@/types";
 import { Card, PageHead, useApi } from "./ui";
@@ -61,7 +61,7 @@ const slugify = (s: string) =>
 
 export function ProductForm({ product }: { product?: Product | null }) {
   const router = useRouter();
-  const { call, say } = useApi();
+  const { say } = useApi();
   const isNew = !product;
   const [f, setF] = useState<FormState>(() => fromProduct(product));
   const [packs, setPacks] = useState<PackFormItem[]>(() => (product?.variants?.length ? packsFromVariants(product.variants) : [blankPack("500 g")]));
@@ -71,6 +71,9 @@ export function ProductForm({ product }: { product?: Product | null }) {
   const [showErrors, setShowErrors] = useState(false);
   const [formError, setFormError] = useState("");
   const [dirty, setDirty] = useState(false);
+  /** Version the editor loaded; sent back on save so the API can refuse (409) if someone else changed it. */
+  const [version, setVersion] = useState<string | undefined>(product?.updatedAt);
+  const [conflict, setConflict] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const slugTouched = useRef(!!product?.slug);
 
@@ -182,12 +185,28 @@ export function ProductForm({ product }: { product?: Product | null }) {
       variants: variantsFromPacks(packs),
     };
     if (f.sortOrder.trim()) body.sortOrder = Number(f.sortOrder);
-    if (!isNew) body.id = product!.id;
+    if (!isNew) {
+      body.id = product!.id;
+      if (version) body.updatedAt = version;
+    }
 
     setSaving(true);
-    const r = await call("/api/products", { method: isNew ? "POST" : "PUT", body });
+    let r: any = null;
+    try {
+      const res = await fetch("/api/products", { method: isNew ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === "conflict") {
+        setConflict(true);
+        setFormError("This product was changed elsewhere (another admin, or an order used stock). Reload to see the latest, then make your change again.");
+      } else if (!res.ok || data.success === false) {
+        setFormError(data.error || `Could not save (${res.status}).`);
+      } else r = data;
+    } catch {
+      setFormError("No connection. Try again.");
+    }
     setSaving(false);
     if (!r?.product) return;
+    setConflict(false);
     setDirty(false);
     const saved: Product = r.product;
     say("ok", saved.status === "Published" ? (enquiryOnly ? "Saved · live as enquiry only" : "Saved · live in the store") : "Saved");
@@ -195,6 +214,7 @@ export function ProductForm({ product }: { product?: Product | null }) {
     else {
       setF(fromProduct(saved));
       setPacks(packsFromVariants(saved.variants));
+      setVersion(saved.updatedAt);
     }
   };
 
@@ -220,6 +240,7 @@ export function ProductForm({ product }: { product?: Product | null }) {
       />
 
       {formError && <Banner status="error" title={formError} collapsible={false} />}
+      {conflict && <Button label="Reload latest" variant="secondary" icon={<Icon icon={RefreshCw} />} onClick={() => window.location.reload()} />}
 
       <Card title="Product">
         <TextInput label="Name" value={f.name} onChange={(v) => set("name", v)} isRequired status={showErrors && nameError ? { type: "error", message: nameError } : undefined} width="100%" />
@@ -316,7 +337,7 @@ export function ProductForm({ product }: { product?: Product | null }) {
       {/* sticky save bar, above the phone tab bar */}
       <div className="fixed inset-x-0 bottom-16 z-20 border-t border-border bg-surface px-4 py-3 shadow-med md:sticky md:bottom-0 md:rounded-container md:border">
         <HStack gap={2} hAlign="between" vAlign="center" className="mx-auto max-w-6xl">
-          <Text type="supporting" color="secondary" maxLines={1}>{dirty ? "Unsaved changes" : isNew ? "Not saved yet" : "All changes saved"}</Text>
+          <Text type="supporting" color="secondary" maxLines={1}>{formError ? "Not saved: see the message at the top" : dirty ? "Unsaved changes" : isNew ? "Not saved yet" : "All changes saved"}</Text>
           <Button label={isNew ? "Create product" : "Save changes"} variant="primary" icon={<Icon icon={Save} />} isLoading={saving} onClick={save} />
         </HStack>
       </div>

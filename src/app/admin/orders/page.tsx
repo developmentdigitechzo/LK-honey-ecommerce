@@ -40,11 +40,12 @@ const TAB_MATCH: Record<TabKey, (o: Order) => boolean> = {
 };
 
 /** Same rules as PUT /api/orders (the server re-checks every move). */
+// Mirrors PUT /api/orders: forward only (steps may be skipped), Cancelled any time before Delivered.
 const NEXT: Record<OrderStatus, OrderStatus[]> = {
   Placed: ["Processing", "Packed", "Shipped", "Delivered", "Cancelled"],
-  Processing: ["Packed", "Shipped", "Delivered", "Cancelled", "Placed"],
-  Packed: ["Shipped", "Delivered", "Cancelled", "Processing"],
-  Shipped: ["Delivered", "Cancelled", "Packed"],
+  Processing: ["Packed", "Shipped", "Delivered", "Cancelled"],
+  Packed: ["Shipped", "Delivered", "Cancelled"],
+  Shipped: ["Delivered", "Cancelled"],
   Delivered: [],
   Cancelled: [],
 };
@@ -219,7 +220,6 @@ function OrderDrawer({ order, onClose, onSaved, onConflict }: { order: Order; on
 
   const allowed = NEXT[order.status] || [];
   const next = NEXT_STEP[order.status];
-  const backSteps = allowed.filter((s) => s !== "Cancelled" && s !== next && FLOW.indexOf(s) < FLOW.indexOf(order.status));
   const skipSteps = allowed.filter((s) => s !== "Cancelled" && s !== next && FLOW.indexOf(s) > FLOW.indexOf(order.status));
   const c = order.customer || ({} as Order["customer"]);
   const address = [c.address, c.city, c.state, c.pincode].filter(Boolean).join(", ");
@@ -264,9 +264,6 @@ function OrderDrawer({ order, onClose, onSaved, onConflict }: { order: Order; on
           <HStack gap={2} wrap="wrap">
             {skipSteps.map((s) => (
               <Button key={s} size="sm" label={`Mark ${STATUS_LABEL[s].toLowerCase()}`} isLoading={busy === s} onClick={() => put({ status: s }, s, `Order is now ${STATUS_LABEL[s]}`)} />
-            ))}
-            {backSteps.map((s) => (
-              <Button key={s} size="sm" variant="ghost" label={`Back to ${STATUS_LABEL[s].toLowerCase()}`} isLoading={busy === s} onClick={() => put({ status: s }, s, `Order moved back to ${STATUS_LABEL[s]}`)} />
             ))}
             {allowed.includes("Cancelled") && (
               <Button size="sm" variant="destructive" label="Cancel order" icon={<Icon icon={XCircle} />} onClick={() => setConfirmCancel(true)} />
