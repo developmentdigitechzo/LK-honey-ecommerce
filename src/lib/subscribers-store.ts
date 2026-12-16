@@ -1,4 +1,4 @@
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 import { BRAND } from "@/config/brand";
 import { publicSiteUrl } from "./whatsapp";
 import { EMAIL_COLORS as EC, emailButton, emailShell, esc } from "./email-layout";
@@ -16,6 +16,8 @@ export interface Subscriber {
   subscribedAt: string;
   source: "footer" | "community_banner" | "checkout" | "admin" | "home" | "popup";
   status: "Active" | "Unsubscribed";
+  /** Demo row from `npm run db:seed-demo` (purged by `npm run db:purge-demo`). Never set on real data. */
+  demo?: boolean;
 }
 
 export interface EmailCampaign {
@@ -44,6 +46,7 @@ export function mapDbRowToSubscriber(row: any): Subscriber {
     subscribedAt: row.subscribed_at || (row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString()),
     source: (row.source || "footer") as any,
     status: row.status === "Unsubscribed" ? "Unsubscribed" : "Active",
+    ...(row.is_demo === true ? { demo: true } : {}),
   };
 }
 
@@ -364,6 +367,7 @@ export function getSubscribers(): Subscriber[] {
 }
 
 export function saveSubscribers(subscribers: Subscriber[]): boolean {
+  assertFileStoreWritable();
   try {
     ensureDirectoryExists(SUBSCRIBERS_FILE);
     fs.writeFileSync(SUBSCRIBERS_FILE, JSON.stringify(subscribers, null, 2), "utf-8");
@@ -436,6 +440,7 @@ export function getCampaigns(): EmailCampaign[] {
 }
 
 export function saveCampaign(campaign: EmailCampaign): boolean {
+  assertFileStoreWritable();
   try {
     const campaigns = getCampaigns();
     campaigns.unshift(campaign);
@@ -449,6 +454,7 @@ export function saveCampaign(campaign: EmailCampaign): boolean {
 }
 
 export function deleteCampaign(id: string): boolean {
+  assertFileStoreWritable();
   try {
     const campaigns = getCampaigns();
     const filtered = campaigns.filter((c) => c.id !== id);

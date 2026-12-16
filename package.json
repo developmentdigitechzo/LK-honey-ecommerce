@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --require ./tests/setup/register.cjs --test tests/*.test.cjs",
     "db:setup": "node scripts/db-setup.mjs",
+    "db:seed-demo": "node scripts/demo-data.mjs seed",
+    "db:purge-demo": "node scripts/demo-data.mjs purge",
     "load": "node tests/load/run.mjs"
   },
   "dependencies": {

@@ -5,7 +5,7 @@ import type { Order, OrderStatus, PaymentStatus } from "@/types";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "@/types";
 import type { PoolClient } from "pg";
 import { getDbPool, withTransaction } from "./db";
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 import { readJsonFileStrict } from "./json-file";
 import { kvGet, kvPut } from "./kv-store";
 import { fmtOrderDate } from "./time";
@@ -81,6 +81,7 @@ export function mapDbRowToOrder(o: any, items: any[] = []): Order {
     ...(o.customer_id ? { customerId: String(o.customer_id) } : {}),
     ...(o.stock_deducted === true || o.stock_deducted === false ? { stockDeducted: o.stock_deducted } : {}),
     ...(o.idempotency_key ? { idempotencyKey: String(o.idempotency_key) } : {}),
+    ...(o.is_demo === true ? { demo: true } : {}),
   };
 }
 
@@ -94,6 +95,7 @@ export function getCustomOrders(): Order[] {
 }
 
 export function saveCustomOrders(orders: Order[]): void {
+  assertFileStoreWritable();
   const f = fileOf();
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;
@@ -422,8 +424,12 @@ export async function deleteOrderFromDb(id: string): Promise<boolean> {
   });
 }
 
+/** Demo orders (npm run db:seed-demo) use this id prefix; they never count towards anything shown on the storefront. */
+export const DEMO_ORDER_PREFIX = "DEMO-";
+export const isDemoOrderId = (id: unknown) => String(id || "").toUpperCase().startsWith(DEMO_ORDER_PREFIX);
+
 /**
- * Units sold per product id in the last `days` days (cancelled orders excluded).
+ * Units sold per product id in the last `days` days (cancelled orders and demo orders excluded).
  * `settledOnly` counts only orders that really happened: payment Paid, or fulfilment Delivered (a COD order that was
  * delivered). Unpaid COD orders and failed / pending online payments never count (used for the "most ordered" label).
  */
@@ -436,7 +442,7 @@ export async function getProductSalesCountMap(days = 7, opts: { settledOnly?: bo
       const res = await pool.query(
         `SELECT oi.product_id AS pid, SUM(oi.quantity) AS sold
          FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE o.created_at >= to_timestamp($1 / 1000.0) AND o.order_status <> 'Cancelled'
+         WHERE o.created_at >= to_timestamp($1 / 1000.0) AND o.order_status <> 'Cancelled' AND UPPER(o.id) NOT LIKE 'DEMO-%'
            ${opts.settledOnly ? "AND (o.payment_status = 'Paid' OR o.order_status = 'Delivered')" : ""}
          GROUP BY oi.product_id`,
         [sinceMs]
@@ -449,7 +455,7 @@ export async function getProductSalesCountMap(days = 7, opts: { settledOnly?: bo
     }
   }
   for (const o of getCustomOrders()) {
-    if (o.status === "Cancelled" || (o.createdAt || 0) < sinceMs) continue;
+    if (o.status === "Cancelled" || (o.createdAt || 0) < sinceMs || o.demo || isDemoOrderId(o.id)) continue;
     if (opts.settledOnly && o.paymentStatus !== "Paid" && o.status !== "Delivered") continue;
     for (const it of o.items || []) if (it.id) map[it.id] = (map[it.id] || 0) + (Number(it.quantity) || 1);
   }

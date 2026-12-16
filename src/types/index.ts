@@ -161,6 +161,8 @@ export interface Order {
   sideEffectsDone?: boolean;
   /** Client idempotency key (COD double-submit protection). Never shown to customers. */
   idempotencyKey?: string;
+  /** Demo row from `npm run db:seed-demo` (purged by `npm run db:purge-demo`). Never set on real data. */
+  demo?: boolean;
 }
 
 /** What a signed-in customer sees about their own order (GET /api/orders?mine=1). */
@@ -218,4 +220,6 @@ export interface Customer {
   cartUpdatedAt?: string;
   /** Bumped on password reset: older customer sessions stop working. Missing = 0. */
   sessionVersion?: number;
+  /** Demo row from `npm run db:seed-demo` (purged by `npm run db:purge-demo`). Never set on real data. */
+  demo?: boolean;
 }

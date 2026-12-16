@@ -37,6 +37,8 @@ export interface Coupon {
   showOnSite?: boolean;
   /** Not valid before this moment. A date-only value ("YYYY-MM-DD") means 00:00 IST that day. */
   startsAt?: string;
+  /** Demo row from `npm run db:seed-demo` (purged by `npm run db:purge-demo`). Never set on real data. */
+  demo?: boolean;
 }
 
 export interface CouponLine {
@@ -160,6 +162,7 @@ export function mapDbRowToCoupon(row: any): Coupon {
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
     showOnSite: row.show_on_site === true,
     startsAt: row.starts_at ? new Date(row.starts_at).toISOString() : undefined,
+    ...(row.is_demo === true ? { demo: true } : {}),
   };
 }
 

@@ -5,7 +5,7 @@ import { Category } from "@/types";
 import { getAllProducts, getCustomProducts, saveCustomProducts } from "@/lib/products-store";
 import { getDbPool } from "./db";
 import { cached, invalidateAndRevalidate } from "./cache";
-import { dataDir, seedDir } from "./data-dir";
+import { dataDir, seedDir, assertFileStoreWritable } from "./data-dir";
 
 /** A category that cannot be saved (message is safe to show to the admin). */
 export class CategoryInputError extends Error {
@@ -228,6 +228,7 @@ export function getCustomCategories(): Category[] {
 }
 
 export function saveCustomCategories(categories: Category[]): void {
+  assertFileStoreWritable();
   try {
     const f = dataFile();
     fs.mkdirSync(path.dirname(f), { recursive: true });

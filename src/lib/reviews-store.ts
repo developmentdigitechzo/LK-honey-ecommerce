@@ -1,4 +1,4 @@
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
@@ -249,6 +249,7 @@ export function getApprovedReviews(): ReviewItem[] {
 }
 
 export function saveReviews(reviews: ReviewItem[]): boolean {
+  assertFileStoreWritable();
   try {
     const dir = path.dirname(DATA_FILE);
     if (!fs.existsSync(dir)) {

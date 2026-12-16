@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { getDbPool } from "./db";
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 import { readJsonFileStrict } from "./json-file";
 
 /**
@@ -56,6 +56,7 @@ function readFile(c: string): Record<string, Doc> {
   return readJsonFileStrict(f, {}) as Record<string, Doc>;
 }
 function writeFile(c: string, all: Record<string, Doc>) {
+  assertFileStoreWritable();
   fs.mkdirSync(dirOf(), { recursive: true });
   const f = fileOf(c);
   const tmp = `${f}.${process.pid}.tmp`;

@@ -16,6 +16,13 @@ export function imageRemotePatterns(raw = process.env.IMAGE_HOSTS || '') {
 const nextConfig = {
   // web-push is CommonJS with native crypto – load it from node_modules at runtime, not bundled
   serverExternalPackages: ['web-push'],
+  // The JSON seed catalogue in src/data is read with fs at runtime (fallback when the products table is empty or no
+  // database is set, and the category/settings defaults). File tracing cannot see dynamic fs paths, so include the
+  // committed seed files explicitly; without this a Vercel function would not have them. Runtime data files (orders,
+  // customers, kv) are git-ignored and are never part of a Vercel build.
+  outputFileTracingIncludes: {
+    '/**/*': ['./src/data/custom-products.json', './src/data/custom-categories.json', './src/data/store-settings.json'],
+  },
   compress: true, // gzip for `next start` / server.js; behind nginx/Cloudflare/Vercel the edge compresses (brotli)
   poweredByHeader: false,
   images: {
@@ -43,6 +50,13 @@ const nextConfig = {
       { source: '/:path*', headers: security },
       // Brand files in /public/brand are replaced by uploading a new file name, so a day of caching is safe.
       { source: '/brand/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
+      // Scroll-story artwork (about 2 MB of WebP layers loaded with plain <img>). Without this Vercel serves public files
+      // with max-age=0 (revalidated on every visit). Browsers keep them 7 days, the CDN a year (a Vercel deploy purges the
+      // CDN anyway). When replacing a picture, prefer a new file name so returning visitors get it at once.
+      ...['/images/hero/:path*', '/images/nuts/:path*', '/images/lk/:path*'].map((source) => ({
+        source,
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, s-maxage=31536000, stale-while-revalidate=2592000' }],
+      })),
     ];
   },
 };

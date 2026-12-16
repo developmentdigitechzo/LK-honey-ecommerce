@@ -1,4 +1,4 @@
-import { dataDir } from "./data-dir";
+import { dataDir, assertFileStoreWritable } from "./data-dir";
 import crypto from "crypto";
 import fs from "fs";
 import { readJsonFileStrict } from "./json-file";
@@ -28,6 +28,7 @@ export function mapDbRowToCustomer(c: any): Customer {
     cartUpdatedAt: c.cart_updated_at ? new Date(c.cart_updated_at).toISOString() : undefined,
     sessionVersion: Number(c.session_version) || 0,
     emailVerified: c.email_verified === true,
+    ...(c.is_demo === true ? { demo: true } : {}),
   };
 }
 
@@ -334,6 +335,7 @@ export function getCustomCustomers(): Customer[] {
 }
 
 export function saveCustomCustomers(customers: Customer[]): void {
+  assertFileStoreWritable();
   const dir = path.dirname(DATA_FILE);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const tmp = `${DATA_FILE}.${process.pid}.tmp`;

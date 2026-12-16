@@ -1,4 +1,4 @@
-import { dataDir } from "./data-dir";
+import { assertFileStoreWritable, dataDir, isServerlessHost } from "./data-dir";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
@@ -16,6 +16,8 @@ export interface ContactMessage {
   date: string;
   createdAt: number;
   status: "New" | "Read" | "Replied";
+  /** Demo row from `npm run db:seed-demo` (purged by `npm run db:purge-demo`). Never set on real data. */
+  demo?: boolean;
 }
 
 const MESSAGES_FILE = dataDir("custom-messages.json");
@@ -37,6 +39,7 @@ export function mapDbRowToMessage(row: any): ContactMessage {
     date: row.created_at ? fmtMessageDate(row.created_at) : row.date_formatted || "",
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
     status,
+    ...(row.is_demo === true ? { demo: true } : {}),
   };
 }
 
@@ -132,6 +135,7 @@ export async function deleteMessageFromDb(id: string): Promise<boolean> {
 
 // ================= Legacy File Helpers (Fallback Only) =================
 function ensureFile(): void {
+  if (isServerlessHost() && !process.env.LK_DATA_DIR) return; // read-only disk: reads see an empty list, writes fail below
   const dir = path.dirname(MESSAGES_FILE);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -149,6 +153,7 @@ export function getAllMessages(): ContactMessage[] {
 }
 
 function saveMessages(messages: ContactMessage[]): void {
+  assertFileStoreWritable();
   ensureFile();
   fs.writeFileSync(MESSAGES_FILE, JSON.stringify(messages, null, 2), "utf-8");
 }
