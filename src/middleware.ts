@@ -17,13 +17,8 @@ export const config = {
 const PUBLIC_GET = [
   "/api/products",
   "/api/categories",
-  "/api/combos",
-  "/api/combos/visibility", // storefront reads the combos on/off switch
-  "/api/bundles",
   "/api/reviews",
   "/api/coupons", // route returns only active coupons / validates a code
-  "/api/spotlight",
-  "/api/everyday-needs",
   "/api/settings", // route strips private fields for non-admins
   "/api/auth/google",
   "/api/auth/callback/google",
@@ -35,10 +30,8 @@ const PUBLIC_GET = [
   "/api/announcements", // active announcement bar messages only
   "/api/blog", // published posts only
   "/api/cron/whatsapp", // automation worker (CRON_SECRET checked in route)
-  "/api/loyalty/me", // route: needs a customer session
   "/api/push/key", // VAPID public key
-  "/api/style/catalog", // light product list + bought-together counts for the on-device AI
-  "/api/occasions/current", // festive theme of the day
+  "/api/order-status", // public order tracking: needs order id + matching phone/email (rate-limited in route)
 ];
 
 const PUBLIC_POST = [
@@ -51,6 +44,7 @@ const PUBLIC_POST = [
   "/api/contact",
   "/api/subscribers",
   "/api/create-order",
+  "/api/order-status", // public order tracking (POST keeps phone/email out of URLs and logs)
   "/api/meta-event", // Meta Conversions API mirror of Pixel events (route allow-lists events, never Purchase)
   "/api/verify-payment",
   "/api/checkout-feedback",
@@ -59,7 +53,6 @@ const PUBLIC_POST = [
   "/api/razorpay-webhook", // authenticated by Razorpay's HMAC signature inside the route
   "/api/coupons", // route: only action "validate" is public
   "/api/reviews", // route: non-admin reviews are stored as pending
-  "/api/chat", // Zuhi Assist chatbot (rate-limited in route)
   "/api/whatsapp/webhook", // incoming WhatsApp Cloud API events (signature checked in route)
   "/api/whatsapp/digitechzo", // incoming Digitechzo gateway messages (signature checked in route)
   "/api/optin", // WhatsApp consent from popups / forms (rate-limited in route)
@@ -67,11 +60,8 @@ const PUBLIC_POST = [
   "/api/notify-me", // back-in-stock requests (rate-limited in route)
   "/api/popups", // anonymous popup view/convert counters (rate-limited in route)
   "/api/cron/whatsapp", // automation worker (CRON_SECRET checked in route)
-  "/api/loyalty/me", // route: needs a customer session
   "/api/push/subscribe", // browser push subscription (rate-limited in route)
-  "/api/track", // behaviour signals, signed-in customers only (checked + rate-limited in route)
-  "/api/style/profile", // Shade Mirror tone result, signed-in customers only
-  "/api/style/note", // stylist note (no personal data; rate-limited)
+  "/api/track", // wishlist sync, signed-in customers only (checked + rate-limited in route)
 ];
 
 const PUBLIC_PUT = [

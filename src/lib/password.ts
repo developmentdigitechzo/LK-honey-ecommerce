@@ -14,26 +14,20 @@ export function hashPassword(plain: string): string {
 }
 
 /**
- * Compares a login attempt with the stored value.
- * Legacy plain-text values are still accepted once (callers should then re-hash via `needsRehash`).
- * An empty stored password NEVER matches, so accounts without a password cannot be logged into.
+ * Compares a login attempt with the stored scrypt hash in constant time.
+ * Plain-text or empty stored values NEVER match (this store starts fresh; nothing legacy to migrate).
  */
 export function verifyPassword(attempt: string, stored: string | undefined | null): boolean {
-  if (!attempt || !stored) return false;
-
-  if (isHashed(stored)) {
-    const [, saltHex, hashHex] = stored.split("$");
-    if (!saltHex || !hashHex) return false;
-    const expected = Buffer.from(hashHex, "hex");
-    const actual = crypto.scryptSync(attempt, Buffer.from(saltHex, "hex"), expected.length);
-    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
-  }
-
-  const a = Buffer.from(attempt);
-  const b = Buffer.from(stored);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (!attempt || !stored || !isHashed(stored)) return false;
+  const [, saltHex, hashHex] = stored.split("$");
+  if (!saltHex || !hashHex) return false;
+  const expected = Buffer.from(hashHex, "hex");
+  if (expected.length < 32) return false;
+  const actual = crypto.scryptSync(attempt, Buffer.from(saltHex, "hex"), expected.length);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 
-export function needsRehash(stored: string | undefined | null): boolean {
-  return !!stored && !isHashed(stored);
+/** Always false now that plain-text passwords are rejected; kept for older callers. */
+export function needsRehash(_stored: string | undefined | null): boolean {
+  return false;
 }

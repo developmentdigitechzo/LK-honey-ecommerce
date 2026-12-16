@@ -43,11 +43,10 @@ export function moduleOf(action: string, role?: string): string {
   const a = action.toLowerCase();
   if (/signed in|owner email|owner password|team member|password/.test(a)) return "Sign-ins & Security";
   if (/blog/.test(a)) return "Blog CMS";
-  if (/petal/.test(a)) return "Zuhi Petals";
   if (/popup|announcement/.test(a)) return "Popups & Bar";
-  if (/whatsapp|template|automation|broadcast|queue|meta|push|opted|re-subscribed|occasion|ai replies|worker/.test(a)) return "WhatsApp & Automations";
+  if (/whatsapp|template|automation|broadcast|queue|meta|push|opted|re-subscribed|worker/.test(a)) return "WhatsApp & Automations";
   if (/order/.test(a)) return "Orders";
-  if (/product|categor|combo|banner|spotlight|everyday|coupon|setting/.test(a)) return "Catalog";
+  if (/product|categor|banner|coupon|setting/.test(a)) return "Catalog";
   if (role === "customer") return "WhatsApp & Automations";
   return "System";
 }

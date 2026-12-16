@@ -1,119 +1,88 @@
 /**
- * Shared Category- & State-based Shipping Calculator (Option A).
+ * Delivery charge calculator (shared by the server price check and the cart/checkout UI).
  *
- * Rules:
- * - 10+ hijabs -> FREE shipping (both Tamil Nadu & Other States)
- * - Tamil Nadu (2 to 3 days):
- *     - Up to 4 weight units (1–4 hijabs, or 1 handbag, or pins/caps only) -> ₹50
- *     - Above 4 weight units (5–9 hijabs, or 2+ handbags, or handbag + hijab) -> ₹100
- *     - Pins / Head Caps / Accessories = 0 weight units (free when paired with hijabs/handbags; ₹50 if alone)
- * - Other States (5 to 7 days via India Post):
- *     - < 10 hijabs -> ₹100
+ * The client has NOT confirmed delivery areas or charges yet, so the default is mode "pending":
+ * no delivery fee is added and the UI shows `note` ("Delivery charges will be confirmed …").
+ * Admin → Settings can switch to:
+ *   - "free"  : always free delivery
+ *   - "flat"  : one flat fee (optionally a different fee outside the home state)
+ *   - "tiers" : fee by order value (e.g. ₹0–₹999 → ₹60, ₹1,000+ → ₹40)
+ * plus an optional "free delivery above ₹X" threshold and an optional list of serviceable states.
+ * Pure functions only: safe to import from client components.
  */
 
-export type ShippingItemCategory = "hijab" | "handbag" | "accessory";
+export type ShippingMode = "pending" | "free" | "flat" | "tiers";
+
+export interface ShippingTier {
+  /** Tier applies when the subtotal is at least this amount (₹). */
+  minSubtotal: number;
+  fee: number;
+}
+
+export interface ShippingConfig {
+  shippingMode?: ShippingMode;
+  /** Flat fee (mode "flat"). */
+  flatFee?: number;
+  /** Home state for the optional out-of-state fee. */
+  homeState?: string;
+  /** Flat fee outside the home state (mode "flat"); null/undefined = same as flatFee. */
+  otherStatesFee?: number | null;
+  /** Fee tiers by subtotal (mode "tiers"). */
+  shippingTiers?: ShippingTier[];
+  /** Free delivery when the subtotal reaches this amount. 0 / undefined = off. */
+  freeShippingAbove?: number;
+  /** States we deliver to. Empty = all of India. */
+  serviceableStates?: string[];
+  courierName?: string;
+  /** Free text such as "3–5 working days". Empty = not shown. */
+  deliveryEstimate?: string;
+  /** Shown when mode is "pending". */
+  pendingNote?: string;
+}
 
 export interface ShippingLineInput {
   quantity: number;
   categorySlug?: string;
   category?: string;
   name?: string;
+  weightGrams?: number;
 }
-
-export type ShippingZone = "tamil_nadu" | "other_states";
 
 export interface ShippingCalculationResult {
   fee: number;
   isFree: boolean;
-  promoFreeShippingApplied: boolean;
-  zone: ShippingZone;
+  /** true while the store has not configured delivery charges (fee is 0, show `note`). */
+  pending: boolean;
+  /** false when the delivery state is outside `serviceableStates`. */
+  serviceable: boolean;
+  note: string;
+  zone: "home" | "other";
   courier: string;
   estimatedDays: string;
-  hijabCount: number;
-  handbagCount: number;
-  accessoryCount: number;
-  weightUnits: number;
+  /** Free-delivery threshold (₹), 0 when there is none. */
   freeShippingThreshold: number;
+  /** ₹ still needed for free delivery (0 when free or no threshold). */
   freeShippingRemaining: number;
+  /** 0–100 progress towards free delivery. */
   freeShippingProgress: number;
+  /** Kept for older UI code; always false (no time-limited promo engine). */
+  promoFreeShippingApplied: boolean;
 }
 
-export interface ShippingRateConfig {
-  tnTier1MaxHijabs?: number;
-  tnTier1Fee?: number;
-  tnTier2MaxHijabs?: number;
-  tnTier2Fee?: number;
-  tnTier3Fee?: number;
-  tnUpTo4Fee?: number;
-  tnAbove4Fee?: number;
-  tnDeliveryDays?: string;
-  otherTier1MaxHijabs?: number;
-  otherTier1Fee?: number;
-  otherTier2MaxHijabs?: number;
-  otherTier2Fee?: number;
-  otherTier3Fee?: number;
-  otherStatesFee?: number;
-  otherStatesCourier?: string;
-  otherStatesDeliveryDays?: string;
-  freeShippingMinHijabs?: number;
-  handbagWeightUnits?: number;
-  promoFreeShippingEnabled?: boolean;
-  promoFreeShippingMinAmount?: number;
-  promoFreeShippingEndDate?: string;
-  promoFreeShippingBannerEnabled?: boolean;
-  promoFreeShippingBannerText?: string;
-}
+export const DEFAULT_PENDING_NOTE = "Delivery charges are being finalised. We will confirm them with you on WhatsApp before dispatch.";
 
-export const DEFAULT_SHIPPING_RATES: Required<ShippingRateConfig> = {
-  tnTier1MaxHijabs: 3,
-  tnTier1Fee: 50,
-  tnTier2MaxHijabs: 6,
-  tnTier2Fee: 100,
-  tnTier3Fee: 150,
-  tnUpTo4Fee: 50,
-  tnAbove4Fee: 100,
-  tnDeliveryDays: "2 to 3 days",
-  otherTier1MaxHijabs: 3,
-  otherTier1Fee: 80,
-  otherTier2MaxHijabs: 6,
-  otherTier2Fee: 150,
-  otherTier3Fee: 150,
-  otherStatesFee: 80,
-  otherStatesCourier: "India Post",
-  otherStatesDeliveryDays: "5 to 7 days",
-  freeShippingMinHijabs: 10,
-  handbagWeightUnits: 3,
-  promoFreeShippingEnabled: false,
-  promoFreeShippingMinAmount: 400,
-  promoFreeShippingEndDate: "",
-  promoFreeShippingBannerEnabled: true,
-  promoFreeShippingBannerText: "Limited-Time Offer: FREE Shipping on all orders ₹400 & above!",
+export const DEFAULT_SHIPPING_CONFIG: Required<Omit<ShippingConfig, "otherStatesFee">> & { otherStatesFee: number | null } = {
+  shippingMode: "pending",
+  flatFee: 0,
+  homeState: "Tamil Nadu",
+  otherStatesFee: null,
+  shippingTiers: [],
+  freeShippingAbove: 0,
+  serviceableStates: [],
+  courierName: "",
+  deliveryEstimate: "",
+  pendingNote: DEFAULT_PENDING_NOTE,
 };
-
-/**
- * Returns today's date in YYYY-MM-DD (Asia/Kolkata) so end-date checks match store local time.
- */
-export function getTodayIstDateString(): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
-}
-
-export function isPromoFreeShippingActive(config?: ShippingRateConfig): boolean {
-  if (!config?.promoFreeShippingEnabled) return false;
-  const endDate = (config.promoFreeShippingEndDate || "").trim();
-  if (!endDate) return true;
-  return getTodayIstDateString() <= endDate;
-}
-
-export const FREE_SHIPPING_HIJAB_THRESHOLD = 10;
 
 export const INDIAN_STATES: string[] = [
   "Tamil Nadu",
@@ -154,233 +123,117 @@ export const INDIAN_STATES: string[] = [
   "Lakshadweep",
 ];
 
-const HANDBAG_SLUGS = new Set(["handbags-collection"]);
-const ACCESSORY_SLUGS = new Set(["hijab-essentials", "head-caps"]);
+const norm = (s?: string) => (s || "").trim().toLowerCase().replace(/\s+/g, " ");
+const money = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+};
 
-/**
- * Classifies a cart item into hijab (1 unit), handbag (4 units), or accessory (0 units).
- */
-export function classifyShippingItem(item: {
-  categorySlug?: string;
-  category?: string;
-  name?: string;
-}): ShippingItemCategory {
-  const slug = (item.categorySlug || "").trim().toLowerCase();
-  const cat = (item.category || "").trim().toLowerCase();
-  const name = (item.name || "").trim().toLowerCase();
+export function normalizeShippingTiers(tiers?: ShippingTier[] | null): ShippingTier[] {
+  if (!Array.isArray(tiers)) return [];
+  return tiers
+    .map((t) => ({ minSubtotal: money(t?.minSubtotal), fee: money(t?.fee) }))
+    .sort((a, b) => a.minSubtotal - b.minSubtotal);
+}
 
-  if (HANDBAG_SLUGS.has(slug) || /\bhandbag|bag\b/.test(cat) || /\bhandbag\b/.test(name)) {
-    return "handbag";
-  }
+/** Merges saved settings over the defaults, clamping every number. */
+export function resolveShippingConfig(config?: ShippingConfig | null) {
+  const c = config || {};
+  const mode: ShippingMode = ["pending", "free", "flat", "tiers"].includes(String(c.shippingMode))
+    ? (c.shippingMode as ShippingMode)
+    : "pending";
+  return {
+    shippingMode: mode,
+    flatFee: money(c.flatFee),
+    homeState: (c.homeState || DEFAULT_SHIPPING_CONFIG.homeState).trim(),
+    otherStatesFee: c.otherStatesFee === null || c.otherStatesFee === undefined || (c.otherStatesFee as any) === "" ? null : money(c.otherStatesFee),
+    shippingTiers: normalizeShippingTiers(c.shippingTiers),
+    freeShippingAbove: money(c.freeShippingAbove),
+    serviceableStates: Array.isArray(c.serviceableStates) ? c.serviceableStates.map((s) => String(s).trim()).filter(Boolean) : [],
+    courierName: (c.courierName || "").trim(),
+    deliveryEstimate: (c.deliveryEstimate || "").trim(),
+    pendingNote: (c.pendingNote || "").trim() || DEFAULT_PENDING_NOTE,
+  };
+}
 
-  if (
-    ACCESSORY_SLUGS.has(slug) ||
-    /\b(pin|pins|magnet|magnets|essential|essentials|cap|caps|underscarf|accessory|accessories)\b/.test(cat) ||
-    (!slug && !cat && /\b(pin|magnet|cap|underscarf)\b/.test(name))
-  ) {
-    return "accessory";
-  }
-
-  return "hijab";
+/** True when the state is served (empty list = everywhere; empty state = not chosen yet, treated as served). */
+export function isServiceableState(state: string | undefined, config?: ShippingConfig | null): boolean {
+  const list = resolveShippingConfig(config).serviceableStates;
+  if (!list.length || !norm(state)) return true;
+  return list.some((s) => norm(s) === norm(state));
 }
 
 /**
- * Checks whether the given state string refers to Tamil Nadu.
- * Defaults to true when state is omitted (for cart previews before checkout).
- */
-export function isTamilNaduState(state?: string): boolean {
-  if (!state || !state.trim()) return true;
-  const normalized = state.trim().toLowerCase().replace(/\s+/g, " ");
-  return normalized === "tamil nadu" || normalized === "tamilnadu" || normalized === "tn";
-}
-
-/**
- * Resolves the courier name for an order using state first, falling back to
- * Indian pincode (60xxxx–64xxxx = Tamil Nadu) when state is omitted.
- */
-export function resolveOrderCourier(
-  customer?: { state?: string; pincode?: string; city?: string; address?: string },
-  otherStatesCourier = "India Post"
-): string {
-  const fallback = otherStatesCourier || "India Post";
-  const stateStr = (customer?.state || "").trim().toLowerCase().replace(/\s+/g, " ");
-  if (stateStr) {
-    const isTN = stateStr === "tamil nadu" || stateStr === "tamilnadu" || stateStr === "tn";
-    return isTN ? "ST Courier" : fallback;
-  }
-
-  const rawPin = (customer?.pincode || "").replace(/\D/g, "");
-  const addrPinMatch = `${customer?.city || ""} ${customer?.address || ""}`.match(/\b([1-9]\d{5})\b/);
-  const pin = rawPin.length === 6 ? rawPin : addrPinMatch ? addrPinMatch[1] : "";
-  if (pin.length === 6) {
-    const prefix2 = Number(pin.slice(0, 2));
-    const isTNPin = prefix2 >= 60 && prefix2 <= 64;
-    return isTNPin ? "ST Courier" : fallback;
-  }
-
-  const combined = `${customer?.city || ""} ${customer?.address || ""}`.toLowerCase();
-  if (combined.includes("tamil nadu") || combined.includes("tamilnadu")) {
-    return "ST Courier";
-  }
-
-  return "ST Courier";
-}
-
-/**
- * Returns the official tracking page URL for the given courier name.
- */
-export function getCourierTrackingUrl(courierName?: string): string {
-  const c = (courierName || "").toLowerCase();
-  if (c.includes("india post") || c.includes("indiapost")) {
-    return "https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx";
-  }
-  return "https://stcourier.com/track/shipment";
-}
-
-function pickTierFee(
-  weightUnits: number,
-  tier1Max: number,
-  tier1Fee: number,
-  tier2Max: number,
-  tier2Fee: number,
-  tier3Fee: number
-): number {
-  if (weightUnits <= tier1Max) return tier1Fee;
-  if (weightUnits <= tier2Max) return tier2Fee;
-  return tier3Fee;
-}
-
-/**
- * Computes shipping fee, delivery estimate, courier, and free-shipping progress.
+ * Delivery fee for a cart. `subtotal` is the item total after quantity pricing (before coupons).
+ * `items` is accepted for future weight-based rules; the current rules only use the subtotal and state.
  */
 export function calculateShipping(
   items: ShippingLineInput[],
   state?: string,
-  config?: ShippingRateConfig,
+  config?: ShippingConfig | null,
   subtotal?: number
 ): ShippingCalculationResult {
-  const tnTier1Max = Math.max(1, Math.floor(Number(config?.tnTier1MaxHijabs ?? DEFAULT_SHIPPING_RATES.tnTier1MaxHijabs)));
-  const tnTier1Fee = Math.max(0, Number(config?.tnTier1Fee ?? config?.tnUpTo4Fee ?? DEFAULT_SHIPPING_RATES.tnTier1Fee));
-  const tnTier2Max = Math.max(tnTier1Max + 1, Math.floor(Number(config?.tnTier2MaxHijabs ?? DEFAULT_SHIPPING_RATES.tnTier2MaxHijabs)));
-  const tnTier2Fee = Math.max(0, Number(config?.tnTier2Fee ?? config?.tnAbove4Fee ?? DEFAULT_SHIPPING_RATES.tnTier2Fee));
-  const tnTier3Fee = Math.max(0, Number(config?.tnTier3Fee ?? DEFAULT_SHIPPING_RATES.tnTier3Fee));
-  const tnDeliveryDays = (config?.tnDeliveryDays || DEFAULT_SHIPPING_RATES.tnDeliveryDays).trim();
-  const otherTier1Max = Math.max(1, Math.floor(Number(config?.otherTier1MaxHijabs ?? DEFAULT_SHIPPING_RATES.otherTier1MaxHijabs)));
-  const otherTier1Fee = Math.max(0, Number(config?.otherTier1Fee ?? config?.otherStatesFee ?? DEFAULT_SHIPPING_RATES.otherTier1Fee));
-  const otherTier2Max = Math.max(otherTier1Max + 1, Math.floor(Number(config?.otherTier2MaxHijabs ?? DEFAULT_SHIPPING_RATES.otherTier2MaxHijabs)));
-  const otherTier2Fee = Math.max(0, Number(config?.otherTier2Fee ?? DEFAULT_SHIPPING_RATES.otherTier2Fee));
-  const otherTier3Fee = Math.max(0, Number(config?.otherTier3Fee ?? DEFAULT_SHIPPING_RATES.otherTier3Fee));
-  const otherStatesCourier = (config?.otherStatesCourier || DEFAULT_SHIPPING_RATES.otherStatesCourier).trim();
-  const otherStatesDeliveryDays = (config?.otherStatesDeliveryDays || DEFAULT_SHIPPING_RATES.otherStatesDeliveryDays).trim();
-  const freeThreshold = Math.max(1, Math.floor(Number(config?.freeShippingMinHijabs ?? DEFAULT_SHIPPING_RATES.freeShippingMinHijabs)));
-  const handbagUnits = Math.max(1, Math.floor(Number(config?.handbagWeightUnits ?? DEFAULT_SHIPPING_RATES.handbagWeightUnits)));
-
-  let hijabCount = 0;
-  let handbagCount = 0;
-  let accessoryCount = 0;
-
-  for (const item of items) {
-    const qty = Math.max(0, Math.floor(Number(item.quantity) || 0));
-    if (qty <= 0) continue;
-
-    const kind = classifyShippingItem(item);
-    if (kind === "handbag") {
-      handbagCount += qty;
-    } else if (kind === "accessory") {
-      accessoryCount += qty;
-    } else {
-      hijabCount += qty;
-    }
-  }
-
-  const totalItems = hijabCount + handbagCount + accessoryCount;
-  const weightUnits = hijabCount * 1 + handbagCount * handbagUnits;
-  const isTN = isTamilNaduState(state);
-  const zone: ShippingZone = isTN ? "tamil_nadu" : "other_states";
-  const courier = isTN ? "ST Courier" : otherStatesCourier;
-  const estimatedDays = isTN ? tnDeliveryDays : otherStatesDeliveryDays;
-
-  const freeShippingRemaining = Math.max(0, freeThreshold - hijabCount);
-  const freeShippingProgress = Math.min(100, (hijabCount / freeThreshold) * 100);
-
-  if (totalItems === 0) {
-    return {
-      fee: 0,
-      isFree: false,
-      promoFreeShippingApplied: false,
-      zone,
-      courier,
-      estimatedDays,
-      hijabCount,
-      handbagCount,
-      accessoryCount,
-      weightUnits,
-      freeShippingThreshold: freeThreshold,
-      freeShippingRemaining,
-      freeShippingProgress,
-    };
-  }
-
-  // Temporary Promotional Free Shipping Offer (when enabled & within End Date)
-  const promoMinAmount = Math.max(0, Number(config?.promoFreeShippingMinAmount ?? DEFAULT_SHIPPING_RATES.promoFreeShippingMinAmount));
-  if (
-    subtotal !== undefined &&
-    subtotal > 0 &&
-    isPromoFreeShippingActive(config) &&
-    subtotal >= promoMinAmount
-  ) {
-    return {
-      fee: 0,
-      isFree: true,
-      promoFreeShippingApplied: true,
-      zone,
-      courier,
-      estimatedDays,
-      hijabCount,
-      handbagCount,
-      accessoryCount,
-      weightUnits,
-      freeShippingThreshold: freeThreshold,
-      freeShippingRemaining,
-      freeShippingProgress,
-    };
-  }
-
-  if (hijabCount >= freeThreshold) {
-    return {
-      fee: 0,
-      isFree: true,
-      promoFreeShippingApplied: false,
-      zone,
-      courier,
-      estimatedDays,
-      hijabCount,
-      handbagCount,
-      accessoryCount,
-      weightUnits,
-      freeShippingThreshold: freeThreshold,
-      freeShippingRemaining: 0,
-      freeShippingProgress: 100,
-    };
-  }
-
-  const fee = isTN
-    ? pickTierFee(weightUnits, tnTier1Max, tnTier1Fee, tnTier2Max, tnTier2Fee, tnTier3Fee)
-    : pickTierFee(weightUnits, otherTier1Max, otherTier1Fee, otherTier2Max, otherTier2Fee, otherTier3Fee);
-
-  return {
-    fee,
+  const c = resolveShippingConfig(config);
+  const sub = Math.max(0, Number(subtotal) || 0);
+  const hasItems = items.some((i) => Math.floor(Number(i.quantity) || 0) > 0);
+  const zone: "home" | "other" = !norm(state) || norm(state) === norm(c.homeState) ? "home" : "other";
+  const serviceable = isServiceableState(state, c);
+  const threshold = c.freeShippingAbove;
+  const base: ShippingCalculationResult = {
+    fee: 0,
     isFree: false,
-    promoFreeShippingApplied: false,
+    pending: false,
+    serviceable,
+    note: "",
     zone,
-    courier,
-    estimatedDays,
-    hijabCount,
-    handbagCount,
-    accessoryCount,
-    weightUnits,
-    freeShippingThreshold: freeThreshold,
-    freeShippingRemaining,
-    freeShippingProgress,
+    courier: c.courierName,
+    estimatedDays: c.deliveryEstimate,
+    freeShippingThreshold: threshold,
+    freeShippingRemaining: threshold > 0 ? Math.max(0, threshold - sub) : 0,
+    freeShippingProgress: threshold > 0 ? Math.min(100, (sub / threshold) * 100) : 0,
+    promoFreeShippingApplied: false,
   };
+
+  if (!serviceable) {
+    return { ...base, note: `Sorry, we do not deliver to ${state} yet. Please contact us on WhatsApp.` };
+  }
+  if (!hasItems || sub <= 0) return base;
+
+  if (c.shippingMode === "pending") {
+    return { ...base, pending: true, note: c.pendingNote };
+  }
+  if (c.shippingMode === "free" || (threshold > 0 && sub >= threshold)) {
+    return { ...base, isFree: true, freeShippingRemaining: 0, freeShippingProgress: threshold > 0 ? 100 : 0, note: "Free delivery" };
+  }
+
+  let fee = 0;
+  if (c.shippingMode === "flat") {
+    fee = zone === "other" && c.otherStatesFee !== null ? c.otherStatesFee : c.flatFee;
+  } else if (c.shippingMode === "tiers") {
+    const tier = [...c.shippingTiers].reverse().find((t) => sub >= t.minSubtotal);
+    fee = tier ? tier.fee : 0;
+  }
+  return { ...base, fee, isFree: fee === 0 };
+}
+
+/** Courier name for an order: the one the admin typed on the order, else the store default. */
+export function resolveOrderCourier(
+  order?: { trackingCourier?: string } | { state?: string; pincode?: string } | null,
+  defaultCourier = ""
+): string {
+  const typed = order && "trackingCourier" in order ? String(order.trackingCourier || "").trim() : "";
+  return typed || defaultCourier || "";
+}
+
+/** Public tracking page for well-known Indian couriers (empty string when unknown). */
+export function getCourierTrackingUrl(courierName?: string): string {
+  const c = norm(courierName);
+  if (!c) return "";
+  if (c.includes("india post") || c.includes("speed post")) return "https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx";
+  if (c.includes("st courier")) return "https://stcourier.com/track/shipment";
+  if (c.includes("dtdc")) return "https://www.dtdc.in/tracking.asp";
+  if (c.includes("delhivery")) return "https://www.delhivery.com/tracking";
+  if (c.includes("blue dart") || c.includes("bluedart")) return "https://www.bluedart.com/tracking";
+  if (c.includes("professional")) return "https://www.tpcindia.com/track.aspx";
+  return "";
 }

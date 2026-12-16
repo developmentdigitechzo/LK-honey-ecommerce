@@ -146,7 +146,7 @@ export const lkHoneyTheme = defineTheme({
     '--lk-champagne': LK_COLORS.champagne,
     '--lk-champagne-light': champagne.light[85],
     '--lk-rosegold': LK_COLORS.rosegold,
-    '--lk-rosegold-deep': rosegold.light[45],
+    '--lk-rosegold-deep': rosegold.light[55],
     '--lk-blossom': LK_COLORS.blossom,
     '--lk-gradient-gold': `linear-gradient(135deg, ${champagne.light[80]} 0%, ${champagne.light[75]} 40%, ${rosegold.light[70]} 100%)`,
     '--lk-gradient-honey': `linear-gradient(180deg, ${honey.light[80]} 0%, ${honey.light[70]} 55%, ${honey.light[60]} 100%)`,

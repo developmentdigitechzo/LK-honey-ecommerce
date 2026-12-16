@@ -1,180 +1,183 @@
-import fs from "fs";
 import crypto from "crypto";
+import fs from "fs";
 import path from "path";
 import { getDbPool } from "./db";
-import { hashPassword, verifyPassword, needsRehash } from "./password";
+import { dataDir } from "./data-dir";
+import { hashPassword, verifyPassword } from "./password";
 
+/**
+ * Owner (Super Admin) login.
+ *
+ * There is NO built-in default account. The very first login must use ADMIN_EMAIL + ADMIN_PASSWORD from
+ * the server environment; on that first successful login the credentials are saved (password hashed with
+ * scrypt) to the admin_credentials table (or src/data/admin-credentials.json without a database, git-ignored).
+ * From then on only the saved credentials work, so changing the password in Admin → Settings takes effect
+ * even if the env values stay set. If nothing is saved and the env values are missing, every login fails
+ * with ADMIN_NOT_CONFIGURED.
+ */
 export interface AdminCredentials {
   email: string;
-  password: string;
+  password: string; // scrypt hash
   updatedAt: string;
 }
 
-const CREDENTIALS_FILE = path.join(process.cwd(), "src", "data", "admin-credentials.json");
+export const ADMIN_NOT_CONFIGURED =
+  "Admin login is not set up yet. Set ADMIN_EMAIL and ADMIN_PASSWORD (at least 10 characters) in the server environment, then sign in with them.";
 
-// Default password hash for "admin123"
-const DEFAULT_ADMIN_EMAIL = "admin@zuhihijabs.in";
-const DEFAULT_ADMIN_HASH = "scrypt$e5dd42b337cf30f8019a25c84fbc932c$af6eb80c924b42e04091ac0965831177bc4bd7822143deeaaf42c42fef5ceb975f24fa58dc374890cdd87ea6182560f541d089a6b6ccad9d0b3e977ef48c7f35";
+export const MIN_ADMIN_PASSWORD = 10;
 
-function buildDefaultCredentials(): AdminCredentials {
-  return {
-    email: process.env.ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL,
-    password: process.env.ADMIN_PASSWORD ? hashPassword(process.env.ADMIN_PASSWORD) : DEFAULT_ADMIN_HASH,
-    updatedAt: new Date().toISOString(),
-  };
-}
+const credentialsFile = () => dataDir("admin-credentials.json");
 
-function ensureDirExists(filePath: string) {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-}
-
-function getCredentialsFromFile(): AdminCredentials {
+function readFileCreds(): AdminCredentials | null {
   try {
-    if (fs.existsSync(CREDENTIALS_FILE)) {
-      const raw = fs.readFileSync(CREDENTIALS_FILE, "utf-8");
-      const data = JSON.parse(raw);
-      if (data.email && data.password) {
-        return {
-          email: data.email,
-          password: data.password,
-          updatedAt: data.updatedAt || new Date().toISOString(),
-        };
-      }
+    const f = credentialsFile();
+    if (!fs.existsSync(f)) return null;
+    const data = JSON.parse(fs.readFileSync(f, "utf-8"));
+    if (data?.email && data?.password) {
+      return { email: String(data.email), password: String(data.password), updatedAt: data.updatedAt || new Date().toISOString() };
     }
-  } catch (err) {
-    console.warn("admin-auth-store read fallback:", err);
+  } catch (err: any) {
+    console.warn("admin credentials file unreadable:", err?.message);
   }
-  return buildDefaultCredentials();
+  return null;
 }
 
-function saveCredentialsToFile(creds: AdminCredentials): boolean {
+function writeFileCreds(creds: AdminCredentials): boolean {
   try {
-    ensureDirExists(CREDENTIALS_FILE);
-    fs.writeFileSync(CREDENTIALS_FILE, JSON.stringify(creds, null, 2), "utf-8");
+    const f = credentialsFile();
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, JSON.stringify(creds, null, 2), { encoding: "utf-8", mode: 0o600 });
     return true;
-  } catch (err) {
-    // Read-only filesystem on serverless (e.g. Vercel) is normal and DB is primary
-    return false;
+  } catch {
+    return false; // read-only filesystem (serverless): the database is the store there
   }
 }
 
-export async function getAdminCredentialsFromDb(): Promise<AdminCredentials> {
-  const fallback = getCredentialsFromFile();
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS admin_credentials (
-          id SERIAL PRIMARY KEY,
-          email VARCHAR(255) NOT NULL UNIQUE,
-          password VARCHAR(255) NOT NULL,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
+const CREATE_TABLE = `
+  CREATE TABLE IF NOT EXISTS admin_credentials (
+    id SERIAL PRIMARY KEY,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  );`;
 
+/** Saved owner credentials, or null when none have been saved yet. */
+export async function getSavedAdminCredentials(): Promise<AdminCredentials | null> {
+  const pool = getDbPool();
+  if (pool) {
+    try {
+      await pool.query(CREATE_TABLE);
       const res = await pool.query("SELECT email, password, updated_at FROM admin_credentials ORDER BY id ASC LIMIT 1");
-      if (res.rows.length > 0) {
-        return {
-          email: res.rows[0].email,
-          password: res.rows[0].password,
-          updatedAt: res.rows[0].updated_at ? new Date(res.rows[0].updated_at).toISOString() : new Date().toISOString(),
-        };
+      if (res.rows.length) {
+        const r = res.rows[0];
+        return { email: r.email, password: r.password, updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : new Date().toISOString() };
       }
-
-      // If empty in DB, insert default or file fallback
-      await pool.query(
-        "INSERT INTO admin_credentials (email, password, updated_at) VALUES ($1, $2, NOW())",
-        [fallback.email, fallback.password]
-      );
-      return fallback;
+      return null;
+    } catch (err: any) {
+      // Fail closed: a database error must not fall back to some other credential source.
+      console.error("admin credentials read failed:", err?.message);
+      throw new Error("Could not read the admin login from the database. Check DATABASE_URL.");
     }
-  } catch (err: any) {
-    console.error("admin-auth-store getAdminCredentialsFromDb error:", err.message);
   }
-
-  return fallback;
+  return readFileCreds();
 }
 
-export async function updateAdminCredentialsInDb(
-  newEmail: string,
-  newPassword?: string
-): Promise<{ success: boolean; email: string }> {
-  const current = await getAdminCredentialsFromDb();
-  const updatedEmail = newEmail.trim().toLowerCase();
-  const updatedPassword = newPassword && newPassword.trim() ? hashPassword(newPassword.trim()) : current.password;
-  const now = new Date().toISOString();
-
-  const updatedCreds: AdminCredentials = {
-    email: updatedEmail,
-    password: updatedPassword,
-    updatedAt: now,
-  };
-
-  // 1. Update file store (read-only on Vercel, so this may be false there)
-  const fileSaved = saveCredentialsToFile(updatedCreds);
-  let dbSaved = false;
-
-  // 2. Update PostgreSQL database
-  try {
-    const pool = getDbPool();
-    if (pool) {
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS admin_credentials (
-          id SERIAL PRIMARY KEY,
-          email VARCHAR(255) NOT NULL UNIQUE,
-          password VARCHAR(255) NOT NULL,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
-
-      const check = await pool.query("SELECT id FROM admin_credentials ORDER BY id ASC LIMIT 1");
-      if (check.rows.length > 0) {
-        await pool.query(
-          "UPDATE admin_credentials SET email = $1, password = $2, updated_at = NOW() WHERE id = $3",
-          [updatedEmail, updatedPassword, check.rows[0].id]
-        );
-      } else {
-        await pool.query(
-          "INSERT INTO admin_credentials (email, password, updated_at) VALUES ($1, $2, NOW())",
-          [updatedEmail, updatedPassword]
-        );
-      }
-      dbSaved = true;
-    }
-  } catch (err: any) {
-    console.error("admin-auth-store updateAdminCredentialsInDb error:", err.message);
+/** Bootstrap credentials from the environment (never a built-in default). */
+export function envAdminCredentials(): { email: string; password: string } | null {
+  const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || "";
+  if (!email || !password) return null;
+  if (password.length < MIN_ADMIN_PASSWORD) {
+    console.error(`ADMIN_PASSWORD is shorter than ${MIN_ADMIN_PASSWORD} characters: refusing to use it.`);
+    return null;
   }
-
-  // Never say "updated" when nothing was actually stored (the old password would silently stay in force)
-  if (!fileSaved && !dbSaved) {
-    throw new Error("Could not save the new login details. Check the database connection and try again.");
-  }
-
-  return { success: true, email: updatedEmail };
+  return { email, password };
 }
 
-export async function verifyAdminLoginInDb(email: string, password: string): Promise<boolean> {
-  if (!email || !password) return false;
+async function saveCredentials(creds: AdminCredentials): Promise<void> {
+  const pool = getDbPool();
+  if (pool) {
+    await pool.query(CREATE_TABLE);
+    const check = await pool.query("SELECT id FROM admin_credentials ORDER BY id ASC LIMIT 1");
+    if (check.rows.length) {
+      await pool.query("UPDATE admin_credentials SET email = $1, password = $2, updated_at = NOW() WHERE id = $3", [
+        creds.email,
+        creds.password,
+        check.rows[0].id,
+      ]);
+    } else {
+      await pool.query("INSERT INTO admin_credentials (email, password, updated_at) VALUES ($1, $2, NOW())", [creds.email, creds.password]);
+    }
+    return;
+  }
+  if (!writeFileCreds(creds)) {
+    throw new Error("Could not save the admin login (read-only disk and no database). Configure DATABASE_URL.");
+  }
+}
+
+export type AdminLoginResult = { ok: true; email: string } | { ok: false; error: string; notConfigured?: boolean };
+
+/**
+ * Checks an owner login. With saved credentials only those count. Without saved credentials, the
+ * ADMIN_EMAIL/ADMIN_PASSWORD env pair is accepted once and saved (hashed).
+ */
+export async function verifyAdminLogin(email: string, password: string): Promise<AdminLoginResult> {
+  if (!email || !password) return { ok: false, error: "Email and password are required." };
   const inputEmail = email.trim().toLowerCase();
 
-  // Only the saved credentials count. The very first login uses the default / ADMIN_PASSWORD value
-  // (that is what gets saved until the owner changes it). Once the password is changed here, the old
-  // one must stop working – so there is no "always accepted" env or built-in password any more.
-  const creds = await getAdminCredentialsFromDb();
-  const storeEmail = creds.email.trim().toLowerCase();
-
-  const ok = inputEmail === storeEmail && verifyPassword(password, creds.password);
-
-  // Upgrade a legacy plain-text password to a salted hash on first successful login
-  if (ok && creds && needsRehash(creds.password)) {
-    try {
-      await updateAdminCredentialsInDb(creds.email, password);
-    } catch (err: any) {
-      console.error("admin-auth-store rehash error:", err.message);
-    }
+  const saved = await getSavedAdminCredentials();
+  if (saved) {
+    const ok = inputEmail === saved.email.trim().toLowerCase() && verifyPassword(password, saved.password);
+    return ok ? { ok: true, email: saved.email } : { ok: false, error: "Invalid email or password." };
   }
-  return ok;
+
+  const env = envAdminCredentials();
+  if (!env) return { ok: false, error: ADMIN_NOT_CONFIGURED, notConfigured: true };
+
+  const ok = inputEmail === env.email && safeEqual(password, env.password);
+  if (!ok) return { ok: false, error: "Invalid email or password." };
+  await saveCredentials({ email: env.email, password: hashPassword(env.password), updatedAt: new Date().toISOString() });
+  return { ok: true, email: env.email };
+}
+
+/** Kept for older callers: true only for a valid owner login. */
+export async function verifyAdminLoginInDb(email: string, password: string): Promise<boolean> {
+  return (await verifyAdminLogin(email, password)).ok;
+}
+
+/** Owner email (saved, else env, else empty). Never returns a password. */
+export async function getOwnerEmail(): Promise<string> {
+  const saved = await getSavedAdminCredentials().catch(() => null);
+  return saved?.email || envAdminCredentials()?.email || "";
+}
+
+/**
+ * Changes the owner email and/or password. The current password is required.
+ * Throws with a user-facing message on failure.
+ */
+export async function updateAdminCredentialsInDb(
+  newEmail: string,
+  newPassword: string | undefined,
+  currentPassword: string
+): Promise<{ success: true; email: string }> {
+  const saved = await getSavedAdminCredentials();
+  if (!saved) throw new Error("Sign in once with the ADMIN_EMAIL / ADMIN_PASSWORD from the server environment first.");
+  if (!verifyPassword(currentPassword || "", saved.password)) throw new Error("Current password is incorrect.");
+  const email = newEmail.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Please enter a valid email address.");
+  if (newPassword && newPassword.length < MIN_ADMIN_PASSWORD) {
+    throw new Error(`Password must be at least ${MIN_ADMIN_PASSWORD} characters long.`);
+  }
+  await saveCredentials({
+    email,
+    password: newPassword ? hashPassword(newPassword) : saved.password,
+    updatedAt: new Date().toISOString(),
+  });
+  return { success: true, email };
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const ha = crypto.createHash("sha256").update(a).digest();
+  const hb = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
 }

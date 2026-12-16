@@ -1,51 +1,63 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { dataDir } from "./data-dir";
 
 /**
  * Signed, httpOnly cookie sessions for the admin panel and for customers.
  * Token format: base64url(JSON payload) + "." + base64url(HMAC-SHA256).
  */
 
-export const ADMIN_COOKIE = "zuhi_admin_session";
-export const CUSTOMER_COOKIE = "zuhi_customer_session";
+export const ADMIN_COOKIE = "lk_admin_session";
+export const CUSTOMER_COOKIE = "lk_customer_session";
 
 const ADMIN_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 const CUSTOMER_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
-const SECRET_FILE = path.join(process.cwd(), "src", "data", "session-secret.txt");
 let cachedSecret: string | null = null;
-const STATIC_SECRET_FALLBACK = "zuhi-hijabs-prod-session-key-fallback-9a8b7c6d5e4f3a2b1c";
 
-/** SESSION_SECRET from the environment, otherwise a persisted or deterministic secret for serverless. */
+export const SESSION_SECRET_MISSING =
+  "SESSION_SECRET is not set. Add a random value of at least 32 characters to the server environment (e.g. `openssl rand -hex 32`).";
+
+/**
+ * SESSION_SECRET from the environment (required in production, at least 32 characters).
+ * In development only, a random secret is generated once and kept in src/data/session-secret.txt (git-ignored).
+ * There is no built-in fallback: without a secret in production, signing fails closed (nobody can sign in).
+ */
 function getSecret(): string {
   if (cachedSecret) return cachedSecret;
-  const fromEnv = process.env.SESSION_SECRET;
-  if (fromEnv && fromEnv.length >= 16) {
+  const fromEnv = process.env.SESSION_SECRET || "";
+  if (fromEnv.length >= 32) {
     cachedSecret = fromEnv;
     return cachedSecret;
   }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(SESSION_SECRET_MISSING);
+  }
+  const file = dataDir("session-secret.txt");
   try {
-    if (fs.existsSync(SECRET_FILE)) {
-      const existing = fs.readFileSync(SECRET_FILE, "utf-8").trim();
+    if (fs.existsSync(file)) {
+      const existing = fs.readFileSync(file, "utf-8").trim();
       if (existing.length >= 32) {
         cachedSecret = existing;
         return cachedSecret;
       }
     }
     const generated = crypto.randomBytes(48).toString("hex");
-    fs.mkdirSync(path.dirname(SECRET_FILE), { recursive: true });
-    fs.writeFileSync(SECRET_FILE, generated, "utf-8");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, generated, { encoding: "utf-8", mode: 0o600 });
     cachedSecret = generated;
     return cachedSecret;
   } catch {
-    // Read-only filesystem (e.g. Vercel Serverless instances):
-    // Use a deterministic secret so all serverless lambdas share the exact same verification key!
-    cachedSecret = process.env.DATABASE_URL
-      ? crypto.createHash("sha256").update(process.env.DATABASE_URL).digest("hex")
-      : STATIC_SECRET_FALLBACK;
+    // Dev on a read-only disk: a per-process random secret (sessions end on restart).
+    cachedSecret = crypto.randomBytes(48).toString("hex");
     return cachedSecret;
   }
+}
+
+/** For tests: forget the cached secret. */
+export function _resetSessionSecretCache() {
+  cachedSecret = null;
 }
 
 function b64url(input: Buffer | string): string {
@@ -90,7 +102,12 @@ export function verifyToken(token: string | undefined | null): SessionPayload | 
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
 
-  const expected = sign(body);
+  let expected: string;
+  try {
+    expected = sign(body);
+  } catch {
+    return null; // no secret configured: nobody is signed in
+  }
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;

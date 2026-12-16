@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminCredentialsFromDb, updateAdminCredentialsInDb } from "@/lib/admin-auth-store";
+import { getOwnerEmail, updateAdminCredentialsInDb, MIN_ADMIN_PASSWORD } from "@/lib/admin-auth-store";
 import { ADMIN_COOKIE, createToken, cookieOptions, getAdminSession } from "@/lib/session";
 import { ROLE_LABELS, ROLE_SECTIONS, roleOf } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
@@ -23,37 +23,46 @@ export async function GET(req: NextRequest) {
   });
 }
 
-// POST /api/admin/auth -> update admin email and/or password
+// POST /api/admin/auth -> update the OWNER email and/or password.
+// Body: { email, currentPassword, newPassword?, confirmPassword? }. Only the owner session may do this
+// (team members with the Super Admin role manage their own password in Admin → Team).
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { email, newPassword, confirmPassword } = body;
+    const session = getAdminSession(req);
+    if (!session) return NextResponse.json({ success: false, error: "Not signed in." }, { status: 401 });
+    const ownerEmail = (await getOwnerEmail()).toLowerCase();
+    if (!ownerEmail || (session.sub || "").toLowerCase() !== ownerEmail) {
+      return NextResponse.json({ success: false, error: "Only the store owner can change the owner login." }, { status: 403 });
+    }
 
-    if (!email || !email.trim()) {
+    const body = await req.json();
+    const { email, newPassword, confirmPassword, currentPassword } = body || {};
+
+    if (!email || typeof email !== "string" || !email.trim()) {
       return NextResponse.json({ success: false, error: "Admin email is required." }, { status: 400 });
     }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      return NextResponse.json({ success: false, error: "Please enter a valid email address." }, { status: 400 });
+    if (!currentPassword || typeof currentPassword !== "string") {
+      return NextResponse.json({ success: false, error: "Enter your current password to confirm the change." }, { status: 400 });
     }
-
     if (newPassword || confirmPassword) {
       if (newPassword !== confirmPassword) {
         return NextResponse.json({ success: false, error: "Passwords do not match." }, { status: 400 });
       }
-      if (newPassword.length < 6) {
-        return NextResponse.json({ success: false, error: "Password must be at least 6 characters long." }, { status: 400 });
+      if (String(newPassword).length < MIN_ADMIN_PASSWORD) {
+        return NextResponse.json({ success: false, error: `Password must be at least ${MIN_ADMIN_PASSWORD} characters long.` }, { status: 400 });
       }
     }
 
-    const result = await updateAdminCredentialsInDb(email, newPassword);
+    let result;
+    try {
+      result = await updateAdminCredentialsInDb(email, newPassword || undefined, currentPassword);
+    } catch (e: any) {
+      return NextResponse.json({ success: false, error: e?.message || "Could not update the login." }, { status: 400 });
+    }
 
     const res = NextResponse.json({
       success: true,
-      message: newPassword
-        ? "Admin email and password updated successfully!"
-        : "Admin email updated successfully!",
+      message: newPassword ? "Admin email and password updated." : "Admin email updated.",
       email: result.email,
     });
     res.cookies.set(ADMIN_COOKIE, createToken("admin", result.email, result.email, { adminRole: "super_admin", name: "Owner" }), cookieOptions("admin"));
@@ -61,6 +70,6 @@ export async function POST(req: NextRequest) {
     return res;
   } catch (err: any) {
     console.error("POST /api/admin/auth error:", err);
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Could not update the admin login." }, { status: 500 });
   }
 }

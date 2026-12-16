@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAdminLoginInDb, getAdminCredentialsFromDb } from "@/lib/admin-auth-store";
+import { verifyAdminLogin } from "@/lib/admin-auth-store";
 import { ADMIN_COOKIE, createToken, cookieOptions } from "@/lib/session";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit";
 import { verifyMemberLogin } from "@/lib/team";
@@ -31,22 +31,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const isValid = await verifyAdminLoginInDb(email, password);
+    const owner = await verifyAdminLogin(email, password);
 
-    if (isValid) {
-      const creds = await getAdminCredentialsFromDb();
+    if (owner.ok) {
       resetRateLimit(req, "admin-login");
-
-      const res = NextResponse.json({
-        success: true,
-        user: { email: creds.email, name: "Admin" },
-      });
+      const res = NextResponse.json({ success: true, user: { email: owner.email, name: "Owner" } });
       res.cookies.set(
         ADMIN_COOKIE,
-        createToken("admin", creds.email, creds.email, { adminRole: "super_admin", name: "Owner" }),
+        createToken("admin", owner.email, owner.email, { adminRole: "super_admin", name: "Owner" }),
         cookieOptions("admin")
       );
-      await logAudit({ actor: creds.email, role: "super_admin" }, "Signed in", signInDetail(req, creds.email, "Super Admin"));
+      await logAudit({ actor: owner.email, role: "super_admin" }, "Signed in", signInDetail(req, owner.email, "Super Admin"));
       return res;
     }
 
@@ -64,12 +59,17 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
+    if (owner.notConfigured) {
+      // No owner account exists yet and the env bootstrap is missing: say so clearly (no default password exists).
+      return NextResponse.json({ success: false, error: owner.error }, { status: 503 });
+    }
     return NextResponse.json(
       { success: false, error: "Invalid email or password. Please try again." },
       { status: 401 }
     );
   } catch (err: any) {
-    console.error("POST /api/admin/login error:", err);
-    return NextResponse.json({ success: false, error: "Login failed. Please try again." }, { status: 500 });
+    console.error("POST /api/admin/login error:", err?.message || err);
+    const msg = /SESSION_SECRET|admin login/i.test(String(err?.message)) ? err.message : "Login failed. Please try again.";
+    return NextResponse.json({ success: false, error: msg }, { status: 500 });
   }
 }
