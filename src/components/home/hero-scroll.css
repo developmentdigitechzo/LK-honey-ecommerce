@@ -468,6 +468,56 @@
   }
 }
 
+/* ---- natural finish (visual only: never touches --p, phases, pinning or transforms) ----
+ * Real-photo cues: warm window light from the upper left, film grain, soft contact
+ * shadows so the jar and comb sit IN the scene instead of floating on it, and quieter
+ * pollen so there are no fake-looking blurred blobs. */
+.lk-hs-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 60% at 12% 8%, rgb(255 236 190 / 0.5), transparent 60%),
+    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgb(120 70 15 / 0.16) 100%);
+}
+.lk-hs-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.2;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.lk-hs-pollen img {
+  opacity: 0.4;
+}
+.lk-hs-jar::before {
+  content: "";
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  bottom: -2.2%;
+  height: 7%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(70 38 8 / 0.5), rgb(70 38 8 / 0.18) 55%, transparent 72%);
+  filter: blur(7px);
+}
+.lk-hs-jar {
+  filter: drop-shadow(0 16px 20px rgb(90 50 10 / 0.22));
+}
+.lk-hs-comb img,
+.lk-hs-comb-drip img {
+  filter: drop-shadow(0 18px 22px rgb(100 55 10 / 0.25));
+}
+.lk-hs-leaves img {
+  filter: drop-shadow(0 10px 18px rgb(60 40 10 / 0.18));
+}
+
 /* ---- reduced motion and no-JS: final composed frame, no pinning ---- */
 @media (prefers-reduced-motion: reduce) {
   .lk-hs {

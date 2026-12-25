@@ -19,6 +19,7 @@ import { SearchModal } from "@/components/shop/SearchModal";
 import { QuickViewModal } from "@/components/shop/QuickViewModal";
 import { ToastContainer } from "@/components/common/Toast";
 import { MobileBottomBar } from "@/components/common/MobileBottomBar";
+import { HoneyGuide } from "@/components/common/HoneyGuide";
 import { PopupHost } from "@/components/common/PopupHost";
 import { MetaPixel } from "@/components/common/MetaPixel";
 
@@ -166,6 +167,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             {children}
             {/* Global overlays */}
             <MobileBottomBar />
+            <HoneyGuide />
             <CartDrawer />
             <SearchModal />
             <QuickViewModal />
