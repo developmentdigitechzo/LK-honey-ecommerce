@@ -152,3 +152,9 @@ All Critical/High/Medium findings fixed except those below. Open:
 - At 200% browser text size the phone hero headline runs under the header and tab labels crowd (Low; buy bar and pack picker now wrap).
 - Jar artwork prints "Net Wt. 1200g", a licence number and a nutrition table; packs sold are 500 g and 1 kg. Labelled "Illustrative image"; needs client photos before launch.
 - Benefit wording needs the client's FSSAI adviser before launch.
+
+## ChatGPT image set (2026-12-28, 17 files)
+- Used: 4 serving photos, hibiscus drink and flower, honeycomb, story, gift, bee with parcel, closed and open parcel, date, fig, pumpkin seeds. All marked "Illustrative image" where a jar or place could be mistaken for LK's own.
+- Not used: `hibiscus-jar.png` (its label shows licence 22425388000686, a Madurai address, a nutrition table and 1200g; the eucalyptus art shows a different licence, 22425586000245, so these look invented) and `hibiscus-petals.png` (no place needs it).
+- The small print on the gift and open-parcel labels is blurred for the same reason. Replace with client photos before launch.
+- Date, fig and pumpkin seeds in the picker are common pairings, not a statement of LK's recipe.

@@ -53,15 +53,15 @@
 .hb-pack[aria-pressed="true"] { border-color: var(--lk-ink); box-shadow: inset 0 0 0 1px var(--lk-ink); }
 .hb-pack:disabled { opacity: 0.45; cursor: default; }
 
-.hb-flower { position: absolute; inset: 0; width: 100%; height: calc(100% - 8px); padding: 12px 0; }
-.hb-petal { cursor: pointer; transform: scale(0.74, 0.86); transform-origin: 0 0; transition: transform 380ms cubic-bezier(0.2, 0.9, 0.3, 1.15); }
-.hb-petal[data-open] { transform: none; }
-.hb-petal > path:first-child { stroke: rgb(255 255 255 / 0.25); stroke-width: 1; }
-.hb-vein { fill: none; stroke: rgb(74 12 27 / 0.32); stroke-width: 1.4; stroke-linecap: round; }
-.hb-leaves path { fill: var(--lk-leaf); }
-.hb-stamen path { fill: none; stroke: #f3d9b0; stroke-width: 5; stroke-linecap: round; }
-.hb-stamen circle { fill: var(--lk-honey); }
-.hb-stamen { pointer-events: none; }
+/* The hibiscus is one photo: a faded copy underneath, and a full-colour wedge per petal that fades in when opened. */
+.hb-flower { position: absolute; left: 50%; top: 50%; height: calc(100% - 16px); aspect-ratio: 900 / 858; transform: translate(-50%, -50%); }
+.hb-flower::before, .hb-petal { content: ""; position: absolute; inset: 0; background: url("/images/scene/hibiscus-flower.webp") center / contain no-repeat; }
+.hb-flower::before { opacity: 0.34; filter: saturate(0.45); }
+.hb-petal { opacity: 0; transition: opacity 420ms ease-out; -webkit-mask-image: conic-gradient(from calc(var(--a) - 3deg) at 50% 58%, transparent 0deg, #000 3deg 75deg, transparent 78deg); mask-image: conic-gradient(from calc(var(--a) - 3deg) at 50% 58%, transparent 0deg, #000 3deg 75deg, transparent 78deg); }
+.hb-petal[data-open] { opacity: 1; }
+.hb-flower svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hb-flower path { fill: transparent; cursor: pointer; }
+.hb-shot { object-fit: cover; animation: lk-fade-in 260ms ease-out; }
 
 @media (hover: hover) {
   .hb-nut:hover, .hb-chip:hover, .hb-pack:hover:not(:disabled) { border-color: var(--lk-ink); }

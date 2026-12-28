@@ -5,12 +5,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Section, WhatsAppButton } from "@/components/brand";
 import { BRAND } from "@/config/brand";
 
-const GIFT_PHOTOS = [
-  { src: "/images/lk/products/eucalyptus-honey.webp", pos: "left-0 top-0 h-full w-[60%]" },
-  { src: "/images/lk/products/wild-forest-honey.webp", pos: "right-0 top-0 h-[calc(50%-4px)] w-[calc(40%-8px)]" },
-  { src: "/images/lk/products/kashmir-saffron-honey.webp", pos: "bottom-0 right-0 h-[calc(50%-4px)] w-[calc(40%-8px)]" },
-];
-
 /** Honey as a gift. No gift products are invented: it routes gift and bulk requests to WhatsApp. */
 export function GiftingBand({ image }: { image: string | null }) {
   return (
@@ -26,19 +20,15 @@ export function GiftingBand({ image }: { image: string | null }) {
             <Button label={BRAND.contact.phoneDisplay} variant="ghost" size="lg" href={`tel:${BRAND.contact.phoneE164}`} icon={<Phone className="size-5" />} />
           </div>
         </div>
-        <div className="relative mx-auto w-full max-w-md">
+        <div className="relative mx-auto w-full max-w-md md:max-w-none">
           {image ? (
             <div className="relative aspect-square overflow-hidden rounded-container">
               <Image src={image} unoptimized={isRemoteImage(image)} alt={`${BRAND.name} honey as a gift`} fill sizes="(max-width: 767px) 80vw, 30vw" className="object-cover" />
             </div>
           ) : (
-            <div className="relative aspect-square">
-              {GIFT_PHOTOS.map((g) => (
-                <span key={g.src} className={`absolute block overflow-hidden rounded-container ${g.pos}`}>
-                  <Image src={g.src} alt="" fill sizes="(max-width: 767px) 50vw, 18vw" className="object-cover" />
-                </span>
-              ))}
-              <span className="absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative images</span>
+            <div className="relative aspect-[4/3] overflow-hidden rounded-container">
+              <Image src="/images/scene/gift.webp" alt="" fill sizes="(max-width: 767px) 100vw, 40vw" className="object-cover" />
+              <span className="absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative image</span>
             </div>
           )}
         </div>

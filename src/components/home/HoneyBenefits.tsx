@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Section } from "@/components/brand";
 import { HIBISCUS_BENEFIT, HONEY_BENEFITS, HONEY_CAUTION, HONEY_SOURCES } from "@/lib/honey-benefits";
 
@@ -7,7 +8,13 @@ export function HoneyBenefits({ hibiscus = false, tone = "white" }: { hibiscus?:
   return (
     <Section tone={tone} space="lg" id="benefits" aria-label="Benefits of honey" className="scroll-mt-20">
       <div className="grid gap-6 lg:grid-cols-[1fr_1.5fr] lg:gap-16">
-        <h2 className="lk-display-2 text-ink">What&apos;s good about honey</h2>
+        <div className="flex flex-col gap-5">
+          <h2 className="lk-display-2 text-ink">What&apos;s good about honey</h2>
+          <div className="relative aspect-[16/9] overflow-hidden rounded-page lg:aspect-[4/3]">
+            <Image src="/images/scene/honeycomb.webp" alt="" fill sizes="(max-width: 1023px) 100vw, 40vw" className="object-cover" />
+            <span className="absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative image</span>
+          </div>
+        </div>
         <div>
           <dl className="m-0 grid gap-x-10 gap-y-6 sm:grid-cols-2">
             {items.map((b) => (

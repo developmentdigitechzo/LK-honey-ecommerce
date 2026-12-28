@@ -33,6 +33,8 @@ await Promise.all([[360, 740], [390, 844], [1366, 768]].map(async ([width, heigh
   for (const n of ["Colour", "In a glass", "On a plate", "At home here"]) await b.getByRole("button", { name: n }).click();
   ok((await b.locator(".hb-petal[data-open]").count()) === 5, w("all petals open"));
   await b.getByRole("tab", { name: "Eucalyptus" }).click();
+  await b.getByRole("button", { name: "Dosa" }).click();
+  await page.waitForFunction(() => { const i = document.querySelector(".hb-shot"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 }).then(() => ok(true, ""), () => ok(false, w("serving photo loads")));
   await b.getByRole("button", { name: /^1 kg/ }).click();
   await b.getByRole("button", { name: /Add 1 kg for/ }).click();
   await page.waitForTimeout(1600);

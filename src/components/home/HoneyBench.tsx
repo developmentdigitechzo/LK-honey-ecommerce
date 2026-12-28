@@ -1,7 +1,7 @@
 "use client";
 
 import "./honey-bench.css";
-import { useId, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type MouseEvent, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type Dispatch, type KeyboardEvent, type MouseEvent, type SetStateAction } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Check, Plus } from "lucide-react";
@@ -30,6 +30,9 @@ const NUTS = [
   { id: "pistachio", name: "Pistachio", ta: "பிஸ்தா", img: "pistachio-a", x: 61, y: 8.5, w: 12, r: 48, note: "Mild and nutty, with a green that shows through the honey." },
   { id: "raisin", name: "Raisin", ta: "உலர் திராட்சை", img: "raisin-a", x: 47, y: 16, w: 11, r: -20, note: "Chewy. It swells as it soaks up honey." },
   { id: "amla", name: "Amla", ta: "நெல்லிக்காய்", img: "amla-a", x: 30, y: 6.5, w: 14, r: 8, note: "Sharp and sour. An old partner for honey in South Indian kitchens." },
+  { id: "date", name: "Date", ta: "பேரீச்சம்பழம்", img: "date-a", x: 18, y: 5.5, w: 15, r: -14, note: "Soft and caramel-like. The sweetest bite in the jar." },
+  { id: "fig", name: "Fig", ta: "அத்திப்பழம்", img: "fig-a", x: 50, y: 4, w: 19, r: 10, note: "Chewy, with tiny seeds that pop." },
+  { id: "pumpkin", name: "Pumpkin seeds", ta: "பூசணி விதை", img: "pumpkin-a", x: 38, y: 18, w: 18, r: 4, note: "Small, green and crisp." },
 ] as const;
 type NutId = (typeof NUTS)[number]["id"];
 
@@ -152,10 +155,14 @@ function NutsPanel({ product, picked, setPicked }: { product?: Product; picked: 
   );
 }
 
+/** A serving photo that fades in over the stage when its button is tapped. */
+function Shot({ src }: { src: string | null }) {
+  return src ? <Image key={src} src={src} alt="" fill sizes="(max-width: 1023px) 100vw, 50vw" className="hb-shot" /> : null;
+}
+
 function HibiscusPanel({ product }: { product?: Product }) {
   const [seen, setSeen] = useState<PetalId[]>(["taste"]);
   const [open, setOpen] = useState<PetalId>("taste");
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const note = PETALS.find((p) => p.id === open)!;
   const pick = (id: PetalId) => {
     buzz();
@@ -165,43 +172,27 @@ function HibiscusPanel({ product }: { product?: Product }) {
   return (
     <div className="hb-panel">
       <div className="hb-stage hb-stage-hibiscus">
-        {/* Pointer shortcut only: the buttons beside it do the same for keyboard and screen readers. */}
-        <svg viewBox="-150 -150 300 300" className="hb-flower" aria-hidden="true">
-          <defs>
-            <radialGradient id={`${uid}p`} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="135">
-              <stop offset="0" stopColor="#4a0c1b" />
-              <stop offset=".28" stopColor="#8d1c31" />
-              <stop offset=".75" stopColor="#bf3a48" />
-              <stop offset="1" stopColor="#d2616a" />
-            </radialGradient>
-          </defs>
-          <g className="hb-leaves">
-            <path d="M-40 60C-120 60-140 110-146 138C-100 140-52 118-22 74Z" />
-            <path d="M40 62C104 52 134 84 146 122C102 130 52 114 24 78Z" />
-          </g>
+        {/* One photo of the flower, shown petal by petal. Pointer shortcut only: the buttons beside it do the same for keyboard and screen readers. */}
+        <div className="hb-flower" aria-hidden="true">
           {PETALS.map((p, i) => (
-            <g key={p.id} transform={`rotate(${i * 72})`}>
-              <g className="hb-petal" data-open={seen.includes(p.id) || undefined} data-current={open === p.id || undefined} onClick={() => pick(p.id)}>
-                <path
-                  fill={`url(#${uid}p)`}
-                  d="M0 4C-18-22-62-58-58-98C-55-122-38-124-28-133C-16-126-8-136 4-137C16-134 22-126 33-128C50-122 62-106 57-84C52-54 20-26 0 4Z"
-                />
-                <path className="hb-vein" d="M0-8C-3-50-5-88-6-122M-2-20C-16-52-32-78-40-106M2-20C16-52 30-76 40-104" />
-              </g>
-            </g>
+            <span
+              key={p.id}
+              className="hb-petal"
+              data-open={seen.includes(p.id) || undefined}
+              style={{ "--a": `${i * 72 - 36}deg` } as CSSProperties}
+            />
           ))}
-          <g className="hb-stamen" data-open={seen.length === PETALS.length || undefined}>
-            <path d="M0 0C6-22 18-44 40-66" />
-            {[
-              [40, -66], [33, -68], [44, -58], [28, -58], [38, -50], [22, -50], [31, -42], [16, -40],
-            ].map(([x, y]) => (
-              <circle key={`${x}${y}`} cx={x} cy={y} r="3.6" />
+          <svg viewBox="-150 -150 300 300">
+            {PETALS.map((p, i) => (
+              <path key={p.id} d="M0 0L-108-149H108Z" transform={`rotate(${i * 72})`} onClick={() => pick(p.id)} />
             ))}
-          </g>
-        </svg>
+          </svg>
+        </div>
+        <Shot src={open === "drink" ? "/images/serve/hibiscus-drink.webp" : null} />
         <p className="hb-count" aria-hidden="true">
           <b>{seen.length}</b> of {PETALS.length} petals open
         </p>
+        <span className="hb-art">Illustrative image</span>
       </div>
 
       <div className="hb-side">
@@ -234,13 +225,13 @@ function HoneyPanel({ product }: { product: Product }) {
   const packs = product.variants?.length ? product.variants : [{ size: product.weight, price: product.price }];
   const firstOk = packs.findIndex((v) => getAvailability(product, v.size).purchasable);
   const [size, setSize] = useState(packs[Math.max(0, firstOk)]?.size || product.weight);
-  const [serve, setServe] = useState<(typeof SERVE)[number]["id"]>("toast");
+  const [serve, setServe] = useState<(typeof SERVE)[number]["id"] | null>(null);
   const [added, setAdded] = useState(false);
   const image = product.image; // already checked on the server (withUsableImages)
   const can = getAvailability(product, size);
   const pack = packs.find((v) => v.size === size);
   const price = unitPriceOf(product, product.variants?.length ? (pack as NonNullable<Product["variants"]>[number]) : undefined);
-  const note = SERVE.find((s) => s.id === serve)!;
+  const note = SERVE.find((s) => s.id === serve);
 
   const add = (e: MouseEvent) => {
     if (!addToCart(product, 1, size, e)) return;
@@ -253,19 +244,26 @@ function HoneyPanel({ product }: { product: Product }) {
     <div className="hb-panel">
       <div className="hb-stage hb-stage-photo">
         {image && <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 1023px) 100vw, 50vw" className="object-cover" />}
-        {image?.startsWith("/images/lk/products/") && <span className="hb-art">Illustrative image</span>}
+        <Shot src={serve ? `/images/serve/${serve}.webp` : null} />
+        {(serve || image?.startsWith("/images/lk/products/")) && <span className="hb-art">Illustrative image</span>}
       </div>
       <div className="hb-side">
         <h3 className="lk-display-3 text-ink">{product.name}</h3>
         <div className="hb-chips" role="group" aria-label="How to have it">
           {SERVE.map((s) => (
-            <button key={s.id} type="button" className="hb-chip" aria-pressed={serve === s.id} onClick={() => setServe(s.id)}>
+            <button key={s.id} type="button" className="hb-chip" aria-pressed={serve === s.id} onClick={() => setServe(serve === s.id ? null : s.id)}>
               {s.name}
             </button>
           ))}
         </div>
         <p className="hb-note" aria-live="polite">
-          <b>{note.name}.</b> {note.note}
+          {note ? (
+            <>
+              <b>{note.name}.</b> {note.note}
+            </>
+          ) : (
+            "How do you like it? Tap one."
+          )}
         </p>
         <div className="hb-packs" role="group" aria-label="Pack size">
           {packs.map((v) => {
