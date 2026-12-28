@@ -15,7 +15,7 @@ Rule: nothing in this list may be invented. Until answered, the site uses the de
 | 6 | GST: are prices inclusive? GSTIN and rate | Invoice, checkout wording, tax lines | `brand.ts` (GSTIN), pricing settings, invoice email | Prices shown as listed, no tax wording |
 | 7 | Real product photos (all sizes, jar, label, lifestyle) | PDP, shop, ads | `public/images/lk/products/` or admin upload | Illustrative AI visuals only (clearly generic, no fake packaging) |
 | 8 | Lab/purity certificates and test reports | Trust section, FSSAI-safe claims | PDP "Quality" tab, `public/docs/` | Section hidden; no purity claims |
-| 9 | FSSAI licence number and GSTIN | Legal footer, labels, invoices | `brand.ts`, footer, policy pages | Not shown |
+| 9 | FSSAI licence number and GSTIN | Legal footer, labels, invoices | `brand.ts`, footer, policy pages | FSSAI received 28 Dec 2026 (label file) and shown; GSTIN not shown |
 | 10 | Payments: online-only or COD allowed (and COD charge/limits) | Checkout options, server rules | `brand.ts` `codEnabled`, checkout | Online (Razorpay test mode) only, COD off |
 | 11 | Razorpay account and KYC status | Live payments | Env: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Test keys only; no live payments |
 | 12 | Delivery area (all India or selected states), charges, free-shipping threshold, delivery time, courier | Shipping calculation, delivery promise text | Admin Settings > Shipping, `brand.ts` | Placeholder flat fee in admin, "delivery details on confirmation" text |
@@ -25,7 +25,7 @@ Rule: nothing in this list may be invented. Until answered, the site uses the de
 | 16 | Reference websites the client likes | Design direction | Design system notes | Premium minimal honey brand style |
 | 17 | Who manages orders and by which channel (WhatsApp, email, admin panel); order alert number/email | New-order notifications, admin accounts | Env `WHATSAPP_*`, SMTP, admin team users | Alerts to kishoremadhuram@gmail.com and +91 90806 29743 once SMTP/WhatsApp is configured |
 | 18 | Official logo files (SVG/PNG, light and dark) | Header, favicon, emails, invoices | `public/brand/`, `brand.ts` logo paths | Text lockup "LK - Honey & Honey Mixed Nuts" |
-| 19 | Business address and map pin for Contact page; shop timings | Contact page map, schema | `brand.ts` address, geo | KTC Nagar, Tirunelveli (pin not set) |
+| 19 | Business address and map pin for Contact page; shop timings | Contact page map, schema | `brand.ts` address, geo | Full address and PIN received 28 Dec 2026 (label file); map pin and timings pending |
 | 20 | Email sender (SMTP account or domain email) | Order confirmation emails | SMTP env / Admin Settings | Emails not sent |
 | 21 | WhatsApp: Business API approval vs plain click-to-chat | Automated WhatsApp order confirmation | `WHATSAPP_*` env, gateway choice | Floating click-to-chat button only; no automated messages |
 | 22 | Google Business Profile URL (later) | Local SEO | `brand.ts` | Not shown |
@@ -42,7 +42,7 @@ Hello Kishore, this is the Digitechzo team working on the LK Honey Products webs
 3. Please confirm the main brand colours (we are using honey gold and amber from your logo).
 4. Honey Mixed Nuts 350 g: what is the price? Are there any other pack sizes?
 5. How many jars of each honey (500 g and 1 kg) do you have in stock right now?
-6. Are your prices inclusive of GST? Please share your GSTIN and FSSAI licence number.
+6. Are your prices inclusive of GST? Please share your GSTIN.
 7. Please send clear photos of each product (jars, labels, 500 g and 1 kg) and any lab or purity certificates you have.
 8. Should customers pay online only (UPI/cards), or do you also want Cash on Delivery?
 9. Do you have a Razorpay account? We will need it for online payments (business PAN and bank details are needed for approval).

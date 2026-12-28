@@ -10,7 +10,7 @@ import "@astryxdesign/core/astryx.css";
 import "@/themes/lk-honey/lk-honey.css"; // built lk-honey theme (also imported by src/astryx-themes.ts)
 import "./globals.css";
 
-import { BRAND, fullAddress } from "@/config/brand";
+import { BRAND } from "@/config/brand";
 import { LK_THEME_NAME, THEME_COLOR } from "@/theme/tokens";
 import { LkThemeProvider } from "@/theme/LkThemeProvider";
 import { CartProvider } from "@/context/CartContext";
@@ -116,7 +116,7 @@ function organizationJsonLd() {
     addressRegion: contact.state,
     addressCountry: contact.country,
   };
-  if (contact.streetAddress) address.streetAddress = fullAddress();
+  if (contact.streetAddress) address.streetAddress = [contact.streetAddress, contact.locality].filter(Boolean).join(", ");
   if (contact.postalCode) address.postalCode = contact.postalCode;
 
   return {

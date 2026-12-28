@@ -112,3 +112,14 @@ export function fromPrice(product: Pick<Product, "price" | "variants">): number 
   const prices = product.variants!.map((v) => Number(v.price)).filter((n) => Number.isFinite(n) && n > 0);
   return prices.length ? Math.min(...prices) : 0;
 }
+
+const searchNorm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** The one search rule, used by the search panel and the shop list, so both always show the same products. */
+export function matchesSearch(p: Product, query: string): boolean {
+  const q = searchNorm(query);
+  if (!q) return true;
+  const packs = (p.variants?.length ? p.variants.flatMap((v) => [v.size, v.sku]) : [p.weight]).filter(Boolean).join(" ");
+  // "1kg" and "1 kg" mean the same pack.
+  return searchNorm(`${p.name} ${p.category} ${p.description || ""} ${packs}`).includes(q) || searchNorm(packs).replace(/(\d) (?=k?g\b)/g, "$1").includes(q);
+}

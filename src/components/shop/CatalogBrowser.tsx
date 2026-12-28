@@ -10,7 +10,7 @@ import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Token } from "@astryxdesign/core/Token";
 import type { Category, Product } from "@/types";
-import { fromPrice, getAvailability, isEnquiryOnly } from "@/lib/catalog";
+import { fromPrice, getAvailability, isEnquiryOnly, matchesSearch } from "@/lib/catalog";
 import { PackNote } from "./PackNote";
 import { SHOP_SEARCH_EVENT, SearchField } from "./SearchField";
 import { ProductCard } from "./ProductCard";
@@ -51,7 +51,6 @@ const AVAIL: { value: AvailabilityKey; label: string }[] = [
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 export function filterProducts(products: Product[], f: CatalogFilters): Product[] {
-  const q = norm(f.q);
   const list = products.filter((p) => {
     if (f.category && p.categorySlug !== f.category) return false;
     if (f.size && !(p.variants?.length ? p.variants.some((v) => norm(v.size) === norm(f.size)) : norm(p.weight) === norm(f.size))) return false;
@@ -59,7 +58,7 @@ export function filterProducts(products: Product[], f: CatalogFilters): Product[
     const buyable = !enquiry && (p.variants?.length ? p.variants.some((v) => getAvailability(p, v.size).purchasable) : getAvailability(p).purchasable);
     if (f.availability === "in-stock" && !buyable) return false;
     if (f.availability === "coming-soon" && buyable) return false;
-    if (q && !norm(`${p.name} ${p.category} ${p.description || ""}`).includes(q)) return false;
+    if (!matchesSearch(p, f.q)) return false;
     return true;
   });
   const price = (p: Product) => fromPrice(p) || Number.POSITIVE_INFINITY; // unpriced items sort last

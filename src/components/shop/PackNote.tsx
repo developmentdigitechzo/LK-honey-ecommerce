@@ -7,5 +7,5 @@ const isIllustration = (src?: string | null) => !src || src.startsWith("/images/
  */
 export function PackNote({ images, className = "" }: { images: (string | null | undefined)[]; className?: string }) {
   if (images.length > 0 && !images.some(isIllustration)) return null;
-  return <p data-testid="pack-note" className={`m-0 text-sm text-secondary ${className}`}>Jar pictures are illustrations. The real label can look different.</p>;
+  return <p data-testid="pack-note" className={`m-0 text-sm text-secondary ${className}`}>Jar pictures are illustrations. Your jar, its label and contents can look different.</p>;
 }

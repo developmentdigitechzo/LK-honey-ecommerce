@@ -5,6 +5,9 @@
 .lk-sf input::placeholder { color: var(--color-text-secondary); opacity: 1; font-weight: 400; }
 .lk-sf input::-webkit-search-cancel-button { display: none; }
 .lk-sf-count { flex: none; padding-right: 10px; font-size: 0.875rem; font-weight: 600; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Large text on a small phone: the words you type matter most. The line and the list still show the result; the count stays for screen readers. */
+.lk-sf { container-type: inline-size; }
+@container (max-width: 15rem) { .lk-sf-count { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } }
 .lk-sf-clear { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin-left: -10px; border: 0; border-radius: 50%; background: none; color: var(--color-text-secondary); cursor: pointer; }
 .lk-sf-clear svg { width: 20px; height: 20px; }
 .lk-sf:has(input:focus-visible) { outline: 2px solid transparent; box-shadow: 0 0 0 2px var(--lk-ink), 0 6px 18px -8px rgb(30 40 30 / 0.3); }

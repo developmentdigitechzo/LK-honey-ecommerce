@@ -158,3 +158,15 @@ All Critical/High/Medium findings fixed except those below. Open:
 - Not used: `hibiscus-jar.png` (its label shows licence 22425388000686, a Madurai address, a nutrition table and 1200g; the eucalyptus art shows a different licence, 22425586000245, so these look invented) and `hibiscus-petals.png` (no place needs it).
 - The small print on the gift and open-parcel labels is blurred for the same reason. Replace with client photos before launch.
 - Date, fig and pumpkin seeds in the picker are common pairings, not a statement of LK's recipe.
+
+## Logged 28 Dec 2026 (bug hunt, Low)
+
+- Phone at 200% text size, 360 px wide: on the home hero the tab bar covers the WhatsApp button until you scroll, and the headline covers part of the jar. The space kept for the text is a fixed height.
+- Pressing "Shop" in the menu while the shop list is filtered keeps the filters although the address says `/shop`.
+
+## Pictures that need real photos before launch (review, High)
+
+- The generated jar pictures carry an earlier label: "PURE", "100% PURE & NATURAL", nutrition tables and 1200 g. LK sells 500 g and 1 kg, and the claims are not proven.
+- The Honey Mixed Nuts jar picture says "Pure Natural Honey" and shows walnuts, which the final label does not list. The page text gives the label's ingredients and the nut warning.
+- The Eucalyptus lid seal is LK's own artwork and says "PURE HONEY". Kept unchanged; the FSSAI adviser should confirm the word.
+- The nuts picker has no picture of dry kiwi, so kiwi is only in the text.

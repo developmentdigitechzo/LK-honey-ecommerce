@@ -133,6 +133,27 @@ async function search([w, h]) {
   await box.last().press("Enter");
   await page.waitForTimeout(500);
   ok(page.url().includes("q=saffron") && /Saffron/.test(await page.getByTestId("product-card").first().innerText()), `${t} a new search on the shop page updates the list`, page.url());
+  // The panel and the list use one rule, so the count in the panel is the count in the shop.
+  await again.click();
+  await box.last().fill("1kg");
+  const inPanel = await page.locator(".lk-sp-row").count();
+  await box.last().press("Enter");
+  await page.waitForTimeout(500);
+  ok(inPanel === 3 && (await page.getByTestId("product-card").count()) === inPanel, `${t} "1kg" gives the same products in the panel and the shop`);
+  await page.goto(BASE + "/shop?availability=in-stock", { waitUntil: "load" });
+  await page.waitForTimeout(700);
+  await again.click();
+  await box.last().press("Enter");
+  await page.waitForTimeout(400);
+  ok(page.url().includes("availability=in-stock"), `${t} Enter on an empty search keeps the filters`, page.url());
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  await again.click();
+  await box.last().fill("honey");
+  const room = await box.last().evaluate((e) => e.clientWidth);
+  ok(room >= 120, `${t} typed words stay readable at 200% text size`, `${room}px`);
+  await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
   await again.click();
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
@@ -153,6 +174,9 @@ await Promise.all([[375, 667], [1366, 768]].map(search));
     else ok((await page.locator("img.lk-seal").count()) === 4, `[label] ${url} shows the four lid seals`);
   }
   ok(/22425586000245/.test(await page.locator("footer").innerText()), "[label] footer shows the FSSAI number");
+  const org = (await page.locator('script[type="application/ld+json"]').allTextContents()).find((x) => x.includes('"Organization"')) || "";
+  const street = JSON.parse(org).address.streetAddress;
+  ok(/Colony/.test(street) && !/627011|Tamil Nadu/.test(street), "[label] structured data keeps city and PIN out of the street", street);
   await page.close();
 }
 await browser.close();

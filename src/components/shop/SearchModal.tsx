@@ -10,7 +10,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
-import { fromPrice, isEnquiryOnly } from "@/lib/catalog";
+import { fromPrice, isEnquiryOnly, matchesSearch } from "@/lib/catalog";
 import { formatINR } from "@/components/brand/PriceTag";
 import { Skeleton } from "@/components/brand/Skeleton";
 import { useMediaQuery } from "@/components/common/useMediaQuery";
@@ -97,11 +97,7 @@ export const SearchModal: React.FC = () => {
 
   const results = useMemo(() => {
     if (load.status !== "ready") return [];
-    const q = query.trim().toLowerCase();
-    if (!q) return load.products;
-    return load.products.filter((p) =>
-      [p.name, p.category, p.description, ...(p.variants || []).map((v) => `${v.size} ${v.sku || ""}`)].join(" ").toLowerCase().includes(q)
-    );
+    return load.products.filter((p) => matchesSearch(p, query));
   }, [load, query]);
 
   if (!isSearchOpen) return null;
@@ -113,7 +109,10 @@ export const SearchModal: React.FC = () => {
   const goShop = () => {
     if (state === "found") saveRecent(typed);
     closeSearch();
-    if (window.location.pathname === "/shop") window.dispatchEvent(new CustomEvent(SHOP_SEARCH_EVENT, { detail: typed }));
+    if (window.location.pathname === "/shop") {
+      // An empty field asks for nothing: leave the filters on the page alone.
+      if (typed) window.dispatchEvent(new CustomEvent(SHOP_SEARCH_EVENT, { detail: typed }));
+    }
     else router.push(`/shop${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`);
   };
 

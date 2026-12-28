@@ -120,7 +120,7 @@ export function HoneyCollection({ products, delivery = null }: { products: Produ
           ))}
         </div>
       )}
-      <PackNote images={products.map((p) => usableImage(p.image))} className="mt-6" />
+      {products.length > 0 && <PackNote images={products.map((p) => usableImage(p.image))} className="mt-6" />}
       {products.length > 0 && (
         <div className="mt-6 flex flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left">
           <p className="m-0 text-sm text-secondary">
