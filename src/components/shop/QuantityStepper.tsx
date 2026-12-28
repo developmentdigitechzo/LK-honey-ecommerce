@@ -26,6 +26,7 @@ export function QuantityStepper({ value, onChange, min = 1, max, itemLabel, size
     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface p-0.5" role="group" aria-label={`Quantity for ${itemLabel}`}>
       <IconButton
         size={size}
+        className="min-h-12 min-w-12"
         variant="ghost"
         label={showRemove ? `Remove ${itemLabel}` : `Decrease quantity of ${itemLabel}`}
         icon={showRemove ? <Trash2 size={16} /> : <Minus size={16} />}
@@ -39,6 +40,7 @@ export function QuantityStepper({ value, onChange, min = 1, max, itemLabel, size
       </span>
       <IconButton
         size={size}
+        className="min-h-12 min-w-12"
         variant="ghost"
         label={`Increase quantity of ${itemLabel}`}
         icon={<Plus size={16} />}

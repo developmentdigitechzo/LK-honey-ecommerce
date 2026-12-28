@@ -104,6 +104,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <ProductDetailClient product={product} reviews={reviews} pairs={pairs} productUrl={`${siteUrl}/product/${product.slug}`} />
       </main>
       <Footer />
+      {/* room for the phone buy bar */}
+      <div aria-hidden="true" className="h-20 bg-ink lg:hidden" />
     </div>
   );
 }

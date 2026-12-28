@@ -50,7 +50,7 @@ export default async function CategoryPage({ params }: { params: Params }) {
             <BreadcrumbItem isCurrent>{category.name}</BreadcrumbItem>
           </Breadcrumbs>
           <header className="mb-6 mt-3 flex flex-col gap-1">
-            <Heading level={1}>{category.name}</Heading>
+            <Heading level={1} className="lk-display-1">{category.name}</Heading>
             {category.description && <Text color="secondary">{category.description}</Text>}
           </header>
           <ShopCatalog

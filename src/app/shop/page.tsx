@@ -1,7 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
 import { StorePage, PageContainer } from "@/components/shop/StorePage";
 import { ShopCatalog } from "@/components/shop/ShopCatalog";
 import { getProductsFromDb } from "@/lib/products-store";
@@ -35,14 +34,9 @@ export default async function ShopPage() {
   return (
     <StorePage>
       <div className="min-h-screen bg-[var(--lk-leaf-tint)]">
-        <WelcomeStrip products={products} />
         <PageContainer>
-          <header className="mb-6 flex flex-col gap-1">
-            <Text size="sm" weight="semibold" color="accent">
-              {BRAND.name}
-            </Text>
-            <Heading level={1} className="lk-display-2">Shop</Heading>
-          </header>
+          <Heading level={1} className="lk-display-1 mb-5">Shop</Heading>
+          <WelcomeStrip products={products} />
           <ShopCatalog
             products={products}
             categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}

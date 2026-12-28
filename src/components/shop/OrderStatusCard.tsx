@@ -19,7 +19,7 @@ export function OrderStatusCard({ order, headingLevel = 2, actions }: { order: P
     <article className="flex flex-col gap-5 rounded-container border border-border bg-surface p-4 sm:p-6" data-testid="order-card">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <Heading level={headingLevel}>{`Order ${order.id}`}</Heading>
+          <Heading level={headingLevel} className="lk-display-4">{`Order ${order.id}`}</Heading>
           <Text size="sm" color="secondary">
             {[order.date, order.city].filter(Boolean).join(" · ")}
           </Text>

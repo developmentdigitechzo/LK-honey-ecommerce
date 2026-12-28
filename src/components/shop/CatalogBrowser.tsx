@@ -100,7 +100,7 @@ function ChipGroup<T extends string>({ label, value, options, onChange }: { labe
               role="radio"
               aria-checked={on}
               onClick={() => onChange(o.value)}
-              className={`min-h-10 rounded-full border px-4 text-sm font-medium transition-colors duration-fast ${
+              className={`press min-h-12 rounded-full border px-4 text-sm font-medium transition-colors duration-fast ${
                 on ? "border-ink bg-ink text-cream" : "border-border-control bg-surface text-primary hover:border-ink"
               }`}
             >
@@ -163,7 +163,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
   return (
     <div className="grid gap-6 lg:grid-cols-[16rem_1fr] lg:gap-10">
       <aside className="hidden lg:block" aria-label="Filters">
-        <div className="sticky top-28 flex flex-col gap-6 rounded-container border border-border bg-surface p-5">
+        <div className="sticky top-28 flex flex-col gap-6 border-t border-border pt-4">
           {filterControls}
           {activeCount > 0 && <Button label="Clear filters" variant="ghost" icon={<X size={16} />} onClick={reset} />}
         </div>
@@ -185,15 +185,17 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
             />
           </div>
           <div className="flex items-end gap-2">
-            <span className="lg:hidden">
+            <span className="w-full lg:hidden">
               <Button
-                label={activeCount ? `Filters (${activeCount})` : "Filters"}
+                label={activeCount ? `Filters and sort (${activeCount})` : "Filters and sort"}
                 variant="secondary"
+                width="100%"
+                className="min-h-12"
                 icon={<SlidersHorizontal size={16} />}
                 onClick={() => setSheetOpen(true)}
               />
             </span>
-            <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+            <div className="hidden w-56 lg:block">
               <Selector label="Sort by" isLabelHidden options={SORTS} value={f.sort} onChange={(v) => v && set("sort", v as SortKey)} width="100%" startIcon={<ArrowUpDown size={16} />} />
             </div>
           </div>
@@ -210,7 +212,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
         </div>
 
         {results.length === 0 ? (
-          <div className="rounded-container border border-border bg-surface py-10">
+          <div className="py-6">
             <EmptyState
               icon={<PackageSearch size={40} />}
               title={products.length ? "No products match" : "Products coming soon"}
@@ -221,7 +223,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
             />
           </div>
         ) : (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4" data-testid="product-grid">
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-5 xl:grid-cols-3 2xl:grid-cols-4" data-testid="product-grid">
             {results.map((p, i) => (
               <li key={p.id} className="min-w-0">
                 <ProductCard product={p} priority={i < 2} />
@@ -232,14 +234,15 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
       </div>
 
       <BottomSheet isOpen={sheetOpen} onOpenChange={setSheetOpen} label="Filters" height="hug" padding={4}>
-        <div className="flex flex-col gap-6 pb-2">
+        <div className="flex flex-col gap-6">
           <Text weight="semibold" size="lg">
-            Filters
+            Filters and sort
           </Text>
+          <ChipGroup label="Sort by" value={f.sort} options={SORTS} onChange={(v) => set("sort", v)} />
           {filterControls}
-          <div className="grid grid-cols-2 gap-2">
-            <Button label="Clear" variant="secondary" onClick={reset} />
-            <Button label={`Show ${results.length}`} variant="primary" onClick={() => setSheetOpen(false)} />
+          <div className="sticky bottom-0 grid grid-cols-2 gap-2 bg-surface py-2">
+            <Button label="Clear" variant="secondary" className="min-h-12" onClick={reset} />
+            <Button label={`Show ${results.length}`} variant="primary" className="min-h-12" onClick={() => setSheetOpen(false)} />
           </div>
         </div>
       </BottomSheet>

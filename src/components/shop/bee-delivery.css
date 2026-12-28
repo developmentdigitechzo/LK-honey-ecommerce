@@ -59,14 +59,14 @@
 
 /* delivered: bee rests at the door, parcel set down, confetti pops once */
 .lk-bd .bd-bee-rest {
-  transform: translate(232px, 84px);
+  transform: translate(230px, 92px);
 }
 .lk-bd .bd-doorparcel {
   animation: bd-drop 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes bd-drop {
-  from { transform: translate(263px, 80px); opacity: 0; }
-  to { transform: translate(263px, 112px); opacity: 1; }
+  from { transform: translate(303px, 70px); opacity: 0; }
+  to { transform: translate(303px, 94px); opacity: 1; }
 }
 .lk-bd .bd-tick {
   transform-origin: 50% 50%;
@@ -101,7 +101,7 @@
     opacity: 1;
   }
   .lk-bd .bd-doorparcel {
-    transform: translate(263px, 112px);
+    transform: translate(303px, 94px);
   }
   .lk-bd .bd-confetti {
     animation: none;

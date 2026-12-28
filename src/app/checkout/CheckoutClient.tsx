@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CreditCard, Lock, MapPin, ShoppingBag, Truck, User } from "lucide-react";
+import { Check, Lock, ShoppingBag } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Button } from "@astryxdesign/core/Button";
@@ -14,7 +14,6 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import type { CartItem, CustomerDetails } from "@/types";
 import { BRAND } from "@/config/brand";
@@ -26,6 +25,8 @@ import { GIFT_NOTE_MAX } from "@/lib/gift-note";
 import { formatINR } from "@/components/brand/PriceTag";
 import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
 import { PageContainer } from "@/components/shop/StorePage";
+import { BuyBar } from "@/components/shop/BuyBar";
+import { EmptyCart } from "@/components/shop/EmptyCart";
 import { ProductImage } from "@/components/shop/ProductImage";
 import { getAvailability } from "@/lib/catalog";
 import { CouponBox } from "@/components/shop/CouponBox";
@@ -124,22 +125,19 @@ function loadRazorpay(): Promise<boolean> {
   return razorpayScript;
 }
 
-function SectionCard({ n, title, icon, done, children }: { n: number; title: string; icon: React.ReactNode; done: boolean; children: React.ReactNode }) {
+function SectionCard({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6" aria-labelledby={`co-step-${n}`}>
-      <div className="flex items-center gap-3">
-        <span
-          className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-honey-deep text-cream" : "bg-muted text-primary"}`}
-          aria-hidden
-        >
-          {n}
-        </span>
-        <span className="text-honey-deep" aria-hidden>
-          {icon}
-        </span>
-        <Heading level={2} id={`co-step-${n}`} className="lk-display-4">
+    <section className="flex flex-col gap-4 border-t border-border pt-5 first:border-t-0 first:pt-0 lg:first:border-t lg:first:pt-5" aria-labelledby={`co-step-${n}`}>
+      <div className="flex items-center justify-between gap-3">
+        <Heading level={2} id={`co-step-${n}`} className="lk-display-3">
           {title}
         </Heading>
+        {done && (
+          <span className="flex items-center gap-1 text-success-text">
+            <Check size={18} aria-hidden />
+            <Text size="sm" color="inherit">Done</Text>
+          </span>
+        )}
       </div>
       {children}
     </section>
@@ -201,6 +199,14 @@ export function CheckoutClient() {
   const paidResp = useRef<PaymentResponse | null>(null);
   const beganCheckout = useRef(false);
   const draftLoaded = useRef(false);
+  const payMessage = useRef<HTMLDivElement>(null);
+
+  // On a phone the pay button is pinned at the bottom: bring the payment message it caused into view.
+  useEffect(() => {
+    if (pay.kind === "idle" || pay.kind === "busy") return;
+    if (pay.kind === "error" && pay.message === "Please fix the highlighted fields.") return; // the first bad field is focused instead
+    if (window.matchMedia("(max-width: 1023px)").matches) payMessage.current?.scrollIntoView({ block: "center" });
+  }, [pay]);
 
   useEffect(() => {
     if (!draftLoaded.current || done.current) return;
@@ -326,15 +332,7 @@ export function CheckoutClient() {
   if (cart.length === 0 && !done.current) {
     return (
       <PageContainer narrow>
-        <div className="rounded-container border border-border bg-surface py-12">
-          <EmptyState
-            headingLevel={1}
-            icon={<ShoppingBag size={44} />}
-            title="Your cart is empty"
-            description="Add something before checking out."
-            actions={<Button label="Shop now" variant="honey" href="/shop" as={Link} />}
-          />
-        </div>
+        <EmptyCart headingLevel={1} />
       </PageContainer>
     );
   }
@@ -573,6 +571,7 @@ export function CheckoutClient() {
   const busy = pay.kind === "busy";
   const total = quote?.total;
   const payLabel = busy ? pay.step : method === "cod" ? "Place order" : total !== undefined ? `Pay ${formatINR(total)}` : "Pay now";
+  const stepStatus = busy ? pay.step : !contactDone ? "Step 1 of 4: contact" : !addressDone ? "Step 2 of 4: address" : !quote ? "Step 3 of 4: delivery" : "Step 4 of 4: payment";
 
   const summary = (
     <div className="flex flex-col gap-4">
@@ -594,8 +593,8 @@ export function CheckoutClient() {
   return (
     <PageContainer>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <Heading level={1} className="lk-display-3">Checkout</Heading>
-        <Button label="Back to cart" variant="ghost" size="sm" href="/cart" as={Link} icon={<ArrowLeft size={16} />} />
+        <Heading level={1} className="lk-display-1">Checkout</Heading>
+        <Button label="Back to cart" variant="ghost" className="min-h-12" href="/cart" as={Link} />
       </div>
 
       {unavailableItems.length > 0 && (
@@ -639,11 +638,11 @@ export function CheckoutClient() {
       </ol>
 
       {/* mobile order summary */}
-      <div className="mb-5 rounded-container border border-border bg-surface p-4 lg:hidden">
+      <div className="mb-5 border-y border-border py-3 lg:hidden">
         <Collapsible
           defaultIsOpen={false}
           trigger={
-            <span className="flex w-full items-center justify-between gap-2">
+            <span className="flex min-h-10 w-full items-center justify-between gap-2">
               <Text weight="semibold">Order summary</Text>
               <Text weight="bold" hasTabularNumbers>
                 {total !== undefined ? formatINR(total) : formatINR(subtotal)}
@@ -657,14 +656,15 @@ export function CheckoutClient() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem] lg:gap-10">
         <form
-          className="flex flex-col gap-5"
+          id="checkout-form"
+          className="flex min-w-0 flex-col gap-8 [&_[data-field]]:scroll-mb-32"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             placeOrder();
           }}
         >
-          <SectionCard n={1} title="Contact" icon={<User size={20} />} done={contactDone}>
+          <SectionCard n={1} title="Contact" done={contactDone}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2" data-field="fullName">
                 <TextInput label="Full name" isRequired value={form.fullName} onChange={set("fullName")} onBlur={blur("fullName")} status={status("fullName")} autoComplete="name" width="100%" />
@@ -719,7 +719,7 @@ export function CheckoutClient() {
             </div>
           </SectionCard>
 
-          <SectionCard n={2} title="Delivery address" icon={<MapPin size={20} />} done={addressDone}>
+          <SectionCard n={2} title="Delivery address" done={addressDone}>
             {saved?.address && (
               <Button
                 label="Use my saved address"
@@ -776,7 +776,7 @@ export function CheckoutClient() {
                 />
               </div>
             </div>
-            <div className="flex flex-col gap-3 rounded-element border border-border bg-honey-tint p-3 sm:p-4">
+            <div className="flex flex-col gap-3 border-t border-border pt-4">
               <CheckboxInput
                 label="This is a gift"
                 description="Add a short note and we will write it on a card."
@@ -798,7 +798,7 @@ export function CheckoutClient() {
             </div>
           </SectionCard>
 
-          <SectionCard n={3} title="Delivery" icon={<Truck size={20} />} done={!!quote}>
+          <SectionCard n={3} title="Delivery" done={!!quote}>
             {quoteState.status === "loading" && !quote ? (
               <span className="flex items-center gap-2">
                 <Spinner size="sm" />
@@ -839,7 +839,7 @@ export function CheckoutClient() {
             )}
           </SectionCard>
 
-          <SectionCard n={4} title="Payment" icon={<CreditCard size={20} />} done={false}>
+          <SectionCard n={4} title="Payment" done={false}>
             <RadioList label="Payment method" isLabelHidden value={method} onChange={(v) => setMethod(v as "online" | "cod")}>
               <RadioListItem value="online" label="Pay online" description="UPI, cards, net banking and wallets via Razorpay" />
               {codEnabled && (
@@ -851,6 +851,7 @@ export function CheckoutClient() {
               )}
             </RadioList>
 
+            <div ref={payMessage} className="flex flex-col gap-3 empty:hidden">
             {pay.kind === "error" && (
               <div role="alert" className="flex flex-col gap-3">
                 <Banner status={pay.tone === "warning" ? "warning" : "error"} title={pay.message} collapsible={false} />
@@ -893,16 +894,20 @@ export function CheckoutClient() {
               </div>
             )}
 
-            <Button
-              type="submit"
-              label={payLabel}
-              variant="honey"
-              size="lg"
-              width="100%"
-              isLoading={busy}
-              isDisabled={pay.kind === "verify_failed"}
-              icon={<Lock size={18} />}
-            />
+            </div>
+
+            <div className="hidden lg:block">
+              <Button
+                type="submit"
+                label={payLabel}
+                variant="honey"
+                size="lg"
+                width="100%"
+                isLoading={busy}
+                isDisabled={pay.kind === "verify_failed"}
+                icon={<Lock size={18} />}
+              />
+            </div>
             <Text size="sm" color="secondary" justify="center">
               {unavailableItems.length > 0
                 ? "Some items can no longer be bought. Remove them (see the notice at the top) to place your order."
@@ -920,6 +925,35 @@ export function CheckoutClient() {
           </div>
         </aside>
       </div>
+
+      {/* phones: the pay button stays in the thumb zone with the step and total beside it */}
+      {pay.kind !== "verify_failed" && (
+        <BuyBar
+          testId="checkout-bar"
+          edge="screen"
+          summary={
+            <>
+              <span role="status">
+                <Text size="sm" color="secondary" maxLines={2}>{stepStatus}</Text>
+              </span>
+              <Text size="xl" weight="bold" hasTabularNumbers>{formatINR(total ?? subtotal)}</Text>
+            </>
+          }
+          action={
+            <Button
+              type="submit"
+              form="checkout-form"
+              label={busy ? "Please wait" : payLabel}
+              variant="honey"
+              size="lg"
+              width="100%"
+              className="min-h-12"
+              isLoading={busy}
+              icon={<Lock size={18} />}
+            />
+          }
+        />
+      )}
     </PageContainer>
   );
 }

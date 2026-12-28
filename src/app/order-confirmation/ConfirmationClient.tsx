@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, PackageSearch, RefreshCw, Search } from "lucide-react";
+import { CheckCircle2, PackageSearch, RefreshCw } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Button } from "@astryxdesign/core/Button";
@@ -91,12 +91,12 @@ export function ConfirmationClient() {
   if (!data && live.kind !== "ok") {
     return (
       <div className="flex flex-col gap-6">
-        <header className="flex flex-col gap-2 rounded-container border border-border bg-surface p-6">
-          <Heading level={1} className="lk-display-3">{`Order ${id}`}</Heading>
+        <header className="flex flex-col gap-2">
+          <Heading level={1} className="lk-display-2">{`Order ${id}`}</Heading>
           <Text color="secondary">To show this order, confirm the mobile number or email used at checkout.</Text>
         </header>
         <form
-          className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6"
+          className="flex flex-col gap-4"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
@@ -113,7 +113,7 @@ export function ConfirmationClient() {
             status={contactError ? { type: "error", message: contactError } : undefined}
             width="100%"
           />
-          <Button type="submit" label="Show my order" variant="primary" icon={<Search size={16} />} isLoading={looking} />
+          <Button type="submit" label="Show my order" variant="primary" size="lg" className="min-h-12" isLoading={looking} />
         </form>
         <WhatsAppButton message={`Hi, I'd like to check on order ${id}.`} label="Ask us on WhatsApp" variant="ghost" isFullWidth />
       </div>
@@ -123,16 +123,16 @@ export function ConfirmationClient() {
   const order = live.kind === "ok" ? live.order : null;
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col items-center gap-3 rounded-container border border-border bg-surface p-6 text-center">
+      <header className="flex flex-col items-start gap-2">
         <CheckCircle2 size={48} className="text-success animate-lk-fade-up motion-reduce:animate-none" aria-hidden />
-        <Heading level={1} justify="center" className="lk-display-3">
+        <Heading level={1} className="lk-display-1">
           {data ? "Thank you! Your order is placed" : "Your order"}
         </Heading>
-        <Text color="secondary" justify="center">{`Order number ${id}`}</Text>
+        <Text color="secondary">{`Order number ${id}`}</Text>
         {data && (
-          <Text justify="center">{`${data.paymentMethod === "Cash on Delivery" ? "Pay on delivery" : "Paid"}: ${formatINR(data.total)}`}</Text>
+          <Text weight="semibold">{`${data.paymentMethod === "Cash on Delivery" ? "Pay on delivery" : "Paid"}: ${formatINR(data.total)}`}</Text>
         )}
-        <Text size="sm" color="secondary" justify="center">
+        <Text size="sm" color="secondary">
           Keep your order number to track your order.
         </Text>
       </header>
@@ -149,8 +149,8 @@ export function ConfirmationClient() {
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Button label="Track order" variant="primary" href={`/track-order?order=${encodeURIComponent(id)}`} as={Link} />
-        <Button label="Continue shopping" variant="secondary" href="/shop" as={Link} />
+        <Button label="Track order" variant="primary" size="lg" className="min-h-12" href={`/track-order?order=${encodeURIComponent(id)}`} as={Link} />
+        <Button label="Continue shopping" variant="secondary" size="lg" className="min-h-12" href="/shop" as={Link} />
         <WhatsAppButton message={`Hi, I just placed order ${id}.`} label="WhatsApp us" variant="ghost" isFullWidth />
       </div>
     </div>
