@@ -1,0 +1,567 @@
+{
+  "schemaVersion": 1,
+  "recipe": "astryx-oklch-v2",
+  "generatorVersion": "palette-generator-v1",
+  "candidateFormatVersion": "palette-typescript-v1",
+  "candidateSha256": "b5c5043b06f40976e91533fa1bf2c1cbdab96af2b2a01ecb2df835edc69f6f31",
+  "request": {
+    "recipe": "astryx-oklch-v2",
+    "vibrancy": 45,
+    "neutralProfile": "neutral-v1",
+    "modeStrategy": "light-and-dark",
+    "stops": [
+      0,
+      5,
+      10,
+      15,
+      20,
+      25,
+      30,
+      35,
+      40,
+      45,
+      50,
+      55,
+      60,
+      65,
+      70,
+      75,
+      80,
+      85,
+      90,
+      95,
+      100
+    ],
+    "families": [
+      {
+        "id": "neutral",
+        "name": "LK Warm Neutral",
+        "seed": "#8a7f72",
+        "kind": "neutral",
+        "anchors": [
+          {
+            "mode": "light",
+            "stop": 10,
+            "color": "#151619",
+            "policy": "exact"
+          },
+          {
+            "mode": "light",
+            "stop": 95,
+            "color": "#fff8ef",
+            "policy": "exact"
+          },
+          {
+            "mode": "dark",
+            "stop": 10,
+            "color": "#151619",
+            "policy": "exact"
+          },
+          {
+            "mode": "dark",
+            "stop": 95,
+            "color": "#fff8ef",
+            "policy": "exact"
+          }
+        ]
+      },
+      {
+        "id": "honey",
+        "name": "Honey Gold",
+        "seed": "#d9a441",
+        "kind": "chromatic",
+        "anchors": [
+          {
+            "mode": "light",
+            "stop": 70,
+            "color": "#d9a441",
+            "policy": "exact"
+          },
+          {
+            "mode": "dark",
+            "stop": 70,
+            "color": "#d9a441",
+            "policy": "exact"
+          }
+        ]
+      },
+      {
+        "id": "champagne",
+        "name": "Champagne Gold",
+        "seed": "#d9b995",
+        "kind": "chromatic",
+        "anchors": [
+          {
+            "mode": "light",
+            "stop": 75,
+            "color": "#d9b995",
+            "policy": "exact"
+          },
+          {
+            "mode": "dark",
+            "stop": 75,
+            "color": "#d9b995",
+            "policy": "exact"
+          }
+        ]
+      },
+      {
+        "id": "rosegold",
+        "name": "Rose Gold",
+        "seed": "#c9a080",
+        "kind": "chromatic",
+        "anchors": [
+          {
+            "mode": "light",
+            "stop": 70,
+            "color": "#c9a080",
+            "policy": "exact"
+          },
+          {
+            "mode": "dark",
+            "stop": 70,
+            "color": "#c9a080",
+            "policy": "exact"
+          }
+        ]
+      },
+      {
+        "id": "blossom",
+        "name": "Ring Pink (sparingly)",
+        "seed": "#d6248f",
+        "kind": "chromatic",
+        "anchors": []
+      },
+      {
+        "id": "green",
+        "name": "Leaf Green",
+        "seed": "#3f8f4a",
+        "kind": "chromatic",
+        "anchors": []
+      },
+      {
+        "id": "red",
+        "name": "Clay Red",
+        "seed": "#c8452f",
+        "kind": "chromatic",
+        "anchors": []
+      },
+      {
+        "id": "amber",
+        "name": "Amber",
+        "seed": "#e0a020",
+        "kind": "chromatic",
+        "anchors": []
+      },
+      {
+        "id": "blue",
+        "name": "Info Blue",
+        "seed": "#3c6fb0",
+        "kind": "chromatic",
+        "anchors": []
+      }
+    ]
+  },
+  "diagnostics": {
+    "families": {
+      "neutral": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 2.2778731196727686,
+          "maximumAdjacentDeltaE": 16.663174005847956,
+          "maximumHueDrift": 56.79642777071297,
+          "hueIdentityRisk": "yellow-to-brown",
+          "gamutMappedStops": [
+            100
+          ],
+          "anchors": [
+            {
+              "mode": "light",
+              "stop": 10,
+              "color": "#151619",
+              "policy": "exact",
+              "generatedColor": "#151619",
+              "deltaE": 0
+            },
+            {
+              "mode": "light",
+              "stop": 95,
+              "color": "#fff8ef",
+              "policy": "exact",
+              "generatedColor": "#fff8ef",
+              "deltaE": 0
+            }
+          ]
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 2.2778731196727686,
+          "maximumAdjacentDeltaE": 16.663174005847956,
+          "maximumHueDrift": 45.74239595428139,
+          "hueIdentityRisk": "yellow-to-brown",
+          "gamutMappedStops": [
+            100
+          ],
+          "anchors": [
+            {
+              "mode": "dark",
+              "stop": 10,
+              "color": "#151619",
+              "policy": "exact",
+              "generatedColor": "#151619",
+              "deltaE": 0
+            },
+            {
+              "mode": "dark",
+              "stop": 95,
+              "color": "#fff8ef",
+              "policy": "exact",
+              "generatedColor": "#fff8ef",
+              "deltaE": 0
+            }
+          ]
+        }
+      },
+      "honey": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.118857651213928,
+          "maximumAdjacentDeltaE": 18.19407364580807,
+          "maximumHueDrift": 7.068727078217876,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50
+          ],
+          "anchors": [
+            {
+              "mode": "light",
+              "stop": 70,
+              "color": "#d9a441",
+              "policy": "exact",
+              "generatedColor": "#d9a441",
+              "deltaE": 0
+            }
+          ]
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.199520707433985,
+          "maximumAdjacentDeltaE": 18.19407364580807,
+          "maximumHueDrift": 7.068727078217876,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50
+          ],
+          "anchors": [
+            {
+              "mode": "dark",
+              "stop": 70,
+              "color": "#d9a441",
+              "policy": "exact",
+              "generatedColor": "#d9a441",
+              "deltaE": 0
+            }
+          ]
+        }
+      },
+      "champagne": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 3.8040855011610613,
+          "maximumAdjacentDeltaE": 18.308472915927197,
+          "maximumHueDrift": 9.50233689351893,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45
+          ],
+          "anchors": [
+            {
+              "mode": "light",
+              "stop": 75,
+              "color": "#d9b995",
+              "policy": "exact",
+              "generatedColor": "#d9b995",
+              "deltaE": 0
+            }
+          ]
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 3.777032273156801,
+          "maximumAdjacentDeltaE": 18.308472915927197,
+          "maximumHueDrift": 9.226232839996158,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35
+          ],
+          "anchors": [
+            {
+              "mode": "dark",
+              "stop": 75,
+              "color": "#d9b995",
+              "policy": "exact",
+              "generatedColor": "#d9b995",
+              "deltaE": 0
+            }
+          ]
+        }
+      },
+      "rosegold": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.125186567496485,
+          "maximumAdjacentDeltaE": 18.59918172833274,
+          "maximumHueDrift": 19.10395401622219,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45
+          ],
+          "anchors": [
+            {
+              "mode": "light",
+              "stop": 70,
+              "color": "#c9a080",
+              "policy": "exact",
+              "generatedColor": "#c9a080",
+              "deltaE": 0
+            }
+          ]
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.169135200110929,
+          "maximumAdjacentDeltaE": 18.515313094421213,
+          "maximumHueDrift": 16.54272303457202,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            10,
+            15,
+            20,
+            25,
+            30
+          ],
+          "anchors": [
+            {
+              "mode": "dark",
+              "stop": 70,
+              "color": "#c9a080",
+              "policy": "exact",
+              "generatedColor": "#c9a080",
+              "deltaE": 0
+            }
+          ]
+        }
+      },
+      "blossom": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.2109206228617015,
+          "maximumAdjacentDeltaE": 19.968424380334405,
+          "maximumHueDrift": 2.006927812834192,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30
+          ],
+          "anchors": []
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.13800262567041,
+          "maximumAdjacentDeltaE": 19.40746575563429,
+          "maximumHueDrift": 0.9858771388771856,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [],
+          "anchors": []
+        }
+      },
+      "green": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.087881089193827,
+          "maximumAdjacentDeltaE": 18.67952255256301,
+          "maximumHueDrift": 2.560426281165519,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            10,
+            15
+          ],
+          "anchors": []
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.145907775258668,
+          "maximumAdjacentDeltaE": 18.244967257932228,
+          "maximumHueDrift": 0.7092230016220924,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [],
+          "anchors": []
+        }
+      },
+      "red": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.133995958997329,
+          "maximumAdjacentDeltaE": 19.896679473359143,
+          "maximumHueDrift": 2.556387252838192,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25
+          ],
+          "anchors": []
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.191780457513047,
+          "maximumAdjacentDeltaE": 19.194850528640305,
+          "maximumHueDrift": 2.040113770223627,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [],
+          "anchors": []
+        }
+      },
+      "amber": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.119145270748743,
+          "maximumAdjacentDeltaE": 18.136211777104993,
+          "maximumHueDrift": 10.63339999307982,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50
+          ],
+          "anchors": []
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.119145270748743,
+          "maximumAdjacentDeltaE": 18.136211777104993,
+          "maximumHueDrift": 10.63339999307982,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45,
+            50
+          ],
+          "anchors": []
+        }
+      },
+      "blue": {
+        "light": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.2249753519875926,
+          "maximumAdjacentDeltaE": 19.516758662397937,
+          "maximumHueDrift": 4.233726606313553,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [
+            10,
+            15,
+            20,
+            25,
+            30
+          ],
+          "anchors": []
+        },
+        "dark": {
+          "monotonic": true,
+          "minimumAdjacentDeltaE": 4.184296505555818,
+          "maximumAdjacentDeltaE": 18.930644826722176,
+          "maximumHueDrift": 1.844499659510916,
+          "hueIdentityRisk": null,
+          "gamutMappedStops": [],
+          "anchors": []
+        }
+      }
+    },
+    "coordination": [
+      {
+        "mode": "light",
+        "stop": 50,
+        "closestFamilies": [
+          "Honey Gold",
+          "Amber"
+        ],
+        "minimumFamilyDeltaE": 0.4050730329669948,
+        "strongestFamily": "Ring Pink (sparingly)",
+        "weakestFamily": "Honey Gold",
+        "chromaRatio": 1.5824769294273755
+      },
+      {
+        "mode": "dark",
+        "stop": 50,
+        "closestFamilies": [
+          "Honey Gold",
+          "Amber"
+        ],
+        "minimumFamilyDeltaE": 0.30395471655022127,
+        "strongestFamily": "Ring Pink (sparingly)",
+        "weakestFamily": "Leaf Green",
+        "chromaRatio": 1.5518457589106482
+      }
+    ]
+  }
+}

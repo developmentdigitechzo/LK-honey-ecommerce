@@ -1,0 +1,12 @@
+{
+  "storeName": "LK Honey Products",
+  "storeEmail": "kishoremadhuram@gmail.com",
+  "storePhone": "+91 90806 29743",
+  "storeAddress": "KTC Nagar, Tirunelveli, Tamil Nadu",
+  "shopTimings": "",
+  "smtpHost": "smtp.gmail.com",
+  "smtpPort": 465,
+  "smtpUser": "",
+  "smtpPass": "",
+  "senderName": "LK Honey Products"
+}

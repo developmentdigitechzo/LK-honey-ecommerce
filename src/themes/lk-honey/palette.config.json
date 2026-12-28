@@ -1,0 +1,56 @@
+{
+  "recipe": "astryx-oklch-v2",
+  "vibrancy": 45,
+  "modeStrategy": "light-and-dark",
+  "stops": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+  "families": [
+    {
+      "id": "neutral",
+      "name": "LK Warm Neutral",
+      "seed": "#8a7f72",
+      "kind": "neutral",
+      "anchors": [
+        {"mode": "light", "stop": 10, "color": "#151619", "policy": "exact"},
+        {"mode": "light", "stop": 95, "color": "#fff8ef", "policy": "exact"},
+        {"mode": "dark", "stop": 10, "color": "#151619", "policy": "exact"},
+        {"mode": "dark", "stop": 95, "color": "#fff8ef", "policy": "exact"}
+      ]
+    },
+    {
+      "id": "honey",
+      "name": "Honey Gold",
+      "seed": "#d9a441",
+      "anchors": [
+        {"mode": "light", "stop": 70, "color": "#d9a441", "policy": "exact"},
+        {"mode": "dark", "stop": 70, "color": "#d9a441", "policy": "exact"}
+      ]
+    },
+    {
+      "id": "champagne",
+      "name": "Champagne Gold",
+      "seed": "#d9b995",
+      "anchors": [
+        {"mode": "light", "stop": 75, "color": "#d9b995", "policy": "exact"},
+        {"mode": "dark", "stop": 75, "color": "#d9b995", "policy": "exact"}
+      ]
+    },
+    {
+      "id": "rosegold",
+      "name": "Rose Gold",
+      "seed": "#c9a080",
+      "anchors": [
+        {"mode": "light", "stop": 70, "color": "#c9a080", "policy": "exact"},
+        {"mode": "dark", "stop": 70, "color": "#c9a080", "policy": "exact"}
+      ]
+    },
+    {
+      "id": "blossom",
+      "name": "Ring Pink (sparingly)",
+      "seed": "#d6248f"
+    },
+    {"id": "green", "name": "Leaf Green", "seed": "#3f8f4a"},
+    {"id": "red", "name": "Clay Red", "seed": "#c8452f"},
+    {"id": "amber", "name": "Amber", "seed": "#e0a020"},
+    {"id": "blue", "name": "Info Blue", "seed": "#3c6fb0"}
+  ]
+}

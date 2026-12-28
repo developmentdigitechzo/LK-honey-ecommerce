@@ -1,0 +1,474 @@
+/* ==========================================================================
+   LK Honey Products: global foundation
+   --------------------------------------------------------------------------
+   Load order (see src/app/layout.tsx):
+     1. @astryxdesign/core/reset.css   → @layer reset         (the only reset)
+     2. @astryxdesign/core/astryx.css  → @layer astryx-base   (components)
+     3. lk-honey.css (built theme)     → @layer astryx-theme  (tokens + overrides)
+     4. this file                      → Tailwind (preflight OFF) + LK layer
+   Rules that style bare elements live in `@layer reset` so Astryx components
+   (higher layers) always win. Unlayered rules here are opt-in classes only.
+   Colours come from theme tokens: never hard-code hex here.
+   ========================================================================== */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* --------------------------------------------------------------------------
+   Base (lowest priority: shares Astryx's reset layer)
+   -------------------------------------------------------------------------- */
+@layer reset {
+  /* Tailwind's `border` utility sets width only; give it the theme border colour
+     (Tailwind preflight used to do this). */
+  :where(*), :where(*)::before, :where(*)::after {
+    border-color: var(--color-border);
+  }
+
+  :where(html) {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+    overflow-x: clip;
+  }
+
+  :where(body) {
+    min-height: 100dvh;
+    background: var(--color-background-body);
+    color: var(--color-text-primary);
+    font-family: var(--font-family-body);
+    font-size: var(--text-body-size, 1rem);
+    line-height: var(--text-body-leading, 1.6);
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    overflow-wrap: break-word;
+    text-rendering: optimizeLegibility;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-family-heading);
+    color: var(--color-text-primary);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  :where(p) {
+    text-wrap: pretty;
+  }
+
+  :where(img, svg, video, canvas, iframe) {
+    max-width: 100%;
+  }
+
+  :where(img, video) {
+    height: auto;
+  }
+
+  :where(a, button, [role="button"], input, select, textarea, label, summary) {
+    touch-action: manipulation;
+  }
+
+  /* Keyboard focus: honey ring (theme token), never removed. */
+  :where(:focus-visible) {
+    outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--lk-honey-deep));
+    outline-offset: var(--focus-outline-offset, 2px);
+  }
+
+  /* Astryx text fields drop the native outline and show only a 1px border on focus: restore a visible ring (WCAG 2.4.7). */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--lk-honey-deep)) !important;
+    outline-offset: -2px !important;
+  }
+
+  ::selection {
+    background-color: var(--lk-honey);
+    color: var(--lk-ink);
+  }
+
+  /* 16px inputs stop iOS zooming into fields. */
+  @media (hover: none) and (pointer: coarse) {
+    :where(input, select, textarea) {
+      font-size: max(16px, 1em);
+    }
+  }
+}
+
+/* Scrollbar (WebKit). Thin, warm. */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--color-background-muted); }
+::-webkit-scrollbar-thumb { background: var(--lk-champagne); border-radius: var(--radius-full, 9999px); }
+::-webkit-scrollbar-thumb:hover { background: var(--lk-rosegold); }
+
+/* --------------------------------------------------------------------------
+   LK motion layer
+   transform/opacity only, GPU-friendly. Durations/easings come from theme
+   tokens (--duration-*, --ease-*). Every animation is disabled under
+   prefers-reduced-motion (block at the end of this file).
+   -------------------------------------------------------------------------- */
+
+/* Entrances */
+@keyframes lk-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lk-fade-up {
+  from { opacity: 0; transform: translate3d(0, var(--lk-reveal-distance, 24px), 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lk-slide-in-right {
+  from { opacity: 0; transform: translate3d(48px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Honey drip: a drop stretches down from the rim, then falls and fades. */
+@keyframes lk-drip {
+  0%   { transform: translate3d(0, -6px, 0) scaleY(0.4); opacity: 0; }
+  20%  { opacity: 1; }
+  55%  { transform: translate3d(0, 0, 0) scaleY(1.15); opacity: 1; }
+  85%  { transform: translate3d(0, 36px, 0) scaleY(0.9); opacity: 0.85; }
+  100% { transform: translate3d(0, 56px, 0) scaleY(0.8); opacity: 0; }
+}
+
+/* Honey flow: a slow sheen travelling along a pour / ribbon (translate only). */
+@keyframes lk-flow {
+  from { transform: translate3d(-60%, 0, 0); }
+  to { transform: translate3d(60%, 0, 0); }
+}
+
+/* Skeleton shimmer: a highlight band sweeping across (transform only). */
+@keyframes lk-shimmer {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+/* Add-to-cart confirmation pulse on the cart icon/badge. */
+@keyframes lk-cart-pulse {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.18); }
+  65% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+
+/* Gentle float for decorative imagery (hero jar, bee). */
+@keyframes lk-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+
+@keyframes lk-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes lk-marquee-reverse {
+  from { transform: translate3d(-50%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+/* Page enter (src/app/template.tsx) */
+.lk-page-in { animation: lk-fade-in var(--duration-medium, 360ms) var(--ease-standard, ease-out) both; }
+
+/* Scroll reveal (paired with <Reveal/> from @/components/brand).
+   Hidden state applies only once JS has marked the element (data-reveal),
+   so content is visible without JS and there is no layout shift. */
+.lk-reveal[data-reveal="pending"] {
+  opacity: 0;
+  transform: translate3d(0, var(--lk-reveal-distance, 24px), 0);
+}
+.lk-reveal[data-reveal="pending"][data-reveal-variant="fade"] { transform: none; }
+.lk-reveal[data-reveal="pending"][data-reveal-variant="left"] { transform: translate3d(calc(var(--lk-reveal-distance, 24px) * -1), 0, 0); }
+.lk-reveal[data-reveal="pending"][data-reveal-variant="right"] { transform: translate3d(var(--lk-reveal-distance, 24px), 0, 0); }
+.lk-reveal[data-reveal="pending"][data-reveal-variant="zoom"] { transform: scale(0.96); }
+.lk-reveal[data-reveal="shown"] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--duration-slow, 800ms) var(--ease-entrance, ease-out),
+    transform var(--duration-slow, 800ms) var(--ease-entrance, ease-out);
+  transition-delay: var(--lk-reveal-delay, 0ms);
+}
+
+/* Honey drip / flow decorative SVG (<HoneyDrip/>, <HoneyFlow/>). Paused off-screen. */
+.lk-drip-drop {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: lk-drip 3.6s var(--ease-move, ease-in-out) infinite;
+  animation-delay: var(--lk-drip-delay, 0s);
+  will-change: transform, opacity;
+}
+.lk-flow-sheen {
+  animation: lk-flow 4.8s linear infinite;
+  will-change: transform;
+}
+[data-lk-paused="true"] .lk-drip-drop,
+[data-lk-paused="true"] .lk-flow-sheen,
+[data-lk-paused="true"].lk-float { animation-play-state: paused; }
+
+/* Skeleton (<Skeleton/>) */
+.lk-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-skeleton);
+  isolation: isolate;
+}
+.lk-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lk-white) 55%, transparent), transparent);
+  transform: translate3d(-100%, 0, 0);
+  animation: lk-shimmer 1.6s linear infinite;
+}
+
+/* Add-to-cart pulse: toggle the class (or data-pulse) on the cart badge. */
+.lk-cart-pulse, [data-pulse="true"] { animation: lk-cart-pulse 520ms var(--ease-standard, ease-out) 1; }
+
+.lk-float { animation: lk-float 6s ease-in-out infinite; }
+
+/* Champagne-gold gradient text, from the logo lettering. Static (no shimmer):
+   use on short display words only, on ink backgrounds or large sizes. */
+.lk-gold-text {
+  background: var(--lk-gradient-gold);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Card hover sheen (transform only). */
+.lk-sheen { position: relative; overflow: hidden; }
+.lk-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, color-mix(in srgb, var(--lk-white) 45%, transparent) 50%, transparent 70%);
+  transform: translate3d(-120%, 0, 0);
+  transition: transform var(--duration-slow, 800ms) var(--ease-standard, ease);
+}
+.lk-sheen:hover::after { transform: translate3d(120%, 0, 0); }
+
+/* --------------------------------------------------------------------------
+   Generic utilities still referenced by existing components
+   -------------------------------------------------------------------------- */
+
+/* Infinite marquee rails (right→left and left→right); pause on hover. */
+.marquee-track,
+.marquee-track-reverse {
+  display: flex;
+  gap: 1.25rem;
+  width: max-content;
+  padding: 0.5rem 1rem;
+  animation: lk-marquee 40s linear infinite;
+}
+.marquee-track-reverse { animation-name: lk-marquee-reverse; }
+.marquee-track:hover,
+.marquee-track-reverse:hover { animation-play-state: paused; }
+
+/* Hide scrollbar, keep scrolling. */
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.no-scrollbar,
+.scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Horizontal snap rails with momentum. */
+.snap-rail { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scroll-padding-inline: 1rem; }
+.snap-rail > * { scroll-snap-align: start; }
+
+/* Native-app pressed state on touch devices. */
+@media (hover: none) and (pointer: coarse) {
+  .press:active { transform: scale(0.97); transition: transform 0.12s ease; }
+}
+
+/* Admin bottom tab bar safe area. */
+.admin-safe-bottom { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) { .admin-safe-bottom { padding-bottom: 1.5rem; } }
+
+/* Fly-to-cart (src/lib/fly-to-cart.ts): product thumbnail flies to the cart icon. */
+.fly-particle {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999999;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  border: 3px solid var(--lk-champagne);
+  background-color: var(--lk-white);
+  box-shadow: var(--shadow-high);
+  will-change: transform, opacity;
+}
+.fly-particle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 600px) { .fly-particle { width: 52px; height: 52px; border-width: 2px; } }
+.fly-sparkle-trail {
+  position: fixed;
+  z-index: 9999998;
+  pointer-events: none;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--lk-honey);
+  animation: lk-sparkle 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes lk-sparkle {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) translateY(18px); }
+}
+.fly-impact-shockwave {
+  position: fixed;
+  z-index: 9999990;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 2px solid var(--lk-honey);
+  transform: translate(-50%, -50%) scale(0.2);
+  animation: lk-shockwave 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes lk-shockwave {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.2); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+.fly-plus-one {
+  position: fixed;
+  z-index: 9999999;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--lk-ink);
+  background: var(--lk-honey);
+  border-radius: 999px;
+  padding: 2px 8px;
+  pointer-events: none;
+  box-shadow: var(--shadow-med);
+  animation: lk-plus-one 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes lk-plus-one {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); }
+  25% { opacity: 1; transform: translate(-50%, -15px) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -38px) scale(0.85); }
+}
+
+/* --------------------------------------------------------------------------
+   Long-form content (blog articles, policy pages, rich editor)
+   -------------------------------------------------------------------------- */
+.lk-prose { color: var(--color-text-primary); font-size: 1.0625rem; line-height: 1.8; }
+.lk-prose h1, .lk-prose h2, .lk-prose h3 { font-family: var(--font-family-heading); font-weight: 600; line-height: 1.12; letter-spacing: -0.01em; color: var(--color-text-primary); }
+.lk-prose h1 { font-size: 2.5rem; margin: 1.6rem 0 0.9rem; }
+.lk-prose h2 { font-size: 2.1rem; margin: 2.2rem 0 0.8rem; }
+.lk-prose h3 { font-size: 1.6rem; margin: 1.8rem 0 0.6rem; }
+.lk-prose h4 { font-weight: 700; margin: 1.2rem 0 0.5rem; }
+.lk-prose p { margin: 0 0 1.1rem; }
+.lk-prose ul, .lk-prose ol { margin: 0 0 1.2rem; padding-left: 1.4rem; }
+.lk-prose ul { list-style: disc; }
+.lk-prose ol { list-style: decimal; }
+.lk-prose li { margin: 0.35rem 0; }
+.lk-prose li::marker { color: var(--lk-honey-deep); }
+.lk-prose a { color: var(--color-text-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.lk-prose blockquote { border-left: 3px solid var(--lk-champagne); padding: 0.4rem 0 0.4rem 1rem; margin: 1.4rem 0; font-style: italic; color: var(--color-text-secondary); }
+.lk-prose img { border-radius: var(--radius-container); margin: 1.5rem 0; max-width: 100%; height: auto; }
+.lk-prose code { background: var(--color-background-muted); padding: 0.1rem 0.35rem; border-radius: var(--radius-inner); font-size: 0.9em; }
+.lk-prose hr { border: 0; border-top: 1px solid var(--color-border); margin: 2rem 0; }
+.lk-prose table { width: 100%; border-collapse: collapse; margin: 1.4rem 0; font-size: 0.95rem; }
+.lk-prose th, .lk-prose td { border: 1px solid var(--color-border); padding: 0.55rem 0.75rem; text-align: left; vertical-align: top; }
+.lk-prose th { background: var(--color-background-muted); font-weight: 700; }
+.lk-prose strong, .lk-prose b { font-weight: 700; }
+.lk-prose em, .lk-prose i { font-style: italic; }
+.lk-prose .not-prose a { text-decoration: none; color: inherit; font-weight: inherit; }
+.lk-editor { cursor: text; }
+
+/* --------------------------------------------------------------------------
+   Reduced motion: everything above stops. Reveal content shows immediately.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .lk-reveal[data-reveal] { opacity: 1 !important; transform: none !important; }
+  .lk-drip-drop, .lk-flow-sheen, .lk-float, .lk-skeleton::after,
+  .marquee-track, .marquee-track-reverse { animation: none !important; }
+  .lk-sheen::after { display: none; }
+}
+
+/* home ----------------------------------------------------------------------
+   Former hero pour (HeroArt, replaced by HeroScroll) + product card tilt.
+   Owner: Home & Content agent. Transform/opacity only; every element's base
+   (un-animated) state is the final poured state, so reduced motion and
+   no-animation browsers see the finished picture.
+   -------------------------------------------------------------------------- */
+@keyframes lk-home-dipper { from { opacity: 0; transform: translate3d(24px, -28px, 0) rotate(-6deg); } }
+@keyframes lk-home-stream { from { transform: scaleY(0); } }
+@keyframes lk-home-fill { from { transform: translate3d(0, 120px, 0); } }
+@keyframes lk-home-ripple {
+  0% { transform: scale(0.5); opacity: 0.9; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@keyframes lk-home-sheen {
+  from { transform: translate3d(0, -50px, 0); }
+  to { transform: translate3d(0, 130px, 0); }
+}
+.lk-hero-art .lk-hero-dipper {
+  transform-box: view-box;
+  transform-origin: 300px 60px;
+  animation: lk-home-dipper 900ms var(--ease-entrance, ease-out) both;
+}
+.lk-hero-art .lk-hero-stream {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: lk-home-stream 900ms var(--ease-move, ease-in-out) 650ms both;
+}
+.lk-hero-art .lk-hero-fill { animation: lk-home-fill 1800ms var(--ease-entrance, ease-out) 1100ms both; }
+.lk-hero-art .lk-hero-ripple {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  animation: lk-home-ripple 2.4s ease-out 1.6s infinite;
+}
+@keyframes lk-home-sheen-show { to { opacity: 0.8; } }
+.lk-hero-art .lk-hero-sheen { opacity: 0; animation: lk-home-sheen 2.2s linear 1.6s infinite, lk-home-sheen-show 1ms linear 1.6s forwards; }
+[data-lk-paused="true"].lk-hero-art .lk-hero-ripple,
+[data-lk-paused="true"].lk-hero-art .lk-hero-sheen { animation-play-state: paused; }
+
+/* Product visual tilt on card hover (fine pointers only). */
+@media (hover: hover) and (pointer: fine) {
+  .lk-tilt-card .lk-tilt-media { transition: transform var(--duration-medium, 360ms) var(--ease-standard, ease); }
+  .lk-tilt-card:hover .lk-tilt-media { transform: translate3d(0, -6px, 0) rotate(-2deg) scale(1.03); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-hero-art .lk-hero-dipper,
+  .lk-hero-art .lk-hero-stream,
+  .lk-hero-art .lk-hero-fill,
+  .lk-hero-art .lk-hero-ripple,
+  .lk-hero-art .lk-hero-sheen { animation: none !important; }
+  .lk-tilt-card:hover .lk-tilt-media { transform: none; }
+}
+/* end home ------------------------------------------------------------------ */
+
+/* Typography system (Cormorant Garamond display + Inter body) -------------------
+   Cormorant has a small x-height, so display sizes run larger than a typical serif.
+   .lk-display-2  section heading     .lk-display-3  band / panel heading
+   .lk-card-title product / card name .lk-eyebrow    small uppercase label
+   <em> inside a display class is the italic honey-gold highlight word. */
+@layer components {
+  .lk-display-2,
+  .lk-display-3,
+  .lk-display-4,
+  .lk-card-title {
+    font-family: var(--font-playfair), "Cormorant Garamond", Georgia, serif;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .lk-display-2 { font-size: clamp(2.5rem, 1.9rem + 2.6vw, 3.75rem); line-height: 1; letter-spacing: -0.015em; }
+  .lk-display-3 { font-size: clamp(2rem, 1.6rem + 1.8vw, 3rem); line-height: 1.04; letter-spacing: -0.012em; }
+  .lk-display-4 { font-size: clamp(1.75rem, 1.5rem + 0.9vw, 2.25rem); line-height: 1.08; letter-spacing: -0.01em; }
+  .lk-card-title { font-size: 1.5rem; line-height: 1.08; letter-spacing: -0.005em; }
+  .lk-display-2 em,
+  .lk-display-3 em { font-style: italic; font-weight: 600; @apply text-honey-deep; }
+  .lk-on-ink .lk-display-2 em,
+  .lk-on-ink .lk-display-3 em,
+  .lk-display-2.lk-on-ink em,
+  .lk-display-3.lk-on-ink em { @apply text-champagne; }
+  .lk-eyebrow { font-size: 0.75rem; line-height: 1; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; }
+}
