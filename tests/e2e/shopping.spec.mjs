@@ -32,7 +32,7 @@ const IGNORE = [/Download the React DevTools/i, /\[Fast Refresh\]/i, /\[HMR\]/i]
 
 async function run(width) {
   const isMobile = width < 768;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctx = await browser.newContext({
     viewport: { width, height: isMobile ? 812 : 900 },
     deviceScaleFactor: process.env.DPR ? Number(process.env.DPR) : 1,

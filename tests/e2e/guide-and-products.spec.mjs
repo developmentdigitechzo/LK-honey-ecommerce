@@ -31,7 +31,7 @@ const check = (ok, label) => {
   if (!ok) failures++;
 };
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const errors = [];
 const watch = (page, tag) => {
   page.on("pageerror", (e) => errors.push(`${tag} pageerror: ${e.message}`));

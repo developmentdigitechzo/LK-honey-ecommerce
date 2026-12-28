@@ -1,6 +1,4 @@
-import Link from "next/link";
-import { BadgeCheck, MessageSquareHeart, Star } from "lucide-react";
-import { Button } from "@astryxdesign/core/Button";
+import { BadgeCheck, Star } from "lucide-react";
 import { Reveal, Section, SectionHeading } from "@/components/brand";
 import type { ReviewItem } from "@/lib/reviews-store";
 
@@ -16,30 +14,17 @@ function Stars({ rating }: { rating: number }) {
 }
 
 /**
- * Real, approved customer reviews only (Admin → Reviews). With none yet, a quiet
- * "be the first" prompt is shown instead: nothing is ever invented.
+ * Real, approved customer reviews only (Admin → Reviews). With none yet, the
+ * section is not shown: nothing is ever invented.
  */
 export function ReviewsSection({ reviews }: { reviews: ReviewItem[] }) {
   const list = reviews.filter((r) => r.status === "approved" && r.comment?.trim()).slice(0, 6);
 
-  if (list.length === 0) {
-    return (
-      <Section tone="white" space="md" aria-label="Reviews">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <span aria-hidden="true" className="inline-flex size-12 items-center justify-center rounded-full bg-honey-tint text-honey-deep">
-            <MessageSquareHeart className="size-6" />
-          </span>
-          <h2 className="lk-display-3 text-ink">Tried our honey? Tell us.</h2>
-          <p className="m-0 max-w-sm text-base text-secondary">No reviews yet. Be the first to share what you thought.</p>
-          <Button label="Choose a honey to review" variant="secondary" href="/shop" as={Link} />
-        </div>
-      </Section>
-    );
-  }
+  if (list.length === 0) return null;
 
   return (
     <Section tone="white" space="lg" aria-label="Customer reviews">
-      <SectionHeading eyebrow="Reviews" title={<>From our customers</>} />
+      <SectionHeading eyebrow="Reviews" title="From our customers" />
       <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
         {list.map((r, i) => (
           <li key={r.id}>

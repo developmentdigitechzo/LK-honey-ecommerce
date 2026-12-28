@@ -167,7 +167,7 @@ async function founderShots(browser) {
   }
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   console.log(`BASE_URL ${BASE}\nScreenshots → ${SHOTS}`);
   await warm();

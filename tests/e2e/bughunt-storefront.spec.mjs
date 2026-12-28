@@ -41,7 +41,7 @@ async function check(id, name, fn) {
 }
 
 /* ------------------------------------------------------------------ helpers */
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 async function ctx(width = 375, opts = {}) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, isMobile: width < 768, hasTouch: width < 768, ...opts });
   const page = await context.newPage();

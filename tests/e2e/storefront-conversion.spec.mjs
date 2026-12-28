@@ -38,7 +38,7 @@ const orderId = placed.order?.id;
 check("seed: a COD order exists", !!orderId, orderId);
 await j("/api/orders", "PUT", { id: orderId, status: "Delivered" }, cookie);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const newPage = async () => {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: Number(process.env.DPR || 2), isMobile: true, hasTouch: true });
   const page = await context.newPage();

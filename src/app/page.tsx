@@ -1,14 +1,13 @@
 import { Header } from "@/components/home/Header";
 import { Footer } from "@/components/home/Footer";
 import { HomeHero } from "@/components/home/HomeHero";
+import { HoneyBench } from "@/components/home/HoneyBench";
 import { HoneyNutsStory } from "@/components/home/HoneyNutsStory";
 import { HoneyCollection } from "@/components/home/HoneyCollection";
-import { FlavourGuide } from "@/components/home/FlavourGuide";
 import { BrandStory } from "@/components/home/BrandStory";
 import { TrustStrip, type DeliveryInfo } from "@/components/home/TrustStrip";
 import { GiftingBand } from "@/components/home/GiftingBand";
 import { ReviewsSection } from "@/components/home/ReviewsSection";
-import { NewsletterBand, WhatsAppBand } from "@/components/home/ContactBands";
 import { usableImage, withUsableImages } from "@/components/home/media";
 import { WelcomeStrip } from "@/components/shop/WelcomeStrip";
 import { getProductsFromDb } from "@/lib/products-store";
@@ -56,17 +55,15 @@ export default async function HomePage() {
       <main id="main" className="flex-1">
         <HomeHero desktopImage={img("home_hero_desktop")} mobileImage={img("home_hero_mobile")} />
         <TrustStrip settings={delivery} />
+        <HoneyBench products={ordered} />
         <WelcomeStrip products={ordered} />
         <HoneyCollection products={ordered} delivery={delivery} />
         <HoneyNutsStory />
-        <FlavourGuide products={ordered} />
         <BrandStory image={img("home_story_image")} />
         <GiftingBand image={img("home_gifting_image")} />
         <ReviewsSection reviews={reviews} />
-        <WhatsAppBand />
-        <NewsletterBand />
       </main>
-      <Footer showNewsletter={false} />
+      <Footer />
     </div>
   );
 }

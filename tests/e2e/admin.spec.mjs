@@ -85,7 +85,7 @@ const isResourceNoise = (text) => /^Failed to load resource/.test(text);
 
 async function run(width) {
   console.log(`\n=== ${width}px ===`);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 812 : 900 } });
   const page = await ctx.newPage();
   page.setDefaultNavigationTimeout(180_000); // next dev compiles each page on first visit
@@ -327,7 +327,7 @@ async function run(width) {
 /** Optional: one COD order so the order drawer can be checked (writes data!). */
 async function orderFixture() {
   console.log("\n=== order fixture (375px @2x) ===");
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const problems = [];
