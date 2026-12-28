@@ -36,7 +36,7 @@ export function FreeShippingProgress() {
 }
 
 function CartBody({ onClose }: { onClose: () => void }) {
-  const { cart, isHydrated, subtotal, totalItems, unavailableItems } = useCart();
+  const { cart, isHydrated, isCartOpen, subtotal, totalItems, unavailableItems } = useCart();
 
   if (!isHydrated) {
     return (
@@ -46,7 +46,8 @@ function CartBody({ onClose }: { onClose: () => void }) {
     );
   }
   if (cart.length === 0) {
-    return <EmptyCart onNavigate={onClose} />;
+    // The sheet stays mounted while closed: only load the products once it is actually opened.
+    return isCartOpen ? <EmptyCart onNavigate={onClose} /> : null;
   }
   return (
     <div className="flex h-full flex-col gap-4">

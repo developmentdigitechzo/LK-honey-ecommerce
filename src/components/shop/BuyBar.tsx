@@ -12,17 +12,17 @@ export interface BuyBarProps {
   /** Where the bar rests: above the phone tab bar, or at the very bottom (checkout hides the tab bar). */
   edge?: "tabbar" | "screen";
   testId?: string;
+  /** Render where it is written (checkout, where nothing floats), keeping the button inside its section. */
+  inPlace?: boolean;
 }
 
 /** Phone action bar in the thumb zone (hidden from lg up, where the inline button is always in reach). */
-export function BuyBar({ summary, action, isShown = true, edge = "tabbar", testId }: BuyBarProps) {
+export function BuyBar({ summary, action, isShown = true, edge = "tabbar", testId, inPlace = false }: BuyBarProps) {
   // Rendered beside the page, not inside it: the page wrapper's fade creates a stacking context that would let the
   // floating helper button sit on top of the bar. Stays inside the theme element so tokens still apply.
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => setHost(document.getElementById("main")?.closest("[data-astryx-theme]") ?? document.body), []);
-  if (!host) return null;
-
-  return createPortal(
+  const bar = (
     <div
       // Above the floating helper button (z-40) so nothing covers the main action.
       className={`fixed inset-x-0 z-[45] border-t border-border bg-surface px-4 shadow-high transition-[transform,opacity] duration-fast ease-standard motion-reduce:transition-none lg:hidden ${
@@ -35,7 +35,9 @@ export function BuyBar({ summary, action, isShown = true, edge = "tabbar", testI
         <div className="flex min-w-0 flex-1 flex-col">{summary}</div>
         <div className="w-[52%] max-w-64 shrink-0">{action}</div>
       </div>
-    </div>,
-    host
+    </div>
   );
+
+  if (inPlace) return bar;
+  return host ? createPortal(bar, host) : null;
 }

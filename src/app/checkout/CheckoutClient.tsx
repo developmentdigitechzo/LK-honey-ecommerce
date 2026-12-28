@@ -915,6 +915,35 @@ export function CheckoutClient() {
                   ? "The total above is confirmed by our server."
                   : "Your total is confirmed before payment."}
             </Text>
+      {/* phones: the pay button stays in the thumb zone with the step and total beside it */}
+            {pay.kind !== "verify_failed" && (
+              <BuyBar
+                testId="checkout-bar"
+                inPlace
+                edge="screen"
+                summary={
+                  <>
+                    <span role="status">
+                      <Text size="sm" color="secondary" maxLines={2}>{unavailableItems.length > 0 ? "Remove unavailable items to pay" : stepStatus}</Text>
+                    </span>
+                    <Text size="xl" weight="bold" hasTabularNumbers>{formatINR(total ?? subtotal)}</Text>
+                  </>
+                }
+                action={
+                  <Button
+                    type="submit"
+                    form="checkout-form"
+                    label={busy ? "Please wait" : payLabel}
+                    variant="honey"
+                    size="lg"
+                    width="100%"
+                    className="min-h-12"
+                    isLoading={busy}
+                    icon={<Lock size={18} />}
+                  />
+                }
+              />
+            )}
           </SectionCard>
         </form>
 
@@ -926,34 +955,6 @@ export function CheckoutClient() {
         </aside>
       </div>
 
-      {/* phones: the pay button stays in the thumb zone with the step and total beside it */}
-      {pay.kind !== "verify_failed" && (
-        <BuyBar
-          testId="checkout-bar"
-          edge="screen"
-          summary={
-            <>
-              <span role="status">
-                <Text size="sm" color="secondary" maxLines={2}>{stepStatus}</Text>
-              </span>
-              <Text size="xl" weight="bold" hasTabularNumbers>{formatINR(total ?? subtotal)}</Text>
-            </>
-          }
-          action={
-            <Button
-              type="submit"
-              form="checkout-form"
-              label={busy ? "Please wait" : payLabel}
-              variant="honey"
-              size="lg"
-              width="100%"
-              className="min-h-12"
-              isLoading={busy}
-              icon={<Lock size={18} />}
-            />
-          }
-        />
-      )}
     </PageContainer>
   );
 }
