@@ -11,7 +11,6 @@ export { Section, SectionHeading, type SectionProps, type SectionHeadingProps, t
 /** Scroll-reveal wrapper: opacity/transform only, no layout shift, reduced-motion safe. */
 export { Reveal, type RevealProps } from "./Reveal";
 /** Decorative honey rim with falling drops (aria-hidden, paused off-screen). */
-export { HoneyDrip, type HoneyDripProps } from "./HoneyDrip";
 /** Decorative honey ribbon/divider with a flowing sheen (aria-hidden, paused off-screen). */
 export { HoneyFlow, type HoneyFlowProps } from "./HoneyFlow";
 /** ₹ price (en-IN) with optional MRP strike-through; `null` renders an enquiry fallback. */

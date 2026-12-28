@@ -4,7 +4,8 @@ import { rateLimitShared } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.OPENAI_API_KEY) {
+    // Off unless switched on: nothing in the storefront calls it, and an open paid endpoint can be abused.
+    if (process.env.AI_CHAT_ENABLED !== "1" || !process.env.OPENAI_API_KEY) {
       return NextResponse.json(
         { error: "AI service is not configured." },
         { status: 503 }
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
         catalogue information.
       `,
       input: message.trim(),
+      max_output_tokens: 400,
     });
 
     return NextResponse.json({

@@ -1,7 +1,7 @@
 "use client";
 
 import "./honey-bench.css";
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useId, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type MouseEvent, type SetStateAction } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Check, Plus } from "lucide-react";
@@ -11,6 +11,7 @@ import { getAvailability, isEnquiryOnly, unitPriceOf } from "@/lib/catalog";
 import { isRemoteImage } from "@/lib/image-src";
 import { formatINR, usePrefersReducedMotion, WhatsAppButton } from "@/components/brand";
 import { useCartActions } from "@/context/CartContext";
+import { HIBISCUS_BENEFIT } from "@/lib/honey-benefits";
 import { BRAND } from "@/config/brand";
 
 /*
@@ -33,8 +34,8 @@ const NUTS = [
 type NutId = (typeof NUTS)[number]["id"];
 
 const PETALS = [
-  { id: "taste", name: "Taste", note: "Tart, close to cranberry. Honey rounds it off." },
-  { id: "colour", name: "Colour", note: "Deep ruby, from anthocyanins: the antioxidant pigments that also colour berries." },
+  { id: "taste", name: "Taste", note: "The flower is tart, close to cranberry. Honey rounds it off." },
+  { id: "colour", name: "Colour", note: HIBISCUS_BENEFIT.text },
   { id: "drink", name: "In a glass", note: "Stir a spoon into cool water with a squeeze of lime for a quick sherbet." },
   { id: "food", name: "On a plate", note: "Spoon it over curd, cut fruit or vanilla ice cream." },
   { id: "home", name: "At home here", note: "Sembaruthi (செம்பருத்தி) grows in gardens across Tamil Nadu." },
@@ -55,8 +56,7 @@ const buzz = () => {
   } catch {}
 };
 
-function NutsPanel({ product }: { product?: Product }) {
-  const [picked, setPicked] = useState<NutId[]>([]);
+function NutsPanel({ product, picked, setPicked }: { product?: Product; picked: NutId[]; setPicked: Dispatch<SetStateAction<NutId[]>> }) {
   const [last, setLast] = useState<NutId | null>(null);
   const jar = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
@@ -90,9 +90,8 @@ function NutsPanel({ product }: { product?: Product }) {
   };
 
   const names = NUTS.filter((n) => picked.includes(n.id)).map((n) => n.name);
-  const message = names.length
-    ? `Hi ${BRAND.shortName}, I'd like Honey Mixed Nuts with: ${names.join(", ")}. What is the price?`
-    : `Hi ${BRAND.shortName}, I'd like to know the price of Honey Mixed Nuts.`;
+  // Favourites, not an order: LK has not confirmed the recipe or that it makes custom mixes.
+  const message = `Hi ${BRAND.shortName}, I'd like to know about Honey Mixed Nuts: what is in the jar, and the price?${names.length ? ` My favourites are: ${names.join(", ")}.` : ""}`;
 
   return (
     <div className="hb-panel">
@@ -113,10 +112,11 @@ function NutsPanel({ product }: { product?: Product }) {
         <p className="hb-count" aria-hidden="true">
           <b>{picked.length}</b> of {NUTS.length} added
         </p>
+        <span className="hb-art">Illustrative image</span>
       </div>
 
       <div className="hb-side">
-        <h3 className="lk-display-3 text-ink">Fill the jar your way</h3>
+        <h3 className="lk-display-3 text-ink">Tap your favourites</h3>
         <ul className="hb-tray" aria-label="Nuts and fruit">
           {NUTS.map((n) => {
             const on = picked.includes(n.id);
@@ -143,10 +143,10 @@ function NutsPanel({ product }: { product?: Product }) {
           )}
         </p>
         <div className="hb-actions">
-          <WhatsAppButton label={names.length ? "Ask for this mix" : "Ask for the price"} variant="honey" size="lg" message={message} />
-          {product && <Button label="See the 350 g jar" variant="ghost" size="lg" href={`/product/${product.slug}`} as={Link} />}
+          <WhatsAppButton label="Ask for the price" variant="honey" size="lg" message={message} />
+          {product && <Button label={`See the ${product.weight} jar`} variant="ghost" size="lg" href={`/product/${product.slug}`} as={Link} />}
         </div>
-        <p className="hb-fine">These are the nuts and fruit usually set in honey. We confirm what goes in your jar, and the price, on WhatsApp.</p>
+        <p className="hb-fine">Nuts and fruit usually set in honey. Ask us what is in our jar before you order.</p>
       </div>
     </div>
   );
@@ -220,9 +220,10 @@ function HibiscusPanel({ product }: { product?: Product }) {
           {product && !isEnquiryOnly(product) ? (
             <Button label="See hibiscus honey" variant="honey" size="lg" href={`/product/${product.slug}`} as={Link} />
           ) : (
-            <WhatsAppButton label="Ask for the price" variant="honey" size="lg" message={`Hi ${BRAND.shortName}, I'd like to know about Hibiscus Honey: pack sizes and price.`} />
+            <WhatsAppButton label="Ask about hibiscus honey" variant="honey" size="lg" message={`Hi ${BRAND.shortName}, I'd like to know about Hibiscus Honey: is it available, and the pack sizes and price?`} />
           )}
         </div>
+        <p className="hb-fine">These notes are about the hibiscus flower in food. Ask us for the details of our hibiscus honey.</p>
       </div>
     </div>
   );
@@ -252,6 +253,7 @@ function HoneyPanel({ product }: { product: Product }) {
     <div className="hb-panel">
       <div className="hb-stage hb-stage-photo">
         {image && <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 1023px) 100vw, 50vw" className="object-cover" />}
+        {image?.startsWith("/images/lk/products/") && <span className="hb-art">Illustrative image</span>}
       </div>
       <div className="hb-side">
         <h3 className="lk-display-3 text-ink">{product.name}</h3>
@@ -293,16 +295,18 @@ function HoneyPanel({ product }: { product: Product }) {
 }
 
 export function HoneyBench({ products }: { products: Product[] }) {
+  const reduced = usePrefersReducedMotion();
+  const [picked, setPicked] = useState<NutId[]>([]); // kept here so the picks survive a tab change
   const tabs = useMemo(() => {
     const nuts = products.find((p) => has(p, "nut"));
     const hibiscus = products.find((p) => has(p, "hibiscus"));
     const honeys = products.filter((p) => p !== nuts && p !== hibiscus && !isEnquiryOnly(p)).slice(0, 4);
     return [
-      { id: "nuts", label: "Mixed nuts", panel: <NutsPanel product={nuts} /> },
+      { id: "nuts", label: "Mixed nuts", panel: <NutsPanel product={nuts} picked={picked} setPicked={setPicked} /> },
       { id: "hibiscus", label: "Hibiscus", panel: <HibiscusPanel product={hibiscus} /> },
       ...honeys.map((p) => ({ id: p.slug, label: p.name.replace(/\s*honey\s*/i, " ").trim() || p.name, panel: <HoneyPanel product={p} /> })),
     ];
-  }, [products]);
+  }, [products, picked]);
   const [active, setActive] = useState("nuts");
   const index = Math.max(0, tabs.findIndex((t) => t.id === active));
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -314,7 +318,7 @@ export function HoneyBench({ products }: { products: Product[] }) {
     if (focus) el?.focus({ preventScroll: true });
     // Bring the tab into view sideways only: never move the page.
     const row = el?.parentElement;
-    if (el && row) row.scrollTo({ left: el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+    if (el && row) row.scrollTo({ left: el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2, behavior: reduced ? "auto" : "smooth" });
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowRight") show(index + 1, true);

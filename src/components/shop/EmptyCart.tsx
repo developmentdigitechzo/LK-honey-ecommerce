@@ -51,23 +51,31 @@ function Row({ product, onNavigate }: { product: Product; onNavigate?: () => voi
 /** Empty cart: a short line and the honeys themselves, each one tap from the cart. */
 export function EmptyCart({ onNavigate, headingLevel = 2 }: { onNavigate?: () => void; headingLevel?: 1 | 2 }) {
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    setFailed(false);
     loadCatalogOnce().then((all) => {
       if (!alive) return;
       setProducts(all.filter((p) => !isEnquiryOnly(p) && getAvailability(p, defaultPackSize(p) || null).purchasable).slice(0, 4));
-    });
+    }).catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
 
   return (
     <div className="flex flex-col gap-3" data-testid="empty-cart">
       <Heading level={headingLevel} className={headingLevel === 1 ? "lk-display-2" : "lk-display-4"}>
         Your cart is empty
       </Heading>
-      {products === null ? (
+      {failed ? (
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <Text color="secondary">We could not load our honeys. Check your connection.</Text>
+          <Button label="Try again" variant="secondary" className="min-h-12" onClick={() => setAttempt((n) => n + 1)} />
+        </div>
+      ) : products === null ? (
         <div className="flex flex-col gap-3" aria-busy aria-label="Loading products">
           <Skeleton height={64} />
           <Skeleton height={64} index={1} />

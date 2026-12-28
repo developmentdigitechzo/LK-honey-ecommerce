@@ -16,7 +16,7 @@ test("honey mixed nuts is enquiry only and never gets a price card", () => {
   assert.match(a.text, /enquiry only/);
 });
 test("health questions are never answered with a claim", () => {
-  for (const q of ["is honey good for diabetes", "will it cure cough", "for my baby", "Eucalyptus for cold"]) {
+  for (const q of ["is honey good for diabetes", "will it cure cough", "for my baby", "Eucalyptus for cold", "honey for cholesterol", "blood pressure", "sore throat", "wound", "is it healthy for heart patients", "சர்க்கரை நோய்க்கு தேன் நல்லதா", "இருமல் தேன்", "irumal ku honey"]) {
     const a = ask(q);
     assert.match(a.text, /can't give health advice/, q);
     assert.equal(a.goal, undefined, q);
@@ -36,6 +36,13 @@ test("benefit copy never claims to treat, prevent or cure", () => {
   assert.doesNotMatch(copy, /cure|treat|prevent|heal|immun|disease|blood|cholesterol|weight|cough/i);
   assert.match(b.HONEY_CAUTION, /under 1 year/);
   assert.match(b.HONEY_CAUTION, /diabetes/);
+});
+test("hibiscus is enquiry only until it is in the store", () => {
+  for (const q of ["hibiscus honey price", "செம்பருத்தி தேன்"]) {
+    const a = ask(q);
+    assert.match(a.text, /enquiry only/, q);
+    assert.equal(a.goal, undefined, q);
+  }
 });
 test("words are matched whole: 'this' is not 'hi', 'shipping' is delivery", () => {
   assert.doesNotMatch(ask("this").text, /Vanakkam/);

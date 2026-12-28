@@ -4,7 +4,6 @@ import Link from "next/link";
 import { WhatsAppButton } from "@/components/brand";
 import { Button } from "@astryxdesign/core/Button";
 import { BRAND } from "@/config/brand";
-import { HoneycombPattern } from "./HoneycombPattern";
 import { HeroScroll } from "./HeroScroll";
 
 export interface HomeHeroProps {
@@ -45,8 +44,7 @@ export function HomeHero({ desktopImage, mobileImage }: HomeHeroProps) {
     return <HeroScroll alt="Illustration: a bee lands on a honeycomb and honey pours into a jar">{copy}</HeroScroll>;
   }
   return (
-    <section aria-labelledby="home-hero-title" className="relative w-full overflow-hidden bg-cream">
-      <HoneycombPattern className="text-champagne/25 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
+    <section aria-labelledby="home-hero-title" className="relative w-full overflow-hidden bg-ink">
       <div className="relative mx-auto grid w-full max-w-7xl items-center gap-8 px-4 pb-14 pt-24 sm:px-6 md:grid-cols-12 md:gap-6 md:pb-20 md:pt-32 lg:px-8 lg:pb-24">
         {/* Copy */}
         <div className="flex flex-col items-start gap-5 md:col-span-6 lg:col-span-6">{copy}</div>

@@ -546,13 +546,6 @@
 .lk-hs-jar {
   filter: drop-shadow(0 16px 20px rgb(90 50 10 / 0.22));
 }
-.lk-hs-comb img,
-.lk-hs-comb-drip img {
-  filter: drop-shadow(0 18px 22px rgb(100 55 10 / 0.25));
-}
-.lk-hs-leaves img {
-  filter: drop-shadow(0 10px 18px rgb(60 40 10 / 0.18));
-}
 
 /* ---- reduced motion and no-JS: final composed frame, no pinning ---- */
 @media (prefers-reduced-motion: reduce) {

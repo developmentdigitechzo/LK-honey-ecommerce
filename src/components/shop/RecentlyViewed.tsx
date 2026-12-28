@@ -20,7 +20,7 @@ export function RecentlyViewed({ currentId, limit = 4 }: { currentId?: string; l
     if (currentId) pushRecent(currentId);
     const wanted = ids.filter((id) => id !== currentId).slice(0, limit);
     if (!wanted.length) return;
-    loadCatalogOnce().then((all) => {
+    loadCatalogOnce().catch(() => []).then((all) => {
       if (!alive) return;
       const byId = new Map(all.map((p) => [p.id, p]));
       setItems(wanted.map((id) => byId.get(id)).filter((p): p is Product => !!p));

@@ -936,6 +936,7 @@ export function CheckoutClient() {
               <span role="status">
                 <Text size="sm" color="secondary" maxLines={2}>{stepStatus}</Text>
               </span>
+              {total == null && <Text size="sm" color="secondary">Subtotal</Text>}
               <Text size="xl" weight="bold" hasTabularNumbers>{formatINR(total ?? subtotal)}</Text>
             </>
           }

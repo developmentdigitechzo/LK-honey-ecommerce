@@ -42,6 +42,8 @@ export function MobileBottomBar() {
 
   if (pathname.startsWith("/admin") || pathname.startsWith("/checkout")) return null;
 
+  // These pages rest a buy bar on top of the tab bar, which would cut a raised cart button in half.
+  const hasBuyBar = pathname.startsWith("/product/") || pathname === "/cart";
   // While search or cart is open, that is where the shopper is: no page tab lights up.
   const overlayOpen = isSearchOpen || isCartOpen;
   const link = (href: string, label: string, icon: LucideIcon, here: boolean) => (
@@ -68,7 +70,7 @@ export function MobileBottomBar() {
             {/* Fly-to-cart target on phones (src/lib/fly-to-cart.ts). */}
             <span
               data-pulse={bump ? "true" : undefined}
-              className="cart-trigger-btn relative -mt-6 flex size-14 shrink-0 items-center justify-center rounded-full bg-ink text-cream shadow-med ring-4 ring-surface"
+              className={`cart-trigger-btn relative flex shrink-0 items-center justify-center rounded-full bg-ink text-cream ${hasBuyBar ? "size-10" : "-mt-6 size-14 shadow-med ring-4 ring-surface"}`}
             >
               <ShoppingBag aria-hidden="true" className="size-6" />
               {totalItems > 0 && (

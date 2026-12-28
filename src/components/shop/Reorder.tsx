@@ -66,7 +66,7 @@ export function ReorderPanel() {
 
   const run = async (orderId: string, contactValue?: string) => {
     setState({ kind: "loading", orderId });
-    const [r, catalogue] = await Promise.all([fetchReorderLines(orderId, contactValue), loadCatalogOnce()]);
+    const [r, catalogue] = await Promise.all([fetchReorderLines(orderId, contactValue), loadCatalogOnce().catch(() => [])]);
     if (!r.ok) {
       if (r.status === 404) return setState({ kind: "verify", orderId, error: contactValue ? r.error : undefined });
       if (r.status === 429) return setState({ kind: "error", orderId, message: r.error });

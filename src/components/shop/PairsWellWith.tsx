@@ -29,7 +29,7 @@ export function CartPairs({ cartProducts }: { cartProducts: Product[] }) {
   const [all, setAll] = useState<Product[] | null>(null);
   useEffect(() => {
     let alive = true;
-    loadCatalogOnce().then((p) => alive && setAll(p));
+    loadCatalogOnce().catch(() => []).then((p) => alive && setAll(p));
     return () => {
       alive = false;
     };

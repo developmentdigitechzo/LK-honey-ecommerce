@@ -25,7 +25,10 @@ function CollectionCard({ product, index }: { product: Product; index: number })
         <Link href={href} className="relative block aspect-[4/5] overflow-hidden rounded-container bg-[var(--lk-leaf-tint)]">
           <span className="absolute inset-0 flex items-center justify-center p-4 sm:p-6">
             {image ? (
+              <>
               <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover" />
+                {image.startsWith("/images/lk/products/") && <span className="absolute bottom-2 right-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative image</span>}
+              </>
             ) : (
               <>
                 <ProductVisual slug={product.slug} name={product.name} decorative className="max-h-full w-auto" />

@@ -24,7 +24,7 @@ export function ReviewsSection({ reviews }: { reviews: ReviewItem[] }) {
 
   return (
     <Section tone="white" space="lg" aria-label="Customer reviews">
-      <SectionHeading eyebrow="Reviews" title="From our customers" />
+      <SectionHeading title="From our customers" />
       <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
         {list.map((r, i) => (
           <li key={r.id}>

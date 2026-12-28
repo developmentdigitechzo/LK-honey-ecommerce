@@ -21,7 +21,7 @@ await Promise.all([[360, 740], [390, 844], [1366, 768]].map(async ([width, heigh
   await b.getByRole("button", { name: /Almond/ }).click();
   await b.getByRole("button", { name: /Amla/ }).click();
   ok((await b.locator("[data-nut]").count()) === 2, w("two nuts in the jar"));
-  const href = await b.getByRole("link", { name: /Ask for this mix/ }).getAttribute("href");
+  const href = await b.getByRole("link", { name: /Ask for the price/ }).getAttribute("href");
   ok(decodeURIComponent(href || "").includes("Almond, Amla"), w("WhatsApp message lists the picks"));
   await b.getByRole("button", { name: /Almond/ }).click();
   ok((await b.locator("[data-nut]").count()) === 1, w("second tap takes it out"));

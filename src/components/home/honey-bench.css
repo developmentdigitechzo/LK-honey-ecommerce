@@ -1,14 +1,14 @@
 /* The honey bench (HoneyBench.tsx). Theme tokens only; motion is all in answer to a tap. */
 .hb { background: var(--lk-white); padding-block: 36px 48px; }
-.hb button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.hb :is(.hb-tab, .hb-nut, .hb-chip, .hb-pack) { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 
 .hb-tabs { position: relative; display: flex; gap: 4px; margin: 10px -16px 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--color-border); }
 .hb-tabs::-webkit-scrollbar { display: none; }
-.hb-tab { position: relative; flex: none; min-height: 48px; padding: 0 14px; border: 0; background: none; font-size: 1.0625rem !important; font-weight: 500 !important; color: var(--color-text-secondary) !important; white-space: nowrap; }
+.hb-tab { position: relative; flex: none; min-height: 48px; padding: 0 14px; border: 0; background: none; font-size: 1.0625rem; font-weight: 500; color: var(--color-text-secondary); white-space: nowrap; }
 .hb-tab:first-child { padding-left: 0; }
 .hb-tab::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--lk-honey); transform: scaleX(0); transition: transform 200ms var(--ease-standard); }
 .hb-tab:first-child::after { left: 0; }
-.hb-tab[aria-selected="true"] { color: var(--lk-ink) !important; font-weight: 700 !important; }
+.hb-tab[aria-selected="true"] { color: var(--lk-ink); font-weight: 700; }
 .hb-tab[aria-selected="true"]::after { transform: none; }
 
 .hb-swap { animation: lk-fade-in 220ms ease-out; }
@@ -18,6 +18,8 @@
 .hb-stage-hibiscus { background: var(--lk-hibiscus-tint); }
 .hb-count { position: absolute; left: 14px; bottom: 12px; margin: 0; padding: 4px 10px; border-radius: 8px; background: var(--lk-white); font-size: 0.875rem; color: var(--color-text-secondary); }
 .hb-count b { color: var(--lk-ink); font-variant-numeric: tabular-nums; }
+
+.hb-art { position: absolute; right: 10px; bottom: 10px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--lk-white) 85%, transparent); font-size: 0.75rem; color: var(--color-text-secondary); }
 
 .hb-jar { position: absolute; left: 50%; bottom: 14px; height: calc(100% - 28px); aspect-ratio: 720 / 897; transform: translateX(-50%); }
 .hb-jar-img { display: block; width: 100%; height: 100%; }
@@ -44,7 +46,7 @@
 .hb-actions > :first-child { flex: 1 1 auto; justify-content: center; }
 
 .hb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.hb-chip { min-height: 48px; padding: 0 16px; border: 1.5px solid var(--color-border); border-radius: var(--radius-element); background: var(--lk-white); font-weight: 500 !important; transition: transform 120ms ease-out, background-color 120ms; }
+.hb-chip { min-height: 48px; padding: 0 16px; border: 1.5px solid var(--color-border); border-radius: var(--radius-element); background: var(--lk-white); font-weight: 500; transition: transform 120ms ease-out, background-color 120ms; }
 .hb-chip[aria-pressed="true"] { border-color: var(--lk-ink); background: var(--lk-ink); color: var(--lk-cream); }
 .hb-packs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .hb-pack { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 14px; border: 1.5px solid var(--color-border); border-radius: var(--radius-element); background: var(--lk-white); font-variant-numeric: tabular-nums; }

@@ -32,12 +32,13 @@ export function GiftingBand({ image }: { image: string | null }) {
               <Image src={image} unoptimized={isRemoteImage(image)} alt={`${BRAND.name} honey as a gift`} fill sizes="(max-width: 767px) 80vw, 30vw" className="object-cover" />
             </div>
           ) : (
-            <div aria-hidden="true" className="relative aspect-square">
+            <div className="relative aspect-square">
               {GIFT_PHOTOS.map((g) => (
                 <span key={g.src} className={`absolute block overflow-hidden rounded-container ${g.pos}`}>
                   <Image src={g.src} alt="" fill sizes="(max-width: 767px) 50vw, 18vw" className="object-cover" />
                 </span>
               ))}
+              <span className="absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative images</span>
             </div>
           )}
         </div>

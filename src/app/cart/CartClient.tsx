@@ -71,6 +71,9 @@ export function CartClient() {
   const discount = state.status === "ready" ? state.quote.discount : undefined;
   const quote = state.status === "ready" ? state.quote : state.status === "loading" || state.status === "error" ? state.last : undefined;
 
+  // The phone bar never shows an old total next to Checkout: after a failed quote it falls back to the subtotal.
+  const barQuote = state.status === "error" ? undefined : quote;
+
   return (
     <PageContainer>
       <ReorderPanel />
@@ -128,9 +131,9 @@ export function CartClient() {
         testId="cart-bar"
         summary={
           <>
-            <Text size="sm" color="secondary">{quote ? "Total" : "Subtotal"}</Text>
+            <Text size="sm" color="secondary">{barQuote ? "Total" : "Subtotal"}</Text>
             <Text size="xl" weight="bold" hasTabularNumbers>
-              {formatINR(quote ? quote.total : subtotal)}
+              {formatINR(barQuote ? barQuote.total : subtotal)}
             </Text>
           </>
         }

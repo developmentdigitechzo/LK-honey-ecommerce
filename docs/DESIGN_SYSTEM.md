@@ -1,3 +1,5 @@
+> Fonts, colours and layout rules here are superseded by `docs/design/direction.md` (Anek type family, leaf and rice-white palette). Component notes below still apply.
+
 # LK Honey Products: Design System
 
 Owner: Brand Identity & Design System (agent 2). Built on **Astryx** (`@astryxdesign/core` 0.7.26) with the custom **`lk-honey`** theme, which extends Astryx's Butter theme.

@@ -445,11 +445,7 @@
 }
 /* end home ------------------------------------------------------------------ */
 
-/* Typography system (Cormorant Garamond display + Inter body) -------------------
-   Cormorant has a small x-height, so display sizes run larger than a typical serif.
-   .lk-display-2  section heading     .lk-display-3  band / panel heading
-   .lk-card-title product / card name .lk-eyebrow    small uppercase label
-   <em> inside a display class is the italic honey-gold highlight word. */
+/* Typography system: Anek, one family. .lk-display-1..4 headings, .lk-card-title product and card names. */
 @layer components {
   .lk-display-1,
   .lk-display-2,
@@ -477,7 +473,7 @@
   border-radius: 999px; background: rgb(255 255 255 / 0.45); box-shadow: 0 0 0 1px rgb(21 22 25 / 0.12);
 }
 .lk-story-tube i {
-  position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, #f3c04f, #c9780f);
+  position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, var(--lk-honey), var(--lk-honey-deep));
   transform: translateY(calc((var(--p, 0) - 1) * 100%));
 }
 @media (min-width: 1024px) { .lk-story-tube { right: 18px; } }

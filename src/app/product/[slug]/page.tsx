@@ -103,7 +103,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(product, reviews)).replace(/</g, "\\u003c") }}
         />
         <ProductDetailClient product={product} reviews={reviews} pairs={pairs} productUrl={`${siteUrl}/product/${product.slug}`} />
-        <HoneyBenefits hibiscus={/hibiscus/i.test(product.name)} />
+        {/* honey only: "no fat" and the rest are not true of a jar of nuts */}
+        {product.categorySlug === "honey" && <HoneyBenefits hibiscus={/hibiscus/i.test(product.name)} />}
       </main>
       <Footer />
       {/* room for the phone buy bar */}
