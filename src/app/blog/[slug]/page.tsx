@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Section, WhatsAppButton } from "@/components/brand";
-import { PageShell } from "@/components/common/PageShell";
+import { WhatsAppButton } from "@/components/brand";
+import { PAGE_X, PageShell } from "@/components/common/PageShell";
 import { ProductCard } from "@/components/shop/ProductCard";
 import { BRAND } from "@/config/brand";
 import { getPostBySlug, isLive, publishedPosts } from "@/lib/site-content";
@@ -59,18 +59,18 @@ export default async function BlogPostPage({ params }: Props) {
   return (
     <PageShell>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-      <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
-        <Breadcrumbs variant="supporting">
-          <BreadcrumbItem href="/">Home</BreadcrumbItem>
-          <BreadcrumbItem href="/blog">Journal</BreadcrumbItem>
-          <BreadcrumbItem>{post.category}</BreadcrumbItem>
-        </Breadcrumbs>
-        <span className="mt-6 block text-xs font-semibold text-honey-deep">{post.category}</span>
-        <h1 className="m-0 mt-2 font-serif text-4xl font-bold leading-tight text-ink [text-wrap:balance] md:text-5xl">{post.title}</h1>
-        <p className="m-0 mt-3 text-sm text-secondary">
-          {fmtDate(post.publishAt, "long")} · {BRAND.name}
-        </p>
-        <PostImage post={post} eager className="mt-6 aspect-[16/9] rounded-page" />
+      <article className={`${PAGE_X} py-8 md:py-12`}>
+        <div className="max-w-2xl">
+          <Breadcrumbs variant="supporting">
+            <BreadcrumbItem href="/">Home</BreadcrumbItem>
+            <BreadcrumbItem href="/blog">Journal</BreadcrumbItem>
+            <BreadcrumbItem>{post.category}</BreadcrumbItem>
+          </Breadcrumbs>
+          <h1 className="lk-display-2 mt-6 text-ink">{post.title}</h1>
+          <p className="m-0 mt-3 text-sm text-secondary">
+            {fmtDate(post.publishAt, "long")} · {BRAND.name}
+          </p>
+        <PostImage post={post} eager className="mt-6 aspect-[16/9]" />
         <div className="lk-prose mt-8">
           {blocks.map((b, i) =>
             b.type === "html" ? (
@@ -82,25 +82,28 @@ export default async function BlogPostPage({ params }: Props) {
             ) : null,
           )}
         </div>
-        <div className="mt-10 flex flex-col items-center gap-3 rounded-container border border-border bg-honey-tint p-6 text-center">
-          <p className="m-0 font-serif text-xl font-bold text-ink">Questions about our honey?</p>
+        <div className="mt-10 border-t border-border pt-6">
+          <h2 className="lk-display-4 m-0 mb-3 text-ink">Questions about our honey?</h2>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <WhatsAppButton message={`Hi ${BRAND.shortName}, I read "${post.title}" and have a question.`} />
-            <Button label="Shop honey" variant="secondary" href="/shop" as={Link} />
+            <WhatsAppButton size="lg" className="min-h-12" message={`Hi ${BRAND.shortName}, I read "${post.title}" and have a question.`} />
+            <Button label="Shop honey" variant="secondary" size="lg" className="min-h-12" href="/shop" as={Link} />
           </div>
+        </div>
         </div>
       </article>
       {more.length > 0 && (
-        <Section tone="white" space="md" aria-label="More articles">
-          <h2 className="m-0 mb-5 font-serif text-2xl font-bold text-ink">More from the journal</h2>
-          <ul className="m-0 grid list-none gap-5 p-0 sm:grid-cols-3">
+        <section aria-labelledby="more" className={`${PAGE_X} pb-16`}>
+          <h2 id="more" className="lk-display-3 mb-6 text-ink">
+            More from the journal
+          </h2>
+          <ul className="m-0 grid list-none gap-8 p-0 sm:grid-cols-3">
             {more.map((p) => (
               <li key={p.id}>
-                <BlogCard post={p} />
+                <BlogCard post={p} as="h3" />
               </li>
             ))}
           </ul>
-        </Section>
+        </section>
       )}
     </PageShell>
   );

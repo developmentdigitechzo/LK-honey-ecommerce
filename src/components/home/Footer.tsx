@@ -1,8 +1,8 @@
-import Link from "next/link";
-import { Facebook, Instagram, Mail, MapPin, Phone, Youtube } from "lucide-react";
-import { HoneyDrip, Logo, WhatsAppButton } from "@/components/brand";
+import { Facebook, Instagram, Mail, MapPin, MessageCircle, Phone, Youtube } from "lucide-react";
+import { Logo } from "@/components/brand";
+import { FooterGroup } from "@/components/common/FooterGroup";
 import { NewsletterForm } from "@/components/common/NewsletterForm";
-import { BRAND, fullAddress } from "@/config/brand";
+import { BRAND, fullAddress, whatsappLink } from "@/config/brand";
 import { LkThemeProvider } from "@/theme/LkThemeProvider";
 
 const SHOP = [
@@ -28,22 +28,7 @@ const POLICIES = [
 
 const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.contact.mapsQuery)}`;
 
-function FooterLinks({ title, links }: { title: string; links: { label: string; href: string }[] }) {
-  return (
-    <nav aria-label={title} className="flex flex-col gap-3">
-      <p className="m-0 text-xs font-semibold text-champagne">{title}</p>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {links.map((l) => (
-          <li key={l.href}>
-            <Link href={l.href} className="text-sm text-cream/80 transition-colors duration-fast hover:text-honey">
-              {l.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
+const CONTACT_LINK = "press flex min-h-12 items-center justify-center gap-2 rounded-element border border-ink-soft px-3 text-sm font-semibold text-cream no-underline hover:border-cream";
 
 /** Site footer (server component). Socials and licence numbers appear only once set in src/config/brand.ts. */
 export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } = {}) {
@@ -56,82 +41,71 @@ export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } =
   const year = new Date().getFullYear();
 
   return (
-    <footer className="relative mt-auto w-full bg-ink text-cream">
-      <HoneyDrip drops={3} className="absolute inset-x-0 top-0 h-10 md:h-14" />
+    <footer className="mt-auto w-full bg-ink text-cream">
       <LkThemeProvider mode="dark">
-        <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-20 sm:px-6 md:pt-24 lg:px-8">
-          <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
-            {/* Brand */}
-            <div className="flex flex-col gap-5 lg:col-span-4">
-              <Logo size="md" withWordmark showTagline tone="cream" href="/" />
-              <p className="m-0 max-w-xs font-serif text-xl leading-snug text-cream">{BRAND.tagline}</p>
-              <div className="flex flex-wrap items-center gap-3">
-                <WhatsAppButton variant="honey" label="Chat on WhatsApp" message={`Hi ${BRAND.shortName}, I have a question.`} />
-                {socials.map(({ href, label, Icon }) => (
-                  <a
-                    key={label}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={label}
-                    className="inline-flex size-11 items-center justify-center rounded-full border border-ink-soft text-cream transition-colors duration-fast hover:border-honey hover:text-honey"
-                  >
-                    <Icon className="size-5" />
-                  </a>
-                ))}
+        <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+          <div className="grid gap-6 lg:grid-cols-12 lg:gap-10">
+            <div className="flex flex-col gap-4 lg:col-span-4">
+              <span>
+                <Logo size="sm" withWordmark showTagline tone="cream" href="/" />
+              </span>
+              <address className="flex flex-col gap-3 not-italic">
+                <ul className="m-0 grid max-w-sm list-none grid-cols-3 gap-2 p-0">
+                  <li>
+                    <a href={`tel:${contact.phoneE164}`} aria-label={`Call ${contact.phoneDisplay}`} className={CONTACT_LINK}>
+                      <Phone aria-hidden="true" className="size-4" /> Call
+                    </a>
+                  </li>
+                  <li>
+                    <a href={whatsappLink(`Hi ${BRAND.shortName}, I have a question.`)} target="_blank" rel="noopener noreferrer" className={CONTACT_LINK}>
+                      <MessageCircle aria-hidden="true" className="size-4" /> WhatsApp
+                    </a>
+                  </li>
+                  <li>
+                    <a href={`mailto:${contact.email}`} aria-label={`Email ${contact.email}`} className={CONTACT_LINK}>
+                      <Mail aria-hidden="true" className="size-4" /> Email
+                    </a>
+                  </li>
+                </ul>
+                <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center gap-2 text-sm text-cream/80 underline underline-offset-4 hover:text-cream">
+                  <MapPin aria-hidden="true" className="size-4 shrink-0" />
+                  {fullAddress()}
+                </a>
+              </address>
+              {socials.length > 0 && (
+                <div className="flex gap-2">
+                  {socials.map(({ href, label, Icon }) => (
+                    <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="inline-flex size-12 items-center justify-center rounded-element border border-ink-soft text-cream">
+                      <Icon className="size-5" />
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="md:grid md:grid-cols-3 md:gap-8 lg:col-span-8">
+              <FooterGroup title="Shop" links={SHOP} />
+              <FooterGroup title="Company" links={COMPANY} />
+              <FooterGroup title="Policies" links={POLICIES} />
+            </div>
+          </div>
+
+          {showNewsletter && (
+            <div className="mt-6 flex flex-col gap-2 border-t border-ink-soft pt-6 md:flex-row md:items-center md:justify-between md:gap-6">
+              <p className="m-0 text-base font-semibold text-cream">New harvests and offers, by email</p>
+              <div className="w-full md:max-w-md">
+                <NewsletterForm source="footer" />
               </div>
             </div>
-
-            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-5">
-              <FooterLinks title="Shop" links={SHOP} />
-              <FooterLinks title="Company" links={COMPANY} />
-              <FooterLinks title="Policies" links={POLICIES} />
-            </div>
-
-            {/* Contact */}
-            <address className="flex flex-col gap-3 not-italic lg:col-span-3">
-              <p className="m-0 text-xs font-semibold text-champagne">Contact</p>
-              <a href={`tel:${contact.phoneE164}`} className="inline-flex items-center gap-2 text-sm text-cream/80 hover:text-honey">
-                <Phone aria-hidden="true" className="size-4 shrink-0 text-honey" />
-                {contact.phoneDisplay}
-              </a>
-              <a href={`mailto:${contact.email}`} className="inline-flex items-center gap-2 break-all text-sm text-cream/80 hover:text-honey">
-                <Mail aria-hidden="true" className="size-4 shrink-0 text-honey" />
-                {contact.email}
-              </a>
-              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-2 text-sm text-cream/80 hover:text-honey">
-                <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-honey" />
-                <span>
-                  {fullAddress()}
-                  <span className="mt-0.5 block text-xs text-champagne underline underline-offset-4">Open in Google Maps</span>
-                </span>
-              </a>
-            </address>
-          </div>
-
-          {/* Newsletter */}
-          {showNewsletter && (
-          <div className="mt-12 flex flex-col gap-4 rounded-container border border-ink-soft p-5 md:flex-row md:items-center md:justify-between md:p-6">
-            <div>
-              <p className="m-0 font-serif text-lg text-cream">New harvests and offers, by email</p>
-              <p className="m-0 mt-1 text-sm text-cream/70">No spam. Unsubscribe anytime.</p>
-            </div>
-            <div className="w-full md:max-w-md">
-              <NewsletterForm source="footer" />
-            </div>
-          </div>
           )}
 
-          {/* Legal */}
-          <div className="mt-10 flex flex-col gap-3 border-t border-ink-soft pt-6 text-xs text-cream/60 md:flex-row md:items-center md:justify-between">
+          <div className="mt-6 flex flex-col gap-1 border-t border-ink-soft pt-4 text-xs text-cream/70 md:flex-row md:justify-between">
             <p className="m-0">
-              © {year} {BRAND.name}. All rights reserved.
+              © {year} {BRAND.name}
               {legal.fssaiLicence && <span className="ml-2">FSSAI Lic. No. {legal.fssaiLicence}</span>}
               {legal.gstin && <span className="ml-2">GSTIN {legal.gstin}</span>}
             </p>
-            <p className="m-0">
-              Website by <span className="text-cream/80">Digitechzo</span>
-            </p>
+            <p className="m-0">Website by Digitechzo</p>
           </div>
         </div>
       </LkThemeProvider>
