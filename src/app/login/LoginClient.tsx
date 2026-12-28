@@ -166,9 +166,9 @@ export function LoginClient() {
 
   return (
     <div className="mx-auto w-full max-w-md">
-      <div className="flex flex-col gap-5 rounded-page border border-border bg-surface p-5 shadow-med sm:p-8">
+      <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 font-serif text-3xl font-bold text-ink">{title}</h1>
+          <h1 className="lk-display-1 text-ink">{title}</h1>
           <p className="m-0 text-sm text-secondary">
             {mode === "forgot" ? "We'll email you a reset link." : `Track orders and check out faster at ${BRAND.shortName}.`}
           </p>

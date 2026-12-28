@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PackageSearch, Search } from "lucide-react";
+import { PackageSearch } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -40,12 +40,12 @@ export function TrackOrderClient() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <Heading level={1} className="lk-display-3">Track your order</Heading>
+        <Heading level={1} className="lk-display-1">Track your order</Heading>
         <Text color="secondary">Enter your order number and the phone or email you used at checkout.</Text>
       </header>
 
       <form
-        className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6"
+        className="flex flex-col gap-4"
         noValidate
         onSubmit={(ev) => {
           ev.preventDefault();
@@ -71,7 +71,7 @@ export function TrackOrderClient() {
           status={errors.contact ? { type: "error", message: errors.contact } : undefined}
           width="100%"
         />
-        <Button type="submit" label="Track order" variant="primary" size="lg" icon={<Search size={18} />} isLoading={state.kind === "loading"} />
+        <Button type="submit" label="Track order" variant="primary" size="lg" className="min-h-12" isLoading={state.kind === "loading"} />
       </form>
 
       <div aria-live="polite">

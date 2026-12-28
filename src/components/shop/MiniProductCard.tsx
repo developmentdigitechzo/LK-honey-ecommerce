@@ -23,14 +23,14 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
   const href = `/product/${product.slug}`;
 
   return (
-    <article className="flex w-40 shrink-0 snap-start flex-col overflow-hidden rounded-container border border-border bg-surface sm:w-auto" data-testid="mini-card">
-      <Link href={href} className="relative block aspect-square w-full overflow-hidden">
+    <article className="flex w-40 shrink-0 snap-start flex-col sm:w-auto" data-testid="mini-card">
+      <Link href={href} className="relative block aspect-square w-full overflow-hidden rounded-container">
         <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="160px" showIllustrationLabel={false} />
       </Link>
-      <div className="flex flex-1 flex-col gap-1.5 p-3">
+      <div className="flex flex-1 flex-col gap-1.5 pt-2">
         {label && <span className="text-xs font-semibold text-honey-deep">{label}</span>}
         <Link href={href} className="min-w-0">
-          <span className="lk-card-title block !text-xl text-primary">{product.name}</span>
+          <span className="lk-card-title block text-primary">{product.name}</span>
         </Link>
         <Text size="sm" color="secondary">
           {enquiry ? "Price coming soon" : from > 0 ? `From ${formatINR(from)}` : ""}
@@ -38,7 +38,7 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
         {showAdd && !enquiry && a.purchasable && (
           <Button
             label={added ? `Added ${product.name}` : `Add ${product.name} ${size} to cart`}
-            size="sm"
+            className="min-h-12"
             variant="secondary"
             width="100%"
             icon={added ? <Check size={14} /> : <Plus size={14} />}

@@ -4,7 +4,7 @@ import { Header } from "@/components/home/Header";
 import { Footer } from "@/components/home/Footer";
 
 /** Storefront page frame (announcement, header, footer) for shop routes. */
-export function StorePage({ children }: { children: React.ReactNode }) {
+export function StorePage({ children, bottomSpace = false }: { children: React.ReactNode; /** Room under the footer for a pinned phone action bar. */ bottomSpace?: boolean }) {
   return (
     <div className="flex min-h-screen flex-col bg-body">
       <AnnouncementBar />
@@ -13,6 +13,7 @@ export function StorePage({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <Footer />
+      {bottomSpace && <div aria-hidden="true" className="h-24 bg-ink lg:hidden" />}
     </div>
   );
 }

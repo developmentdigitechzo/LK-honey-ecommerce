@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function CartPage() {
   return (
-    <StorePage>
+    <StorePage bottomSpace>
       <Suspense>
         <CartClient />
       </Suspense>

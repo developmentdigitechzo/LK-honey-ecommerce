@@ -12,12 +12,12 @@ export function HelpChoosing({ context, compact = false }: { context?: string; c
     return <WhatsAppButton message={message} label="Need help choosing? Chat on WhatsApp" variant="ghost" isFullWidth />;
   }
   return (
-    <div className="flex flex-col gap-3 rounded-container border border-border bg-honey-tint p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 border-y border-border py-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex flex-col gap-0.5">
         <Text weight="semibold">Need help choosing?</Text>
         <Text size="sm" color="secondary">{`${BRAND.contact.person} from ${BRAND.shortName} will help you pick.`}</Text>
       </div>
-      <WhatsAppButton message={message} label="Chat on WhatsApp" variant="primary" />
+      <WhatsAppButton message={message} label="Chat on WhatsApp" variant="secondary" />
     </div>
   );
 }

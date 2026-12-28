@@ -2,12 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, ShoppingBag } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
+import { formatINR } from "@/components/brand/PriceTag";
+import { BuyBar } from "@/components/shop/BuyBar";
+import { EmptyCart } from "@/components/shop/EmptyCart";
 import { Banner } from "@astryxdesign/core/Banner";
 import { useCart } from "@/context/CartContext";
 import { ReorderPanel } from "@/components/shop/Reorder";
@@ -59,15 +60,7 @@ export function CartClient() {
     return (
       <PageContainer narrow>
         <ReorderPanel />
-        <div className="rounded-container border border-border bg-surface py-12">
-          <EmptyState
-            headingLevel={1}
-            icon={<ShoppingBag size={44} />}
-            title="Your cart is empty"
-            description="Browse our honey and add your favourites."
-            actions={<Button label="Shop now" variant="honey" href="/shop" as={Link} icon={<ArrowRight size={16} />} />}
-          />
-        </div>
+        <EmptyCart headingLevel={1} />
         <div className="mt-10">
           <RecentlyViewed />
         </div>
@@ -76,11 +69,12 @@ export function CartClient() {
   }
 
   const discount = state.status === "ready" ? state.quote.discount : undefined;
+  const quote = state.status === "ready" ? state.quote : state.status === "loading" || state.status === "error" ? state.last : undefined;
 
   return (
     <PageContainer>
       <ReorderPanel />
-      <Heading level={1} className="lk-display-3">{`Your cart (${totalItems})`}</Heading>
+      <Heading level={1} className="lk-display-1">{`Your cart (${totalItems})`}</Heading>
       {!sellable && (
         <div role="alert" className="mt-4">
           <Banner
@@ -92,14 +86,14 @@ export function CartClient() {
         </div>
       )}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-10">
-        <section className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6" aria-label="Items">
+        <section className="flex min-w-0 flex-col gap-4" aria-label="Items">
           <FreeShippingProgress />
           <CartLines />
-          <Button label="Continue shopping" variant="ghost" href="/shop" as={Link} />
+          <Button label="Continue shopping" variant="ghost" className="min-h-12" href="/shop" as={Link} />
         </section>
         <aside className="flex flex-col gap-4 lg:sticky lg:top-28 lg:self-start" aria-label="Order summary">
-          <div className="flex flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6">
-            <Heading level={2} className="lk-display-4">Summary</Heading>
+          <div className="flex flex-col gap-4 border-t border-border pt-4 lg:rounded-container lg:border lg:bg-surface lg:p-6">
+            <Heading level={2} className="lk-display-3">Summary</Heading>
             <CouponBox
               cart={cart}
               applied={coupon}
@@ -116,22 +110,12 @@ export function CartClient() {
               </p>
             )}
             <OrderTotals state={state} onRetry={refresh} estimateSubtotal={subtotal} />
-            <Button
-              label="Checkout"
-              variant="honey"
-              size="lg"
-              width="100%"
-              href="/checkout"
-              as={Link}
-              isDisabled={!sellable}
-              icon={<ArrowRight size={18} />}
-            />
-            <span className="flex items-center justify-center gap-2 text-secondary">
-              <ShieldCheck size={16} aria-hidden />
-              <Text size="sm" color="secondary">
-                Secure payment
-              </Text>
-            </span>
+            <div className="hidden lg:block">
+              <Button label="Checkout" variant="honey" size="lg" width="100%" href="/checkout" as={Link} isDisabled={!sellable} />
+            </div>
+            <Text size="sm" color="secondary" justify="center">
+              Secure payment
+            </Text>
           </div>
           <HelpChoosing context={`I have this in my cart:\n${cart.map((i) => `${i.product.name} (${i.selectedWeight || i.product.weight}) x ${i.quantity}`).join("\n")}`} />
         </aside>
@@ -140,6 +124,18 @@ export function CartClient() {
         <CartPairs cartProducts={cart.map((i) => i.product)} />
         <RecentlyViewed />
       </div>
+      <BuyBar
+        testId="cart-bar"
+        summary={
+          <>
+            <Text size="sm" color="secondary">{quote ? "Total" : "Subtotal"}</Text>
+            <Text size="xl" weight="bold" hasTabularNumbers>
+              {formatINR(quote ? quote.total : subtotal)}
+            </Text>
+          </>
+        }
+        action={<Button label="Checkout" variant="honey" size="lg" width="100%" className="min-h-12" href="/checkout" as={Link} isDisabled={!sellable} />}
+      />
     </PageContainer>
   );
 }

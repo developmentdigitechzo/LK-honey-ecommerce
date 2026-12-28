@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Home, LogIn, LogOut, MapPin, Package, RefreshCw, Search, User } from "lucide-react";
+import { Home, LogOut, MapPin, Package, RefreshCw } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Button } from "@astryxdesign/core/Button";
@@ -87,19 +87,11 @@ export function AccountClient() {
   }
   if (session.kind === "guest") {
     return (
-      <div className="mx-auto max-w-xl rounded-container border border-border bg-surface py-12" data-testid="account-guest">
-        <EmptyState
-          headingLevel={1}
-          icon={<User size={40} />}
-          title="Sign in to your account"
-          description="See your orders and save your address for faster checkout. You can also check out as a guest."
-          actions={
-            <>
-              <Button label="Sign in" variant="primary" href="/login" as={Link} icon={<LogIn size={16} />} />
-              <Button label="Track an order" variant="secondary" href="/track-order" as={Link} icon={<Search size={16} />} />
-            </>
-          }
-        />
+      <div className="mx-auto flex max-w-xl flex-col gap-3" data-testid="account-guest">
+        <Heading level={1} className="lk-display-1">Your account</Heading>
+        <Text color="secondary">Sign in to see your orders and save your address for faster checkout. You can also check out as a guest.</Text>
+        <Button label="Sign in" variant="primary" size="lg" className="min-h-12" href="/login" as={Link} />
+        <Button label="Track an order" variant="secondary" size="lg" className="min-h-12" href="/track-order" as={Link} />
       </div>
     );
   }
@@ -129,7 +121,7 @@ function SignedIn({ me, onLogout, onSaved }: { me: Me; onLogout: () => void; onS
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 max-w-full flex-col gap-1">
-          <div className="min-w-0 max-w-full break-all [&_h1]:break-all [&_h1]:[overflow-wrap:anywhere]"><Heading level={1}>{`Hello, ${(me.name?.split(" ")[0] || "there").slice(0, 40)}`}</Heading></div>
+          <div className="min-w-0 max-w-full break-all [&_h1]:break-all [&_h1]:[overflow-wrap:anywhere]"><Heading level={1} className="lk-display-2">{`Hello, ${(me.name?.split(" ")[0] || "there").slice(0, 40)}`}</Heading></div>
           <span className="[overflow-wrap:anywhere]"><Text color="secondary">{me.email}</Text></span>
         </div>
         <Button label="Sign out" variant="ghost" icon={<LogOut size={16} />} onClick={onLogout} />
@@ -160,8 +152,8 @@ function AccountHome({ me, orders, onRetry, goTo }: { me: Me; orders: OrdersStat
   const last = orders.kind === "ok" ? orders.orders[0] : undefined;
   return (
     <div className="grid gap-4 md:grid-cols-2" data-testid="account-home">
-      <section aria-labelledby="acc-last" className="flex flex-col gap-3 rounded-container border border-border bg-surface p-4 sm:p-6">
-        <Heading level={2} id="acc-last">
+      <section aria-labelledby="acc-last" className="flex flex-col gap-3 border-t border-border pt-4">
+        <Heading level={2} id="acc-last" className="lk-display-3">
           Your last order
         </Heading>
         {orders.kind === "loading" ? (
@@ -197,8 +189,8 @@ function AccountHome({ me, orders, onRetry, goTo }: { me: Me; orders: OrdersStat
         )}
       </section>
 
-      <section aria-labelledby="acc-addr" className="flex flex-col gap-3 rounded-container border border-border bg-surface p-4 sm:p-6">
-        <Heading level={2} id="acc-addr">
+      <section aria-labelledby="acc-addr" className="flex flex-col gap-3 border-t border-border pt-4">
+        <Heading level={2} id="acc-addr" className="lk-display-3">
           Saved address
         </Heading>
         {me.address ? (
@@ -277,7 +269,7 @@ function Profile({ me, onSaved }: { me: Me; onSaved: (m: Me) => void }) {
 
   return (
     <form
-      className="flex max-w-xl flex-col gap-4 rounded-container border border-border bg-surface p-4 sm:p-6"
+      className="flex max-w-xl flex-col gap-4"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();

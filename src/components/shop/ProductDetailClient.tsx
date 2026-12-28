@@ -3,13 +3,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Info, ShieldCheck, ShoppingBag, Star, Truck, Zap } from "lucide-react";
+import { CheckCircle2, ShoppingBag, Star, Zap } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
-import { Divider } from "@astryxdesign/core/Divider";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -25,10 +24,13 @@ import { QuantityStepper } from "./QuantityStepper";
 import { WishlistButton } from "./WishlistButton";
 import { NotifyMe } from "./NotifyMe";
 import { PackSizeHelper } from "./PackSizeHelper";
+import { BuyBar } from "./BuyBar";
+import { useAddState } from "./useAddState";
 import { PairsWellWith } from "./PairsWellWith";
 import { RecentlyViewed } from "./RecentlyViewed";
 import { HelpChoosing } from "./HelpChoosing";
 import { hasSignedInBefore } from "@/components/shop/shop-api";
+import { packRows } from "@/lib/pack-compare";
 import { trackViewContent } from "@/lib/meta-pixel";
 
 export interface ProductReview {
@@ -74,7 +76,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
   const { addToCart, settings, cart, openCart } = useCart();
   const [size, setSize] = useState(() => defaultPackSize(product));
   const [qty, setQty] = useState(1);
-  const [added, setAdded] = useState(false);
+  const [phase, trigger] = useAddState();
   const ctaRef = useRef<HTMLDivElement>(null);
   const [showSticky, setShowSticky] = useState(false);
 
@@ -103,13 +105,14 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
     }
   }, [product]);
 
+  // The phone buy bar shows whenever the button in the page is off screen (under the header, below the fold or behind the tab bar).
   useEffect(() => {
     const el = ctaRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([e]) => setShowSticky(!e.isIntersecting && e.boundingClientRect.top < 0), { threshold: 0 });
+    const io = new IntersectionObserver(([e]) => setShowSticky(e.intersectionRatio < 0.9), { rootMargin: "-64px 0px -64px 0px", threshold: [0, 0.9] });
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [enquiry, a.purchasable]);
 
   const avg = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0;
   const waMessage = enquiry
@@ -118,10 +121,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
 
   const add = (e?: React.MouseEvent) => {
     const ok = addToCart(product, qty, size, e);
-    if (ok) {
-      setAdded(true);
-      window.setTimeout(() => setAdded(false), 1800);
-    }
+    if (ok) trigger();
     return ok;
   };
 
@@ -138,57 +138,41 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
     }
   };
 
+  const addLabel = phase === "adding" ? "Adding" : phase === "added" ? "Added" : "Add to cart";
+  const addIcon = phase === "added" ? <CheckCircle2 size={18} /> : <ShoppingBag size={18} />;
+  const comparable = !enquiry && packRows(product).length > 1;
+
   const highlights = (product.highlights?.length ? product.highlights : product.benefits || []).filter(Boolean);
 
   return (
     <>
-      <section className="mx-auto w-full max-w-7xl px-4 pb-28 pt-4 sm:px-6 lg:px-8 lg:pb-16">
-        <Breadcrumbs variant="supporting">
-          <BreadcrumbItem href="/" as={Link}>
-            Home
-          </BreadcrumbItem>
-          <BreadcrumbItem href="/shop" as={Link}>
-            Shop
-          </BreadcrumbItem>
-          {product.categorySlug && (
-            <BreadcrumbItem href={`/category/${product.categorySlug}`} as={Link}>
-              {product.category}
+      <section className="mx-auto w-full max-w-7xl px-4 pb-12 pt-4 sm:px-6 lg:px-8 lg:pb-16">
+        <div className="hidden sm:block">
+          <Breadcrumbs variant="supporting">
+            <BreadcrumbItem href="/" as={Link}>
+              Home
             </BreadcrumbItem>
-          )}
-          <BreadcrumbItem isCurrent>{product.name}</BreadcrumbItem>
-        </Breadcrumbs>
-
-        <div className="mt-4 grid gap-6 lg:grid-cols-2 lg:gap-12">
-          <div className="flex flex-col gap-5">
-            <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
-            {isHoney && (
-              <section aria-labelledby="pdp-honey-highlights" className="rounded-container border border-border bg-surface p-5 sm:p-6">
-                <Heading level={2} id="pdp-honey-highlights" className="lk-display-4">
-                  Why you'll enjoy honey
-                </Heading>
-                <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-                  {(highlights.length ? highlights : HONEY_HIGHLIGHTS).map((highlight) => (
-                    <li key={highlight} className="flex items-start gap-2.5 rounded-element bg-cream p-3">
-                      <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
-                      <Text size="sm" color="secondary">{highlight}</Text>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+            <BreadcrumbItem href="/shop" as={Link}>
+              Shop
+            </BreadcrumbItem>
+            {product.categorySlug && (
+              <BreadcrumbItem href={`/category/${product.categorySlug}`} as={Link}>
+                {product.category}
+              </BreadcrumbItem>
             )}
-          </div>
+            <BreadcrumbItem isCurrent>{product.name}</BreadcrumbItem>
+          </Breadcrumbs>
+        </div>
 
-          <div className="flex flex-col gap-5" data-testid="pdp-buy">
+        <div className="grid gap-5 sm:mt-4 lg:grid-cols-2 lg:items-start lg:gap-12">
+          <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
+
+          <div className="flex flex-col gap-4" data-testid="pdp-buy">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex flex-col gap-1">
-                {product.category && (
-                  <Text size="sm" weight="semibold" color="accent">
-                    {product.category}
-                  </Text>
-                )}
-                <Heading level={1} className="lk-display-3">{product.name}</Heading>
+              <div className="flex min-w-0 flex-col gap-1">
+                <Heading level={1} className="lk-display-1">{product.name}</Heading>
                 {reviews.length > 0 && (
-                  <a href="#reviews" className="inline-flex items-center gap-1.5 text-sm text-secondary hover:text-primary">
+                  <a href="#reviews" className="inline-flex min-h-12 items-center gap-1.5 text-sm text-secondary hover:text-primary">
                     <Star size={16} className="fill-honey text-honey-deep" aria-hidden />
                     <span>{`${avg.toFixed(1)} · ${reviews.length} review${reviews.length === 1 ? "" : "s"}`}</span>
                   </a>
@@ -197,7 +181,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
               <WishlistButton product={product} />
             </div>
 
-            <div className="flex flex-col gap-1" aria-live="polite" data-testid="pdp-price">
+            <div className="flex flex-wrap items-baseline gap-x-3" aria-live="polite" data-testid="pdp-price">
               <PriceTag amount={enquiry ? null : a.price || null} compareAt={a.variant?.mrp ?? null} showSavings size="lg" fallback="Price coming soon" />
               {!enquiry && settings?.pricesIncludeGst === true && (
                 <Text size="sm" color="secondary">
@@ -206,7 +190,9 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
               )}
             </div>
 
-            {(product.variants?.length || 0) > 1 ? (
+            {comparable ? (
+              <PackSizeHelper product={product} value={size} onChange={setSize} />
+            ) : (product.variants?.length || 0) > 1 ? (
               <div className="flex flex-col gap-2">
                 <Text weight="semibold" size="sm">
                   Pack size
@@ -217,16 +203,16 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
               <Text color="secondary">{`Pack: ${product.variants?.[0]?.size || product.weight}`}</Text>
             )}
 
-            {!enquiry && <PackSizeHelper product={product} value={size} onChange={setSize} />}
-
             {enquiry ? (
               <div className="flex flex-col gap-3">
-                <Banner status="info" title="Price coming soon" description="Message us on WhatsApp to ask about this product, or get notified when it launches." collapsible={false} />
-                <WhatsAppButton message={waMessage} label="Ask on WhatsApp" variant="honey" size="lg" isFullWidth />
+                <Text color="secondary">Message us on WhatsApp to ask about this product, or get notified when it launches.</Text>
+                <div ref={ctaRef}>
+                  <WhatsAppButton message={waMessage} label="Ask on WhatsApp" variant="honey" size="lg" isFullWidth className="min-h-12" />
+                </div>
                 <NotifyMe slug={product.slug} name={product.name} productId={product.id} variantSize={size} />
               </div>
             ) : (
-              <div ref={ctaRef} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3">
                 {(!a.purchasable || a.stock !== null) && (
                   <Text size="sm" color={a.purchasable ? "secondary" : "primary"}>
                     {a.purchasable ? (a.stock! <= 5 ? `Only ${a.stock} left` : "In stock") : a.label}
@@ -234,77 +220,77 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
                 )}
                 {a.purchasable ? (
                   <>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div ref={ctaRef} className="flex items-center gap-3">
                       <QuantityStepper value={qty} onChange={setQty} max={Math.max(1, maxQty)} itemLabel={`${product.name} ${size}`} isDisabled={maxQty < 1} />
-                      {maxQty < 1 && (
-                        <Text size="sm" color="secondary">
-                          Maximum already in your cart
-                        </Text>
-                      )}
+                      <div className="min-w-0 flex-1">
+                        <Button label={addLabel} variant="honey" size="lg" width="100%" className="min-h-12" icon={addIcon} isDisabled={maxQty < 1} onClick={(e) => add(e)} />
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        label={added ? "Added" : "Add to cart"}
-                        variant="honey"
-                        size="lg"
-                        width="100%"
-                        icon={added ? <CheckCircle2 size={18} /> : <ShoppingBag size={18} />}
-                        isDisabled={maxQty < 1}
-                        onClick={(e) => add(e)}
-                      />
-                      <Button label="Buy now" variant="primary" size="lg" width="100%" icon={<Zap size={18} />} onClick={buyNow} />
-                    </div>
-                    {inCart > 0 && (
-                      <Button label={`${inCart} in cart · View cart`} variant="ghost" size="sm" onClick={openCart} />
+                    {maxQty < 1 && (
+                      <Text size="sm" color="secondary">
+                        Maximum already in your cart
+                      </Text>
                     )}
+                    <Button label="Buy now" variant="primary" size="lg" width="100%" className="min-h-12" icon={<Zap size={18} />} onClick={buyNow} />
+                    {inCart > 0 && <Button label={`${inCart} in cart · View cart`} variant="ghost" className="min-h-12" onClick={openCart} />}
                   </>
                 ) : (
                   <NotifyMe slug={product.slug} name={product.name} productId={product.id} variantSize={size} />
                 )}
-                <WhatsAppButton message={waMessage} label="Order on WhatsApp" variant="secondary" isFullWidth />
+                <WhatsAppButton message={waMessage} label="Order on WhatsApp" variant="secondary" isFullWidth className="min-h-12" />
               </div>
             )}
 
-            <ul className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4">
-              <li className="flex items-start gap-3">
-                <Truck size={18} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
-                <Text size="sm">{deliveryLine(settings)}</Text>
+            <ul className="flex flex-col gap-1 border-t border-border pt-3">
+              <li>
+                <Text size="sm" color="secondary">{deliveryLine(settings)}</Text>
               </li>
-              <li className="flex items-start gap-3">
-                <ShieldCheck size={18} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
-                <Text size="sm">Secure online payment</Text>
+              <li>
+                <Text size="sm" color="secondary">Secure online payment</Text>
               </li>
               {product.certification && (
-                <li className="flex items-start gap-3">
-                  <Info size={18} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
-                  <Text size="sm">{product.certification}</Text>
+                <li>
+                  <Text size="sm" color="secondary">{product.certification}</Text>
                 </li>
               )}
             </ul>
-
-            <HelpChoosing context={`I am looking at ${product.name}${size ? ` (${size})` : ""}. ${productUrl}`} />
-
-            <Divider />
-
-            <section aria-labelledby="pdp-info" className="flex flex-col gap-2">
-              <Heading level={2} id="pdp-info" className="lk-display-4">
-                Product information
-              </Heading>
-              <Text as="p" color="secondary">
-                {product.description || `${product.name} from ${BRAND.name}, ${BRAND.contact.city}.`}
-              </Text>
-              {highlights.length > 0 && !isHoney && (
-                <ul className="mt-2 flex flex-col gap-1.5">
-                  {highlights.map((h) => (
-                    <li key={h} className="flex items-start gap-2">
-                      <CheckCircle2 size={16} className="mt-1 shrink-0 text-honey-deep" aria-hidden />
-                      <Text>{h}</Text>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
           </div>
+        </div>
+
+        <div className="mt-12 grid gap-10 lg:grid-cols-2 lg:gap-12">
+          {isHoney && (
+            <section aria-labelledby="pdp-honey-highlights" className="flex flex-col gap-3">
+              <Heading level={2} id="pdp-honey-highlights" className="lk-display-2">
+                Ways to enjoy it
+              </Heading>
+              <ul className="flex flex-col divide-y divide-border border-y border-border">
+                {(highlights.length ? highlights : HONEY_HIGHLIGHTS).map((highlight) => (
+                  <li key={highlight} className="py-3">
+                    <Text>{highlight}</Text>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section aria-labelledby="pdp-info" className="flex flex-col gap-3">
+            <Heading level={2} id="pdp-info" className="lk-display-2">
+              Product information
+            </Heading>
+            <Text as="p" color="secondary">
+              {product.description || `${product.name} from ${BRAND.name}, ${BRAND.contact.city}.`}
+            </Text>
+            {highlights.length > 0 && !isHoney && (
+              <ul className="flex flex-col divide-y divide-border border-y border-border">
+                {highlights.map((h) => (
+                  <li key={h} className="py-3">
+                    <Text>{h}</Text>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <HelpChoosing context={`I am looking at ${product.name}${size ? ` (${size})` : ""}. ${productUrl}`} />
+          </section>
         </div>
 
         <ReviewsBlock product={product} reviews={reviews} avg={avg} />
@@ -315,23 +301,27 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
         </div>
       </section>
 
-      {/* Sticky mobile bar: appears once the main buttons scroll out of view. Sits above the app's bottom nav. */}
-      {!enquiry && a.purchasable && (
-        <div
-          className={`fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-surface/95 px-4 py-2 shadow-high backdrop-blur-md transition-[transform,opacity] duration-medium ease-standard motion-reduce:transition-none lg:hidden ${
-            showSticky ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
-          }`}
-          inert={!showSticky}
-          data-testid="sticky-atc"
-        >
-          <div className="mx-auto flex max-w-xl items-center gap-3">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <Text size="sm" maxLines={1}>{`${product.name} · ${size}`}</Text>
-              <PriceTag amount={a.price} size="sm" />
-            </div>
-            <Button label={added ? "Added" : "Add to cart"} variant="honey" icon={<ShoppingBag size={16} />} isDisabled={maxQty < 1 || !showSticky} onClick={(e) => add(e)} />
-          </div>
-        </div>
+      {/* Phone buy bar, above the tab bar: the selected pack and price with the main action. */}
+      {(enquiry || a.purchasable) && (
+        <BuyBar
+          testId="sticky-atc"
+          isShown={showSticky}
+          summary={
+            <>
+              <Text size="sm" color="secondary" maxLines={1}>
+                {enquiry ? product.name : `${size}${qty > 1 ? ` × ${qty}` : ""}`}
+              </Text>
+              <PriceTag amount={enquiry ? null : lineTotal} size={enquiry ? "sm" : "lg"} fallback="Price coming soon" />
+            </>
+          }
+          action={
+            enquiry ? (
+              <WhatsAppButton message={waMessage} label="Ask price" variant="honey" size="lg" isFullWidth className="min-h-12" />
+            ) : (
+              <Button label={addLabel} variant="honey" size="lg" width="100%" className="min-h-12" icon={addIcon} isDisabled={maxQty < 1 || !showSticky} onClick={(e) => add(e)} />
+            )
+          }
+        />
       )}
     </>
   );
@@ -378,10 +368,10 @@ function ReviewsBlock({ product, reviews, avg }: { product: Product; reviews: Pr
   const sorted = useMemo(() => reviews.slice(0, 12), [reviews]);
 
   return (
-    <section id="reviews" aria-labelledby="reviews-h" className="mt-14 flex flex-col gap-5">
+    <section id="reviews" aria-labelledby="reviews-h" className="mt-12 flex scroll-mt-20 flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <Heading level={2} id="reviews-h" className="lk-display-4">
+          <Heading level={2} id="reviews-h" className="lk-display-2">
             Reviews
           </Heading>
           {reviews.length > 0 ? (
@@ -393,7 +383,7 @@ function ReviewsBlock({ product, reviews, avg }: { product: Product; reviews: Pr
             <Text color="secondary">No reviews yet. Tried it? Tell others what you think.</Text>
           )}
         </div>
-        {state !== "done" && <Button label={open ? "Close" : "Write a review"} variant="secondary" onClick={() => setOpen((o) => !o)} />}
+        {state !== "done" && <Button label={open ? "Close" : "Write a review"} variant="secondary" className="min-h-12" onClick={() => setOpen((o) => !o)} />}
       </div>
 
       {state === "done" ? (
@@ -412,7 +402,7 @@ function ReviewsBlock({ product, reviews, avg }: { product: Product; reviews: Pr
                     aria-label={`${i} star${i > 1 ? "s" : ""}`}
                     aria-pressed={form.rating === i}
                     onClick={() => setForm((f) => ({ ...f, rating: i }))}
-                    className="flex size-11 items-center justify-center rounded-element hover:bg-muted"
+                    className="flex size-12 items-center justify-center rounded-element hover:bg-muted"
                   >
                     <Star size={22} aria-hidden className={i <= form.rating ? "fill-honey text-honey-deep" : "text-border-control"} />
                   </button>
@@ -427,9 +417,9 @@ function ReviewsBlock({ product, reviews, avg }: { product: Product; reviews: Pr
       )}
 
       {sorted.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-x-8 sm:grid-cols-2">
           {sorted.map((r) => (
-            <li key={r.id} className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4">
+            <li key={r.id} className="flex flex-col gap-2 border-t border-border py-4">
               <span className="flex items-center justify-between gap-2">
                 <Stars value={r.rating} size={14} />
                 <Text size="sm" color="secondary">

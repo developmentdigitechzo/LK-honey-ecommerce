@@ -1,9 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { Product } from "@/types";
@@ -55,15 +52,14 @@ export function WelcomeStrip({ products }: { products: Product[] }) {
 
   if (!shown) return null;
   return (
-    <section aria-label="Welcome back" className="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-6 lg:px-8" data-testid="welcome-strip">
+    <section aria-label="Welcome back" className="mb-6" data-testid="welcome-strip">
       <div className="animate-lk-fade-up flex flex-col gap-4 rounded-container border border-border bg-honey-tint p-4 motion-reduce:animate-none sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
             <Heading level={2}>{shown.first ? `Welcome back, ${shown.first}` : "Welcome back"}</Heading>
             <Text color="secondary">{shown.ranked ? "What other customers order most." : "Your first jar is a good place to start."}</Text>
           </div>
-          <Button label="Shop all" variant="ghost" href="/shop" as={Link} endContent={<ArrowRight className="size-4" />} />
-        </div>
+                  </div>
         <ProductRail label="Suggested for you">
           {shown.items.map((i) => (
             <MiniProductCard key={i.product.id} product={i.product} label={i.label} />

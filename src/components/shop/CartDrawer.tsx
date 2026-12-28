@@ -3,17 +3,17 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowRight, ShoppingBag, Truck } from "lucide-react";
+import { Truck } from "lucide-react";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { useCart } from "@/context/CartContext";
 import { formatINR } from "@/components/brand/PriceTag";
 import { CartLines } from "./CartLines";
+import { EmptyCart } from "./EmptyCart";
 import { useIsMobile } from "./useShop";
 
 /** Free-delivery progress: rendered only when the store has configured a threshold and charges delivery. */
@@ -46,16 +46,7 @@ function CartBody({ onClose }: { onClose: () => void }) {
     );
   }
   if (cart.length === 0) {
-    return (
-      <div className="py-10">
-        <EmptyState
-          icon={<ShoppingBag size={40} />}
-          title="Your cart is empty"
-          description="Pick a honey you love. It will wait here for you."
-          actions={<Button label="Shop honey" variant="primary" href="/shop" as={Link} onClick={onClose} icon={<ArrowRight size={16} />} />}
-        />
-      </div>
-    );
+    return <EmptyCart onNavigate={onClose} />;
   }
   return (
     <div className="flex h-full flex-col gap-4">
@@ -86,11 +77,11 @@ function CartBody({ onClose }: { onClose: () => void }) {
           width="100%"
           href="/checkout"
           as={Link}
+          className="min-h-12"
           onClick={onClose}
           isDisabled={unavailableItems.length > 0}
-          icon={<ArrowRight size={18} />}
         />
-        <Button label="View cart" variant="ghost" width="100%" href="/cart" as={Link} onClick={onClose} />
+        <Button label="View cart" variant="ghost" width="100%" className="min-h-12" href="/cart" as={Link} onClick={onClose} />
       </div>
     </div>
   );
@@ -112,7 +103,7 @@ export const CartDrawer: React.FC = () => {
           <Text size="lg" weight="semibold">
             {title}
           </Text>
-          <Button size="sm" variant="ghost" label="Close" onClick={closeCart} />
+          <Button variant="ghost" label="Close" className="min-h-12" onClick={closeCart} />
         </div>
         <CartBody onClose={closeCart} />
       </BottomSheet>

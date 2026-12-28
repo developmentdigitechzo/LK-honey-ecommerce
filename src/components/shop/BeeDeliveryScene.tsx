@@ -4,7 +4,7 @@ import "./bee-delivery.css";
  * A small illustrated scene that mirrors the real order status:
  *  - New / Processing / Packed : the bee hovers by the hive with the parcel being packed
  *  - Shipped                   : the bee flies the parcel from the hive to the doorstep, on a loop
- *  - Delivered                 : the parcel sits at the door, honey-hexagon confetti, a tick
+ *  - Delivered                 : the parcel sits at the door, a few leaves lift once, a tick on the door
  * Cancelled shows nothing. Purely visual and driven only by `status`: it never claims anything the order
  * data does not say. The caption under it is real text (the SVG is decorative). Reduced motion: a still frame.
  */
@@ -31,38 +31,59 @@ function captionFor(status: string, phase: BeePhase) {
   return { title: "We have your order", sub: "We will start packing it soon." };
 }
 
-function Bee({ withParcel }: { withParcel: boolean }) {
+const INK = "var(--lk-ink)";
+const HONEY = "var(--lk-honey)";
+const HONEY_DEEP = "var(--lk-honey-deep)";
+const KRAFT = "var(--lk-champagne)";
+const KRAFT_EDGE = "var(--lk-rosegold-deep)";
+const PAPER = "var(--color-background-surface)";
+const LEAF = "var(--lk-leaf)";
+
+/** A tied kraft parcel, 24 x 18, with its top edge at y=0. */
+function Parcel() {
   return (
-    <g className="bd-bee-inner">
-      {withParcel && (
-        <g className="bd-parcel">
-          <path d="M-4 7 L-8 24 M4 7 L8 24" stroke="var(--lk-ink, #1c1a17)" strokeWidth="0.8" strokeLinecap="round" fill="none" />
-          <rect x="-11" y="24" width="22" height="16" rx="2" fill="#c99a5b" stroke="#8d6a38" strokeWidth="0.8" />
-          <rect x="-1.6" y="24" width="3.2" height="16" fill="#fff4e0" />
-          <rect x="-11" y="30.4" width="22" height="3.2" fill="#fff4e0" />
-        </g>
-      )}
-      <ellipse className="bd-wing bd-wing-a" cx="-3" cy="-8" rx="9" ry="5" fill="#fff" fillOpacity="0.75" stroke="#d9c7a0" strokeWidth="0.6" />
-      <ellipse className="bd-wing bd-wing-b" cx="4" cy="-8" rx="8" ry="4.5" fill="#fff" fillOpacity="0.6" stroke="#d9c7a0" strokeWidth="0.6" />
-      <clipPath id="bd-body-clip">
-        <ellipse cx="0" cy="0" rx="14" ry="9.5" />
-      </clipPath>
-      <ellipse cx="0" cy="0" rx="14" ry="9.5" fill="var(--lk-honey, #e0a526)" />
-      <g clipPath="url(#bd-body-clip)" fill="#2a1d0a">
-        <rect x="-6" y="-10" width="4.2" height="20" />
-        <rect x="2" y="-10" width="4.2" height="20" />
-      </g>
-      <path d="M-14 0 L-19 1.5 L-14 3 Z" fill="#2a1d0a" />
-      <circle cx="13" cy="-1" r="6.2" fill="#2a1d0a" />
-      <circle cx="15" cy="-2.6" r="1.5" fill="#fff" />
-      <path d="M17 -6 q3 -4 6 -3 M15 -7 q1 -5 5 -6" stroke="#2a1d0a" strokeWidth="0.9" fill="none" strokeLinecap="round" />
+    <g>
+      <rect x="-12" y="0" width="24" height="18" rx="3" fill={KRAFT} stroke={KRAFT_EDGE} strokeWidth="1" />
+      <path d="M0 0 V18 M-12 8 H12" stroke={HONEY_DEEP} strokeWidth="1.4" fill="none" />
+      <path d="M0 0 q-6 -6 -7 -1 q1 3 7 1 q6 2 7 -1 q-1 -5 -7 1" stroke={HONEY_DEEP} strokeWidth="1" fill="none" strokeLinejoin="round" />
     </g>
   );
 }
 
-function Hex({ x, y, r, d }: { x: number; y: number; r: number; d: number }) {
-  const pts = Array.from({ length: 6 }, (_, i) => `${x + r * Math.cos((Math.PI / 3) * i)},${y + r * Math.sin((Math.PI / 3) * i)}`).join(" ");
-  return <polygon className="bd-confetti" points={pts} style={{ animationDelay: `${d}s` }} />;
+function Bee({ withParcel }: { withParcel: boolean }) {
+  return (
+    <g className="bd-bee-inner">
+    <g transform="scale(1.2)">
+      {withParcel && (
+        <g className="bd-parcel">
+          <path d="M-4 7 L-9 24 M4 7 L9 24" stroke={INK} strokeWidth="0.8" strokeLinecap="round" fill="none" />
+          <g transform="translate(0 24)">
+            <Parcel />
+          </g>
+        </g>
+      )}
+      <ellipse className="bd-wing bd-wing-a" cx="-3" cy="-10" rx="6" ry="9" fill={PAPER} fillOpacity="0.9" stroke={KRAFT_EDGE} strokeWidth="0.7" />
+      <ellipse className="bd-wing bd-wing-b" cx="5" cy="-9" rx="5" ry="8" fill={PAPER} fillOpacity="0.8" stroke={KRAFT_EDGE} strokeWidth="0.7" />
+      <ellipse cx="0" cy="0" rx="13" ry="9" fill={HONEY} />
+      <path d="M-5 -8.3 Q-8 0 -5 8.3 M2 -9 Q-1 0 2 9" stroke={INK} strokeWidth="3.4" fill="none" />
+      <path d="M-13 -1 L-18 1 L-13 2.5 Z" fill={INK} />
+      <circle cx="12" cy="-1" r="6" fill={INK} />
+      <circle cx="14" cy="-2.5" r="1.4" fill={PAPER} />
+      <path d="M15 -6 q2 -5 6 -5 M12 -7 q0 -5 3 -7" stroke={INK} strokeWidth="0.9" fill="none" strokeLinecap="round" />
+    </g>
+    </g>
+  );
+}
+
+/** A small leaf, pointing up and to the right from its stalk. */
+const LEAF_PATH = "M0 0 C1 -6 6 -9 11 -9 C10 -3 6 1 0 0 Z";
+
+function Leaf({ x, y, d }: { x: number; y: number; d: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <path className="bd-confetti" d={LEAF_PATH} fill={LEAF} style={{ animationDelay: `${d}s` }} />
+    </g>
+  );
 }
 
 export function BeeDeliveryScene({ status }: { status: string }) {
@@ -71,27 +92,38 @@ export function BeeDeliveryScene({ status }: { status: string }) {
   const cap = captionFor(status, phase);
   return (
     <figure className="lk-bd m-0 flex flex-col items-center gap-2 rounded-container bg-honey-tint px-3 py-4 text-center" data-phase={phase} data-testid="bee-delivery">
-      <svg viewBox="0 0 360 130" role="img" aria-label={cap.title} className="h-auto w-full max-w-md" preserveAspectRatio="xMidYMid meet">
+      <svg viewBox="10 26 344 102" role="img" aria-label={cap.title} className="h-auto w-full max-w-md" preserveAspectRatio="xMidYMid meet">
         <title>{cap.title}</title>
-        {/* sky glow + ground */}
-        <ellipse cx="180" cy="124" rx="170" ry="6" fill="var(--lk-champagne, #d8b77a)" fillOpacity="0.35" />
-        <path d="M40 112 H320" stroke="var(--lk-honey, #e0a526)" strokeWidth="1.5" strokeDasharray="2 6" strokeLinecap="round" />
+        {/* ground and the path from the hive to the door */}
+        <path d="M6 120 Q90 108 180 114 T354 112 V126 H6 Z" fill="var(--lk-leaf-tint)" />
+        <path d="M66 110 Q170 118 262 112" stroke={KRAFT_EDGE} strokeWidth="1.2" strokeDasharray="1 7" strokeLinecap="round" fill="none" />
 
-        {/* hive */}
-        <g transform="translate(34 78)">
-          <ellipse cx="0" cy="34" rx="20" ry="3" fill="#000" fillOpacity="0.08" />
-          <path d="M-18 34 V6 Q-18 -22 0 -26 Q18 -22 18 6 V34 Z" fill="#e7b94c" stroke="#a97a1a" strokeWidth="1" />
-          <path d="M-18 8 H18 M-18 20 H18 M-14 -8 H14" stroke="#a97a1a" strokeWidth="0.9" fill="none" />
-          <ellipse cx="0" cy="22" rx="6" ry="8" fill="#2a1d0a" />
+        {/* wooden bee box on its stand */}
+        <g transform="translate(38 0)" strokeLinejoin="round">
+          <path d="M-15 104 V113 M15 104 V113" stroke={HONEY_DEEP} strokeWidth="3" strokeLinecap="round" />
+          <rect x="-20" y="86" width="40" height="18" rx="2" fill={KRAFT} stroke={KRAFT_EDGE} strokeWidth="1" />
+          <rect x="-20" y="68" width="40" height="18" rx="2" fill={KRAFT} stroke={KRAFT_EDGE} strokeWidth="1" />
+          <path d="M-25 68 L-18 57 H18 L25 68 Z" fill="var(--lk-ink-soft)" />
+          <path d="M-8 77 H8" stroke={HONEY_DEEP} strokeWidth="2" strokeLinecap="round" />
+          <rect x="-11" y="96" width="22" height="3" rx="1.5" fill={INK} />
+        </g>
+        {/* sprigs */}
+        <g fill={LEAF}>
+          <path d={LEAF_PATH} transform="translate(64 112)" />
+          <path d={LEAF_PATH} transform="translate(63 112) scale(-0.8 0.8)" />
+          <path d={LEAF_PATH} transform="translate(345 112) scale(0.9)" />
+          <path d={LEAF_PATH} transform="translate(344 112) scale(-1.1 1.1)" />
         </g>
 
-        {/* house */}
-        <g transform="translate(300 0)">
-          <rect x="-26" y="70" width="52" height="42" fill="#fff4e0" stroke="#c9a96a" strokeWidth="1" />
-          <path d="M-31 70 L0 44 L31 70 Z" fill="#b5651d" stroke="#8a4a14" strokeWidth="1" />
-          <rect x="-7" y="88" width="14" height="24" rx="2" fill="#7a4a1f" />
-          <circle cx="4" cy="101" r="1.2" fill="#f0d27a" />
-          <rect x="-21" y="80" width="9" height="9" fill="#cfe7f3" stroke="#8aa9b8" strokeWidth="0.8" />
+        {/* the house */}
+        <g strokeLinejoin="round">
+          <rect x="262" y="66" width="62" height="47" fill={PAPER} stroke={KRAFT_EDGE} strokeWidth="1" />
+          <path d="M254 68 L293 40 L332 68 Z" fill="var(--lk-ink-soft)" stroke="var(--lk-ink-soft)" strokeWidth="3" />
+          <path d="M269 113 V86 Q269 74 280 74 Q291 74 291 86 V113 Z" fill={HONEY_DEEP} />
+          <circle cx="286" cy="96" r="1.6" fill={KRAFT} />
+          <rect x="299" y="80" width="17" height="15" rx="2" fill="var(--lk-leaf-tint)" stroke={KRAFT_EDGE} strokeWidth="1" />
+          <path d="M307.5 80 V95 M299 87.5 H316" stroke={KRAFT_EDGE} strokeWidth="1" />
+          <path d="M263 113 H297" stroke={KRAFT_EDGE} strokeWidth="3" strokeLinecap="round" />
         </g>
 
         {phase === "pack" && (
@@ -109,24 +141,18 @@ export function BeeDeliveryScene({ status }: { status: string }) {
             <g className="bd-bee bd-bee-rest">
               <Bee withParcel={false} />
             </g>
-            <g transform="translate(263 112)" className="bd-doorparcel">
-              <rect x="-11" y="-16" width="22" height="16" rx="2" fill="#c99a5b" stroke="#8d6a38" strokeWidth="0.8" />
-              <rect x="-1.6" y="-16" width="3.2" height="16" fill="#fff4e0" />
-              <rect x="-11" y="-9.6" width="22" height="3.2" fill="#fff4e0" />
+            <g transform="translate(303 94)" className="bd-doorparcel">
+              <Parcel />
             </g>
-            {/* outer g places it, inner g animates (a CSS transform would override the attribute) */}
-            <g transform="translate(338 34)">
+            <Leaf x={232} y={66} d={0.1} />
+            <Leaf x={250} y={50} d={0.35} />
+            <Leaf x={336} y={60} d={0.55} />
+            {/* drawn last, so nothing covers the tick on the door. Outer g places it, inner g animates. */}
+            <g transform="translate(280 77)">
               <g className="bd-tick">
-                <circle r="11" fill="var(--color-success, #2e7d4f)" />
-                <path d="M-5 0 L-1.5 3.5 L5.5 -4" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <circle r="12" fill="var(--color-success)" stroke={PAPER} strokeWidth="2" />
+                <path d="M-5.5 0 L-1.5 4 L6 -4" stroke={PAPER} strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </g>
-            </g>
-            <g fill="var(--lk-honey, #e0a526)">
-              <Hex x={250} y={70} r={4} d={0} />
-              <Hex x={272} y={62} r={3} d={0.15} />
-              <Hex x={290} y={72} r={4.5} d={0.3} />
-              <Hex x={238} y={84} r={3} d={0.45} />
-              <Hex x={306} y={60} r={3.5} d={0.6} />
             </g>
           </>
         )}
