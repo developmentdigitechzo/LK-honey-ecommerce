@@ -59,7 +59,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         </Link>
         <span className="absolute left-2 top-2 flex flex-wrap gap-1">
           {enquiry ? (
-            <Badge variant="neutral" label="Coming soon" />
+            <Badge variant="neutral" label="On request" />
           ) : a.reason === "out_of_stock" ? (
             <Badge variant="neutral" label="Sold out" />
           ) : product.badge ? (

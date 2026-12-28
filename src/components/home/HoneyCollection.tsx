@@ -16,8 +16,9 @@ function CollectionCard({ product, index }: { product: Product; index: number })
   const image = usableImage(product.image);
   const enquiry = isEnquiryOnly(product);
   const packs = (product.variants?.length ? product.variants : [{ size: product.weight, price: product.price }]).filter((v) => v.size);
-  const first = getAvailability(product);
-  const firstSize = first.variant?.size || product.weight;
+  // the first pack that can be bought, so one sold-out size does not hide the others
+  const firstSize = (packs.find((v) => getAvailability(product, v.size).purchasable) || packs[0])?.size || product.weight;
+  const first = getAvailability(product, product.variants?.length ? firstSize : null);
 
   return (
     <Reveal delay={index * 80} className="h-full">

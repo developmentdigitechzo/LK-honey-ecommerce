@@ -1,4 +1,5 @@
 import type { CustomerDetails, Order } from "@/types";
+import { DELIVERY_PENDING_NOTE } from "./order-views";
 import {
   findConflictingOrder,
   getOrderByRazorpayId,
@@ -92,7 +93,7 @@ function newOrderData(opts: CreateOrderOptions): NewOrder {
     idempotencyKey: opts.idempotencyKey || undefined,
     notes:
       [
-        priced.deliveryPending ? "Delivery charge not configured at checkout: confirm with the customer." : "",
+        priced.deliveryPending ? DELIVERY_PENDING_NOTE : "",
         priced.codFee ? `COD fee ₹${priced.codFee}` : "",
         opts.notes || "",
       ]

@@ -28,7 +28,7 @@ export function TrackOrderClient() {
     const c = contact.trim();
     if (!(c.includes("@") ? isEmail(c) : isIndianMobile(c))) e.contact = "Enter the 10-digit mobile number or email used at checkout.";
     setErrors(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) return setState({ kind: "idle" }); // an old "not found" must not sit beside a field error
     setState({ kind: "loading" });
     const r = await trackOrder(id, c);
     if (r.ok) return setState({ kind: "found", order: r.order });

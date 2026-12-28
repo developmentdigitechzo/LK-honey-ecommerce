@@ -156,6 +156,18 @@ export function HoneyGuide() {
         setOpen(false);
         launcherRef.current?.focus();
       }
+      // On phones the guide is a sheet over a scrim: keep Tab inside it, like the menu and cart.
+      const panel = panelRef.current;
+      if (e.key !== "Tab" || !panel || !window.matchMedia("(max-width: 639px)").matches) return;
+      const stops = panel.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled])");
+      if (!stops.length) return;
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const at = document.activeElement;
+      if (!panel.contains(at) || (e.shiftKey ? at === first || at === panel : at === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

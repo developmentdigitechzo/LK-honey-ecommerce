@@ -82,7 +82,7 @@ export function ContactForm() {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <form data-guide-clear onSubmit={submit} noValidate className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextInput label="Name" size="lg" value={form.name} onChange={set("name")} isRequired autoComplete="name" width="100%" status={errors.name ? { type: "error", message: errors.name } : undefined} />
         <TextInput

@@ -59,6 +59,26 @@ test("CLEAN-03 create-order: tampered expectedTotal -> 409; no Razorpay keys -> 
   }
 });
 
+test("COD order: a total the shopper did not see -> 409 and no order; the right total places it once, even after a price change", async () => {
+  const settings = require("@/lib/store-settings");
+  await settings.updateStoreSettingsInDb({ codEnabled: true });
+  try {
+    const { POST } = require("@/app/api/orders/route");
+    const body = { customer: customer(), items: [{ id: EUC, quantity: 1, weight: "500 g" }], paymentMethod: "Cash on Delivery", idempotencyKey: "test-expected-total-0001" };
+    const stale = await call(POST, req("/api/orders", { body: { ...body, expectedTotal: 1 } }));
+    assert.equal(stale.status, 409);
+    assert.equal(stale.json.code, "total_changed");
+    const placed = await call(POST, req("/api/orders", { body: { ...body, expectedTotal: stale.json.total } }));
+    assert.equal(placed.status, 201, JSON.stringify(placed.json));
+    assert.equal(placed.json.order.deliveryPending, true);
+    const retry = await call(POST, req("/api/orders", { body: { ...body, expectedTotal: 1 } }));
+    assert.equal(retry.json.duplicate, true);
+    assert.equal(retry.json.order.id, placed.json.order.id);
+  } finally {
+    await settings.updateStoreSettingsInDb({ codEnabled: false });
+  }
+});
+
 test("CLEAN-04 COD is refused (403) while codEnabled is false (default)", async () => {
   await require("@/lib/store-settings").updateStoreSettingsInDb({ codEnabled: false });
   const { POST } = require("@/app/api/orders/route");

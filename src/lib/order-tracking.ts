@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import type { Order } from "@/types";
 import { getCourierTrackingUrl } from "./shipping";
-import { splitDelivery } from "./order-views";
+import { isDeliveryPending, splitDelivery } from "./order-views";
 
 /**
  * Public order tracking. A visitor must know BOTH the order id and the phone number or email used on the
@@ -56,6 +56,7 @@ export function toPublicOrderView(o: Order): PublicOrderView {
     items: (o.items || []).map((i) => ({ name: i.name, weight: i.weight, quantity: i.quantity, price: i.price })),
     subtotal: o.subtotal,
     ...splitDelivery(o),
+    ...(isDeliveryPending(o) ? { deliveryPending: true } : {}),
     discount: o.discount,
     totalAmount: o.totalAmount,
     trackingId: o.trackingId,

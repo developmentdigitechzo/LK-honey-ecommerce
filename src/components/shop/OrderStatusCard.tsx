@@ -62,7 +62,7 @@ export function OrderStatusCard({ order, headingLevel = 2, actions }: { order: P
         {[
           ["Subtotal", formatINR(order.subtotal)],
           ...(order.discount > 0 ? [["Discount", `−${formatINR(order.discount)}`]] : []),
-          ["Delivery", order.deliveryCharge > 0 ? formatINR(order.deliveryCharge) : "—"],
+          ["Delivery", order.deliveryCharge > 0 ? formatINR(order.deliveryCharge) : order.deliveryPending ? "To be confirmed" : "Free"],
           ...(order.codFee && order.codFee > 0 ? [["Cash on delivery fee", formatINR(order.codFee)]] : []),
         ].map(([k, v]) => (
           <div key={k} className="flex justify-between">
@@ -80,7 +80,7 @@ export function OrderStatusCard({ order, headingLevel = 2, actions }: { order: P
         ))}
         <div className="flex justify-between">
           <dt>
-            <Text weight="bold">Total</Text>
+            <Text weight="bold">{order.deliveryPending ? "Total before delivery" : "Total"}</Text>
           </dt>
           <dd>
             <Text weight="bold" hasTabularNumbers>

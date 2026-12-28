@@ -149,7 +149,7 @@ export function newAttemptKey(): string {
   }
 }
 
-export function placeCodOrder(body: { customer: CustomerDetails; items: CartLinePayload[]; couponCode?: string; giftNote?: string; idempotencyKey: string }) {
+export function placeCodOrder(body: { customer: CustomerDetails; items: CartLinePayload[]; couponCode?: string; expectedTotal: number; giftNote?: string; idempotencyKey: string }) {
   return call<{ order: { id: string; totalAmount: number; status: OrderStatus } }>("/api/orders", {
     method: "POST",
     body: JSON.stringify({ ...body, paymentMethod: "Cash on Delivery" }),
@@ -167,6 +167,8 @@ export interface PublicOrder {
   items: { name: string; weight?: string; quantity: number; price: number }[];
   subtotal: number;
   deliveryCharge: number;
+  /** Delivery was not priced at checkout: the shop confirms it. */
+  deliveryPending?: boolean;
   codFee?: number;
   discount: number;
   totalAmount: number;

@@ -31,9 +31,9 @@ export function BuyBar({ summary, action, isShown = true, edge = "tabbar", testI
       inert={!isShown}
       data-testid={testId}
     >
-      <div className="mx-auto flex max-w-xl items-center gap-4">
-        <div className="flex min-w-0 flex-1 flex-col">{summary}</div>
-        <div className="w-[52%] max-w-64 shrink-0">{action}</div>
+      <div className="mx-auto flex max-w-xl flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-[min(100%,6.5rem)] flex-1 flex-col">{summary}</div>
+        <div className="min-w-[min(100%,10rem)] flex-1">{action}</div>
       </div>
     </div>
   );

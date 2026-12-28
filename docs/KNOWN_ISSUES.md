@@ -145,3 +145,10 @@ Full report: docs/REVIEW_HERO_2026-12-16.md (in the reviewer worktree branch).
 - Not reproduced: "Illustrative artwork" note covered by the bottom bar at 768 on the nuts story at p=0 (measured on a dev server: note at y 931-948, topmost element is the note).
 - Open (Low): order-drawer toast covers Subtotal/Total rows at 375 (F-F, variant of F-07); cart page calls /api/products 3x per load; bughunt-storefront BH-04/06/07/12 use networkidle and time out by harness design (use load); bughunt-admin U01 harness clicks a non-clickable span.
 - NOT VERIFIED: lint (no ESLint config), axe/keyboard (a11y-basics.mjs not in repo; storefront agent ran an ad-hoc axe: 0 violations on 5 pages at 375 and 1280), live Razorpay/SMTP/WhatsApp, Supabase pooler, real devices, 1920 width.
+
+## Storefront redesign: review + bug hunt (2026-12-28)
+All Critical/High/Medium findings fixed except those below. Open:
+- Phone Back button leaves the page instead of closing an open menu, search or cart sheet (Low).
+- At 200% browser text size the phone hero headline runs under the header and tab labels crowd (Low; buy bar and pack picker now wrap).
+- Jar artwork prints "Net Wt. 1200g", a licence number and a nutrition table; packs sold are 500 g and 1 kg. Labelled "Illustrative image"; needs client photos before launch.
+- Benefit wording needs the client's FSSAI adviser before launch.

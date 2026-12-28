@@ -11,6 +11,10 @@ export function splitDelivery(o: Pick<Order, "deliveryCharge" | "notes">): { del
 }
 
 /** What a customer may see about their own order: no payment-gateway ids, internal notes or review flags. */
+/** Note written on the order when checkout could not price delivery (settings mode "pending"). */
+export const DELIVERY_PENDING_NOTE = "Delivery charge not configured at checkout: confirm with the customer.";
+export const isDeliveryPending = (o: Order) => !(o.deliveryCharge > 0) && (o.notes || "").includes(DELIVERY_PENDING_NOTE);
+
 export function toCustomerOrderView(o: Order): CustomerOrderView {
   return {
     id: o.id,
@@ -20,6 +24,7 @@ export function toCustomerOrderView(o: Order): CustomerOrderView {
     items: o.items,
     subtotal: o.subtotal,
     ...splitDelivery(o),
+    ...(isDeliveryPending(o) ? { deliveryPending: true } : {}),
     discount: o.discount,
     totalAmount: o.totalAmount,
     paymentMethod: o.paymentMethod,

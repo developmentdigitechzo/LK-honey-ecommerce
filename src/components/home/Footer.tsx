@@ -53,17 +53,17 @@ export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } =
                 <ul className="m-0 grid max-w-sm list-none grid-cols-3 gap-2 p-0">
                   <li>
                     <a href={`tel:${contact.phoneE164}`} aria-label={`Call ${contact.phoneDisplay}`} className={CONTACT_LINK}>
-                      <Phone aria-hidden="true" className="size-4" /> Call
+                      <Phone aria-hidden="true" className="size-4 shrink-0" /> Call
                     </a>
                   </li>
                   <li>
                     <a href={whatsappLink(`Hi ${BRAND.shortName}, I have a question.`)} target="_blank" rel="noopener noreferrer" className={CONTACT_LINK}>
-                      <MessageCircle aria-hidden="true" className="size-4" /> WhatsApp
+                      <MessageCircle aria-hidden="true" className="size-4 shrink-0" /> WhatsApp
                     </a>
                   </li>
                   <li>
                     <a href={`mailto:${contact.email}`} aria-label={`Email ${contact.email}`} className={CONTACT_LINK}>
-                      <Mail aria-hidden="true" className="size-4" /> Email
+                      <Mail aria-hidden="true" className="size-4 shrink-0" /> Email
                     </a>
                   </li>
                 </ul>

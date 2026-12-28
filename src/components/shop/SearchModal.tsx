@@ -94,7 +94,7 @@ export const SearchModal: React.FC = () => {
           ) : results.length === 0 ? (
             <EmptyState
               isCompact
-              title={query.trim() ? `No results for “${query.trim()}”` : "No products listed yet"}
+              title={query.trim() ? `No results for “${query.trim().length > 40 ? `${query.trim().slice(0, 40)}…` : query.trim()}”` : "No products listed yet"}
               description="We don't have that listed. Ask us on WhatsApp."
               actions={
                 <Button

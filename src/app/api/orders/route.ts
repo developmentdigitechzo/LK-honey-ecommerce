@@ -205,6 +205,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, duplicate: true, order: toCustomerOrderView(earlier) }, { status: 200 });
     }
 
+    // The shopper must have seen this total: say "prices changed" instead of quietly placing a dearer order.
+    // Checked after the duplicate lookup, so a retry of an order that already went through still gets that order.
+    const expected = Number(body.expectedTotal);
+    if (body.expectedTotal !== undefined && (!Number.isFinite(expected) || Math.round(expected * 100) !== Math.round(priced.total * 100))) {
+      return NextResponse.json(
+        { success: false, code: "total_changed", error: `Prices were updated. The new total is ₹${priced.total}. Please review your cart and try again.`, total: priced.total },
+        { status: 409 }
+      );
+    }
+
     // Unpaid COD orders cost real stock: at most 3 open ones per phone number.
     if ((await countOpenUnpaidCodOrders(details.customer.phone)) >= MAX_OPEN_COD_PER_PHONE) {
       return NextResponse.json(

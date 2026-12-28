@@ -363,7 +363,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const max = lineMaxFor(current, product, size);
       const add = Math.max(0, Math.min(Math.floor(quantity) || 1, max - have));
       if (add <= 0) {
-        showToast("Limit reached", `You already have the most we can send of ${product.name} ${size}.`, undefined, "info");
+        showToast("Limit reached", "Your cart has the most we can send.", undefined, "info");
         return false;
       }
 
@@ -561,7 +561,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const totalItems = useMemo(() => cart.reduce((s, i) => s + i.quantity, 0), [cart]);
   const subtotal = useMemo(
-    () => Math.round(cart.reduce((s, i) => s + getItemUnitPrice(i) * i.quantity, 0) * 100) / 100,
+    () => Math.round(
+        cart
+          // lines that cannot be bought are flagged in the cart and are not part of what the shopper pays
+          .filter((i) => getAvailability(i.product, sizeOf(i) || null).purchasable)
+          .reduce((s, i) => s + getItemUnitPrice(i) * i.quantity, 0) * 100
+      ) / 100,
     [cart, getItemUnitPrice]
   );
   const shippingInfo = useMemo(

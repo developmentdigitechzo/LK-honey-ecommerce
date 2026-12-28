@@ -167,6 +167,8 @@ export interface Order {
 
 /** What a signed-in customer sees about their own order (GET /api/orders?mine=1). */
 export interface CustomerOrderView {
+  /** Delivery was not priced at checkout: the shop confirms it. */
+  deliveryPending?: boolean;
   id: string;
   date: string;
   createdAt: number;

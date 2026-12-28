@@ -21,7 +21,7 @@ export function PackSizeHelper({ product, value, onChange }: { product: Product;
       <Text weight="semibold" size="sm" id={`pick-size-${product.id}`}>
         Pick the right size
       </Text>
-      <div role="radiogroup" aria-label={`Pack size for ${product.name}`} className="grid grid-cols-2 gap-2">
+      <div role="radiogroup" aria-label={`Pack size for ${product.name}`} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
         {rows.map((r) => {
           const selected = r.size === value;
           return (
@@ -37,7 +37,7 @@ export function PackSizeHelper({ product, value, onChange }: { product: Product;
             >
               <span className="flex w-full flex-wrap items-baseline justify-between gap-x-2">
                 <span className="text-base font-semibold">{r.size}</span>
-                <span className="text-base font-semibold tabular-nums">{formatINR(r.price)}</span>
+                <span className="whitespace-nowrap text-base font-semibold tabular-nums">{formatINR(r.price)}</span>
               </span>
               <span className="text-sm tabular-nums opacity-80">{`${formatINR(r.per100)} per 100 g`}</span>
               {best?.size === r.size && <span className="text-sm font-semibold">Lowest per 100 g</span>}

@@ -65,6 +65,7 @@ const EMPTY: Form = { fullName: "", phone: "", email: "", address: "", city: "",
 function validate(f: Form): Errors {
   const e: Errors = {};
   if (!f.fullName.trim()) e.fullName = "Enter your full name.";
+  else if (f.fullName.trim().length > 150) e.fullName = "Please use a shorter name.";
   if (!isIndianMobile(f.phone)) e.phone = "Enter a valid 10-digit mobile number.";
   if (!isEmail(f.email)) e.email = "Enter a valid email address.";
   if (f.address.trim().length < 5) e.address = "Enter your house number, street and area.";
@@ -490,7 +491,7 @@ export function CheckoutClient() {
     try {
       if (method === "cod") {
         setPay({ kind: "busy", step: "Placing your order…" });
-        const r = await placeCodOrder({ customer: c, items, couponCode: coupon || undefined, giftNote: note || undefined, idempotencyKey: attempt.current.key });
+        const r = await placeCodOrder({ customer: c, items, couponCode: coupon || undefined, expectedTotal: quote.total, giftNote: note || undefined, idempotencyKey: attempt.current.key });
         if (!r.ok) {
           explain(r);
           return;

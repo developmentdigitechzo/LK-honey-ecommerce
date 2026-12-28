@@ -44,7 +44,7 @@ const SORTS: { value: SortKey; label: string }[] = [
 const AVAIL: { value: AvailabilityKey; label: string }[] = [
   { value: "all", label: "All" },
   { value: "in-stock", label: "Available now" },
-  { value: "coming-soon", label: "Coming soon" },
+  { value: "coming-soon", label: "On request" },
 ];
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -223,7 +223,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
             />
           </div>
         ) : (
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-5 xl:grid-cols-3 2xl:grid-cols-4" data-testid="product-grid">
+          <ul data-guide-clear className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-5 xl:grid-cols-3 2xl:grid-cols-4" data-testid="product-grid">
             {results.map((p, i) => (
               <li key={p.id} className="min-w-0">
                 <ProductCard product={p} priority={i < 2} />
