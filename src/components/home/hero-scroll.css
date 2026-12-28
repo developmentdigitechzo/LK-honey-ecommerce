@@ -1,6 +1,6 @@
 /*
- * Scroll-driven hero: a bee flies in and lands on a honeycomb, honey drips and
- * pours into a jar, the jar fills, and its gold lid settles back on.
+ * Scroll-driven hero: a bee flies in, honey pours into a jar, the jar fills,
+ * and its gold lid settles back on.
  *
  * One number drives everything: --p (0 to 1) is written by HeroScroll.tsx as the
  * pinned section scrolls. Every layer reads it through the phase variables below,
@@ -16,7 +16,6 @@
   --t-bee: clamp(0, calc(var(--p) / 0.3), 1);
   --e-bee: calc(var(--t-bee) * var(--t-bee) * (3 - 2 * var(--t-bee)));
   --t-land: clamp(0, calc((var(--p) - 0.28) / 0.05), 1);
-  --t-comb: clamp(0, calc((var(--p) - 0.34) / 0.1), 1);
   --t-drop: clamp(0, calc((var(--p) - 0.36) / 0.1), 1);
   --t-pour: clamp(0, calc((var(--p) - 0.44) / 0.14), 1);
   --t-fill: clamp(0, calc((var(--p) - 0.5) / 0.34), 1);
@@ -58,7 +57,7 @@
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(180deg, rgb(255 248 239 / 0.82) 0%, rgb(255 248 239 / 0.55) 34%, rgb(255 248 239 / 0) 62%);
+  background: none;
 }
 .lk-hs-pollen {
   position: absolute;
@@ -74,23 +73,9 @@
   opacity: 0.85;
   animation: lk-hs-drift 22s ease-in-out infinite alternate;
 }
-.lk-hs-leaves {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  width: min(72vw, 1100px);
-  pointer-events: none;
-  transform: translate(calc(var(--p) * -3%), calc(var(--p) * -4%));
-}
-.lk-hs-leaves img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 /* ---- art box: a fixed 6:7 canvas; every layer is positioned in % of it ---- */
 .lk-hs-art {
+  --lk-hs-art-shift-x: 15%;
   position: absolute;
   z-index: 3;
   right: clamp(8px, 3vw, 90px);
@@ -114,33 +99,11 @@
   position: absolute;
 }
 
-/* honeycomb: hangs at the top; the dripping variant fades in once the bee lands */
-.lk-hs-comb {
-  left: 33%;
-  top: 0;
-  width: 64%;
-  animation: lk-hs-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.lk-hs-comb img {
-  width: 100%;
-  height: auto;
-}
-.lk-hs-comb-drip {
-  left: 33%;
-  top: 0;
-  width: 64%;
-  opacity: var(--t-comb);
-}
-.lk-hs-comb-drip img {
-  width: 100%;
-  height: auto;
-}
-
 /* bee: the wrapper spans the art box so translate % is relative to it */
 .lk-hs-bee {
   inset: 0;
   transform: translate(
-    calc(var(--bee-x0) + var(--e-bee) * (57.5% - var(--bee-x0))),
+    calc(var(--bee-x0) + var(--e-bee) * (57.5% - var(--bee-x0)) + var(--lk-hs-art-shift-x)),
     calc(58% - var(--e-bee) * 59.4%)
   );
   will-change: transform;
@@ -149,7 +112,7 @@
 @supports (width: calc(sin(1rad) * 1px)) {
   .lk-hs-bee {
     transform: translate(
-      calc(var(--bee-x0) + var(--e-bee) * (57.5% - var(--bee-x0))),
+      calc(var(--bee-x0) + var(--e-bee) * (57.5% - var(--bee-x0)) + var(--lk-hs-art-shift-x)),
       calc(58% - var(--e-bee) * 59.4% + sin(calc(var(--t-bee) * 9.4rad)) * 2.4%)
     );
   }
@@ -178,7 +141,7 @@
   animation-name: lk-hs-wing-c;
 }
 .lk-hs-bee-landed {
-  left: 60%;
+  left: calc(60% + var(--lk-hs-art-shift-x));
   top: 0;
   width: 16%;
   opacity: var(--t-land);
@@ -191,12 +154,12 @@
 /* honey: one drop, then a thread that pours down to the jar mouth */
 .lk-hs-drop-track {
   inset: 0;
-  transform: translateY(calc(var(--t-drop) * 17%));
+  transform: translate(var(--lk-hs-art-shift-x), calc(var(--t-drop) * 17%));
   opacity: calc(clamp(0, calc(var(--t-drop) * 10), 1) * (1 - clamp(0, calc((var(--t-drop) - 0.88) * 8), 1)));
 }
 .lk-hs-drop-track img {
   position: absolute;
-  left: calc(54.8% - 2.2%);
+  left: calc(48.3% - 2.2%);
   top: 33%;
   width: 4.4%;
   height: auto;
@@ -204,7 +167,7 @@
   transform-origin: top center;
 }
 .lk-hs-stream {
-  left: calc(54.8% - 3.2%);
+  left: calc(48.3% - 3.2% + var(--lk-hs-art-shift-x));
   top: 33.5%;
   width: 6.4%;
   height: 19%;
@@ -216,7 +179,7 @@
   object-fit: fill;
 }
 .lk-hs-pool {
-  left: calc(56% - 8%);
+  left: calc(49.5% - 8% + var(--lk-hs-art-shift-x));
   top: calc(51.4% - 2.4%);
   width: 16%;
   opacity: calc(clamp(0, calc((var(--t-pour) - 0.7) * 3.4), 1) * (1 - var(--t-poolout)));
@@ -231,11 +194,23 @@
 
 /* jar: empty glass body, the full body is revealed bottom-up, lid rides on top */
 .lk-hs-jar {
-  left: 31%;
+  left: calc(25% + var(--lk-hs-art-shift-x));
   bottom: 0;
-  width: 50%;
+  width: 48%;
   aspect-ratio: 1086 / 1448;
   animation: lk-hs-in 0.9s 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lk-hs-jar-link {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.lk-hs-jar-link:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+  border-radius: 18%;
 }
 .lk-hs-jar img {
   position: absolute;
@@ -260,7 +235,7 @@
 }
 .lk-hs-lid img {
   left: 17.59%;
-  top: 2.07%;
+  top: 5.7%;
   width: 64.8%;
   height: auto;
   transform: rotate(calc((1 - var(--e-lid)) * -16deg));
@@ -278,6 +253,25 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 1.25rem;
+}
+.lk-home-hero-kicker {
+  font-family: var(--font-playfair), "Cormorant Garamond", Georgia, serif;
+  font-size: 1rem;
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+.lk-hs-copy .lk-home-hero-title {
+  color: #fff8ef;
+  font-family: var(--font-playfair), "Cormorant Garamond", Georgia, serif;
+}
+.lk-hs-copy .lk-home-hero-title em {
+  color: var(--lk-honey);
+}
+.lk-hs-copy .lk-home-hero-body {
+  color: #fff8ef;
+}
+.lk-hs-copy .lk-home-hero-whatsapp {
+  color: #fff8ef;
 }
 .lk-hs-hint {
   position: absolute;
@@ -379,6 +373,65 @@
   }
 }
 
+/* Desktop: keep the copy and artwork in separate columns with a consistent gap. */
+@media (min-width: 1024px) {
+  .lk-hs {
+    --lk-hs-gutter: max(20px, calc((100vw - 80rem) / 2 + 2rem));
+  }
+
+  .lk-hs-copy {
+    left: var(--lk-hs-gutter);
+  }
+
+  .lk-hs-art {
+    right: var(--lk-hs-gutter);
+    height: min(
+      calc(98svh - 64px),
+      1000px,
+      calc((100vw - var(--lk-hs-gutter) - min(35rem, 46vw) - var(--lk-hs-gutter) - 2rem) * 7 / 6)
+    );
+  }
+
+  .lk-hs-bee {
+    --bee-land-x: 51.5%;
+    transform: translate(
+      calc(var(--bee-x0) + var(--e-bee) * (51.5% - var(--bee-x0)) + var(--lk-hs-art-shift-x)),
+      calc(58% - var(--e-bee) * 59.4%)
+    );
+  }
+
+  .lk-hs-bee-landed {
+    left: calc(54% + var(--lk-hs-art-shift-x));
+  }
+
+  .lk-hs-drop-track img {
+    left: calc(49.8% - 2.2%);
+  }
+
+  .lk-hs-stream {
+    left: calc(49.8% - 3.2% + var(--lk-hs-art-shift-x));
+  }
+
+  .lk-hs-pool {
+    left: calc(51% - 8% + var(--lk-hs-art-shift-x));
+  }
+
+  .lk-hs-jar {
+    bottom: 3.5%;
+  }
+}
+
+@supports (width: calc(sin(1rad) * 1px)) {
+  @media (min-width: 1024px) {
+    .lk-hs-bee {
+      transform: translate(
+        calc(var(--bee-x0) + var(--e-bee) * (51.5% - var(--bee-x0)) + var(--lk-hs-art-shift-x)),
+        calc(58% - var(--e-bee) * 59.4% + sin(calc(var(--t-bee) * 9.4rad)) * 2.4%)
+      );
+    }
+  }
+}
+
 /* ---- phones and tablets (the bottom tab bar shows below 1024px): copy on top, art below ---- */
 @media (max-width: 1023px) {
   .lk-hs {
@@ -387,7 +440,7 @@
     --copy-h: 410px;
   }
   .lk-hs-veil {
-    background: linear-gradient(180deg, rgb(255 248 239 / 0.9) 0%, rgb(255 248 239 / 0.7) 36%, rgb(255 248 239 / 0) 58%);
+    background: none;
   }
   .lk-hs-art {
     right: auto;
@@ -468,56 +521,6 @@
   }
 }
 
-/* ---- natural finish (visual only: never touches --p, phases, pinning or transforms) ----
- * Real-photo cues: warm window light from the upper left, film grain, soft contact
- * shadows so the jar and comb sit IN the scene instead of floating on it, and quieter
- * pollen so there are no fake-looking blurred blobs. */
-.lk-hs-stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 70% 60% at 12% 8%, rgb(255 236 190 / 0.5), transparent 60%),
-    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgb(120 70 15 / 0.16) 100%);
-}
-.lk-hs-stage::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  opacity: 0.2;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-.lk-hs-pollen img {
-  opacity: 0.4;
-}
-.lk-hs-jar::before {
-  content: "";
-  position: absolute;
-  left: -6%;
-  right: -6%;
-  bottom: -2.2%;
-  height: 7%;
-  z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgb(70 38 8 / 0.5), rgb(70 38 8 / 0.18) 55%, transparent 72%);
-  filter: blur(7px);
-}
-.lk-hs-jar {
-  filter: drop-shadow(0 16px 20px rgb(90 50 10 / 0.22));
-}
-.lk-hs-comb img,
-.lk-hs-comb-drip img {
-  filter: drop-shadow(0 18px 22px rgb(100 55 10 / 0.25));
-}
-.lk-hs-leaves img {
-  filter: drop-shadow(0 10px 18px rgb(60 40 10 / 0.18));
-}
-
 /* ---- reduced motion and no-JS: final composed frame, no pinning ---- */
 @media (prefers-reduced-motion: reduce) {
   .lk-hs {
@@ -530,7 +533,6 @@
   .lk-hs-bg {
     transform: none;
   }
-  .lk-hs-comb,
   .lk-hs-jar,
   .lk-hs-pollen img,
   .lk-hs-bee-fly img,

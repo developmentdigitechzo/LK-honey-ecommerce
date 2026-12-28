@@ -2,6 +2,7 @@
 
 import "./hero-scroll.css";
 import { useEffect, useRef, type ReactNode } from "react";
+import Link from "next/link";
 
 const IMG = "/images/hero";
 
@@ -80,9 +81,9 @@ export function HeroScroll({ children, alt }: { children: ReactNode; alt: string
       </noscript>
       <div className="lk-hs-stage">
         <picture>
-          <source media="(min-width: 768px)" srcSet={`${IMG}/bg-desktop.webp`} />
+          <source media="(min-width: 768px)" srcSet={`${IMG}/bg-desktop.webp?v=20261224-1520`} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`${IMG}/bg-mobile.webp`} alt="" className="lk-hs-bg" width={900} height={1597} fetchPriority="high" decoding="async" />
+          <img src={`${IMG}/bg-mobile.webp?v=20261224-1520`} alt="" className="lk-hs-bg" width={900} height={1597} fetchPriority="high" decoding="async" />
         </picture>
         <div className="lk-hs-veil" aria-hidden="true" />
 
@@ -90,24 +91,14 @@ export function HeroScroll({ children, alt }: { children: ReactNode; alt: string
         <div className="lk-hs-pollen" aria-hidden="true">
           <img src={`${IMG}/pollen.webp`} alt="" width={1000} height={1000} loading="lazy" decoding="async" />
         </div>
-        <div className="lk-hs-leaves max-md:hidden" aria-hidden="true">
-          <img src={`${IMG}/leaves.webp`} alt="" width={1300} height={732} loading="lazy" decoding="async" />
-        </div>
-
-        <div className="lk-hs-art" role="img" aria-label={alt}>
-          <div className="lk-hs-comb">
-            <img src={`${IMG}/honeycomb.webp`} alt="" width={1100} height={733} decoding="async" />
-          </div>
-          <div className="lk-hs-comb-drip">
-            <img src={`${IMG}/honeycomb-drip.webp`} alt="" width={1100} height={733} loading="lazy" decoding="async" />
-          </div>
-
+        <div className="lk-hs-art" role="group" aria-label={alt}>
           <div className="lk-hs-jar">
             <img className="lk-hs-jar-body" src={`${IMG}/jar-body-empty.webp`} alt="" width={640} height={853} decoding="async" />
             <img className="lk-hs-jar-full" src={`${IMG}/jar-body-full.webp`} alt="" width={640} height={853} loading="lazy" decoding="async" />
             <div className="lk-hs-lid">
               <img src={`${IMG}/jar-lid.webp`} alt="" width={520} height={102} decoding="async" />
             </div>
+            <Link href="/shop" className="lk-hs-jar-link" aria-label="Shop honey" />
           </div>
 
           <div className="lk-hs-stream">

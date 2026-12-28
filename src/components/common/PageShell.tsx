@@ -17,9 +17,9 @@ export function PageShell({ children, className = "" }: { children: ReactNode; c
 }
 
 /** Compact page title band (eyebrow, serif title, one line), with a faint honeycomb texture. */
-export function PageIntro({ eyebrow, title, subtitle, children }: { eyebrow?: string; title: string; subtitle?: ReactNode; children?: ReactNode }) {
+export function PageIntro({ eyebrow, title, subtitle, children, className = "" }: { eyebrow?: string; title: string; subtitle?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <section className="relative overflow-hidden border-b border-border bg-honey-tint">
+    <section className={`relative overflow-hidden border-b border-border bg-honey-tint ${className}`}>
       <HoneycombPattern className="text-champagne/30 [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
       <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-10 sm:px-6 md:py-14 lg:px-8">
         {eyebrow && <span className="lk-eyebrow text-honey-deep">{eyebrow}</span>}

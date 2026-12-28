@@ -92,7 +92,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const pairs = pairsFor(product, all.map((p) => withUsableImages(p)), 4);
 
   return (
-    <div className="flex min-h-screen flex-col bg-body">
+    <div className="flex min-h-screen flex-col bg-[var(--color-background-green)]">
       <AnnouncementBar />
       <Header />
       <main className="flex-1">

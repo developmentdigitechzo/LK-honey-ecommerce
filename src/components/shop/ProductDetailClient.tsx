@@ -50,6 +50,12 @@ export interface ProductDetailClientProps {
   productUrl: string;
 }
 
+const HONEY_HIGHLIGHTS = [
+  "Naturally sweet and easy to add to everyday favourites.",
+  "Enjoy on toast, yoghurt, porridge, or breakfast bowls.",
+  "Stir into drinks or use in dressings, marinades, and baking.",
+];
+
 function deliveryLine(settings: Record<string, any> | null): string {
   if (!settings) return "Delivery charges shown at checkout.";
   const est = String(settings.deliveryEstimate || "").trim();
@@ -79,6 +85,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
   const lineTotal = a.price * qty;
   const variantIndex = a.variant?.imageIndex ?? 0;
   const images = product.images?.length ? product.images : [product.image];
+  const isHoney = product.categorySlug === "honey";
 
   useEffect(() => {
     setQty((q) => Math.max(1, Math.min(q, maxQty || 1)));
@@ -152,7 +159,24 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
         </Breadcrumbs>
 
         <div className="mt-4 grid gap-6 lg:grid-cols-2 lg:gap-12">
-          <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
+          <div className="flex flex-col gap-5">
+            <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
+            {isHoney && (
+              <section aria-labelledby="pdp-honey-highlights" className="rounded-container border border-border bg-surface p-5 sm:p-6">
+                <Heading level={2} id="pdp-honey-highlights" className="lk-display-4">
+                  Why you'll enjoy honey
+                </Heading>
+                <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+                  {(highlights.length ? highlights : HONEY_HIGHLIGHTS).map((highlight) => (
+                    <li key={highlight} className="flex items-start gap-2.5 rounded-element bg-cream p-3">
+                      <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-honey-deep" aria-hidden />
+                      <Text size="sm" color="secondary">{highlight}</Text>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
 
           <div className="flex flex-col gap-5" data-testid="pdp-buy">
             <div className="flex items-start justify-between gap-3">
@@ -269,7 +293,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
               <Text as="p" color="secondary">
                 {product.description || `${product.name} from ${BRAND.name}, ${BRAND.contact.city}.`}
               </Text>
-              {highlights.length > 0 && (
+              {highlights.length > 0 && !isHoney && (
                 <ul className="mt-2 flex flex-col gap-1.5">
                   {highlights.map((h) => (
                     <li key={h} className="flex items-start gap-2">

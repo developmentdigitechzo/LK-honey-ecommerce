@@ -99,8 +99,8 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
       <div className="lk-ns-stage">
         {/* eslint-disable @next/next/no-img-element */}
         <picture>
-          <source media="(min-width: 768px)" srcSet={`${IMG}/bg-desktop.webp`} />
-          <img src={`${IMG}/bg-mobile.webp`} alt="" className="lk-ns-bg" width={900} height={1599} loading="lazy" decoding="async" />
+          <source media="(min-width: 768px)" srcSet={`${IMG}/bg-desktop.webp?v=20261224-1307`} />
+          <img src={`${IMG}/bg-mobile.webp?v=20261224-1307`} alt="" className="lk-ns-bg" width={900} height={1599} loading="lazy" decoding="async" />
         </picture>
         <div className="lk-ns-veil" aria-hidden="true" />
 

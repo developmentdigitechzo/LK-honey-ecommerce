@@ -34,9 +34,9 @@ export default function ContactPage() {
   const { contact } = BRAND;
   return (
     <PageShell>
-      <PageIntro eyebrow="Contact" title="We'd love to hear from you" subtitle="Orders, questions, gifts or feedback. WhatsApp is the quickest way to reach us." />
+      <PageIntro eyebrow="Contact" title="We'd love to hear from you" subtitle="Orders, questions, gifts or feedback. WhatsApp is the quickest way to reach us." className="!bg-[var(--color-background-green)]" />
 
-      <Section tone="cream" space="lg" aria-label="Contact details and form">
+      <Section tone="cream" space="lg" className="!bg-[var(--color-background-green)]" aria-label="Contact details and form">
         <div className="grid gap-10 lg:grid-cols-12">
           <div className="flex flex-col gap-4 lg:col-span-5">
             <ul className="m-0 flex list-none flex-col gap-3 p-0">

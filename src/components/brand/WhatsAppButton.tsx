@@ -23,6 +23,7 @@ export interface WhatsAppButtonProps {
   /** Stretch to container width (mobile CTAs). */
   isFullWidth?: boolean;
   tooltip?: string;
+  className?: string;
 }
 
 /**
@@ -40,6 +41,7 @@ export function WhatsAppButton({
   isIconOnly = false,
   isFullWidth = false,
   tooltip,
+  className,
 }: WhatsAppButtonProps) {
   return (
     <Button
@@ -53,6 +55,7 @@ export function WhatsAppButton({
       isIconOnly={isIconOnly}
       width={isFullWidth ? "100%" : undefined}
       tooltip={tooltip ?? (isIconOnly ? label : undefined)}
+      className={className}
     />
   );
 }

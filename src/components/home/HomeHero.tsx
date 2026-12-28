@@ -2,8 +2,8 @@ import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { Button } from "@astryxdesign/core/Button";
 import { Logo, WhatsAppButton } from "@/components/brand";
+import { Button } from "@astryxdesign/core/Button";
 import { BRAND } from "@/config/brand";
 import { HoneycombPattern } from "./HoneycombPattern";
 import { HeroScroll } from "./HeroScroll";
@@ -24,29 +24,29 @@ export function HomeHero({ desktopImage, mobileImage }: HomeHeroProps) {
   const mobile = mobileImage || desktopImage;
   const copy = (
     <>
-      <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/80 py-1 pl-1 pr-3 text-xs font-semibold uppercase tracking-widest text-honey-deep">
+      <span className="lk-home-hero-kicker inline-flex items-center gap-2 rounded-full border border-border bg-surface/80 py-1 pl-1 pr-3 text-xs font-semibold text-honey-deep">
         <Logo size="xs" />
         {BRAND.contact.city}, {BRAND.contact.state}
       </span>
       <h1
         id="home-hero-title"
-        className="m-0 font-serif text-5xl font-semibold leading-[0.95] tracking-[-0.015em] text-ink sm:text-7xl lg:text-[clamp(4rem,7vw,5.75rem)]"
+        className="lk-home-hero-title m-0 font-serif text-5xl font-semibold leading-[0.95] tracking-[-0.015em] text-ink sm:text-7xl lg:text-[clamp(4rem,7vw,5.75rem)]"
       >
         <span className="block">Honey, the way</span>
         <span className="block">
           it <em className="font-serif font-semibold italic text-honey-deep">should</em> taste.
         </span>
       </h1>
-      <p className="m-0 max-w-md text-base leading-relaxed text-secondary sm:text-lg">
+      <p className="lk-home-hero-body m-0 max-w-md text-base leading-relaxed text-secondary sm:text-lg">
         Eucalyptus, Wild Forest and Kashmir Saffron honey, packed in {BRAND.contact.city} and sent to your door.
       </p>
       <div className="flex w-full flex-row flex-wrap gap-3 pt-1 sm:w-auto [&>*]:shrink-0">
         <Button label="Shop honey" variant="honey" size="lg" href="/shop" as={Link} endContent={<ArrowRight className="size-4" />} />
         <span className="sm:hidden">
-          <WhatsAppButton label="WhatsApp" variant="secondary" size="lg" message={`Hi ${BRAND.shortName}, I'd like to order honey.`} />
+          <WhatsAppButton label="WhatsApp" variant="secondary" size="lg" className="lk-home-hero-whatsapp" message={`Hi ${BRAND.shortName}, I'd like to order honey.`} />
         </span>
         <span className="max-sm:hidden">
-          <WhatsAppButton label="Order on WhatsApp" variant="secondary" size="lg" message={`Hi ${BRAND.shortName}, I'd like to order honey.`} />
+          <WhatsAppButton label="Order on WhatsApp" variant="secondary" size="lg" className="lk-home-hero-whatsapp" message={`Hi ${BRAND.shortName}, I'd like to order honey.`} />
         </span>
       </div>
     </>

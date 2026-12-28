@@ -34,20 +34,22 @@ export default async function ShopPage() {
   const products = rawProducts.map((p) => withUsableImages(p));
   return (
     <StorePage>
-      <WelcomeStrip products={products} />
-      <PageContainer>
-        <header className="mb-6 flex flex-col gap-1">
-          <Text size="sm" weight="semibold" color="accent">
-            {BRAND.name}
-          </Text>
-          <Heading level={1} className="lk-display-2">Shop</Heading>
-        </header>
-        <ShopCatalog
-          products={products}
-          categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
-          basePath="/shop"
-        />
-      </PageContainer>
+      <div className="min-h-screen bg-[var(--color-background-green)]">
+        <WelcomeStrip products={products} />
+        <PageContainer>
+          <header className="mb-6 flex flex-col gap-1">
+            <Text size="sm" weight="semibold" color="accent">
+              {BRAND.name}
+            </Text>
+            <Heading level={1} className="lk-display-2">Shop</Heading>
+          </header>
+          <ShopCatalog
+            products={products}
+            categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
+            basePath="/shop"
+          />
+        </PageContainer>
+      </div>
     </StorePage>
   );
 }

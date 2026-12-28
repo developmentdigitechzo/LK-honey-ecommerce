@@ -36,12 +36,12 @@ function isActive(pathname: string, href: string) {
 }
 
 /** Wishlist heart with a count; visible on phones too (it used to be reachable only from the menu). */
-function WishlistLink() {
+function WishlistLink({ light = false }: { light?: boolean }) {
   const { wishlistCount, isHydrated } = useCart();
   const n = isHydrated ? wishlistCount : 0;
   return (
     <span className="relative inline-flex">
-      <IconButton label={n > 0 ? `Wishlist, ${n} saved` : "Wishlist"} tooltip="Wishlist" variant="ghost" href="/wishlist" as={Link} icon={<Heart className="size-5" />} />
+      <IconButton label={n > 0 ? `Wishlist, ${n} saved` : "Wishlist"} tooltip="Wishlist" variant="ghost" href="/wishlist" as={Link} icon={<Heart className="size-5" />} className={light ? "text-cream" : undefined} />
       {n > 0 && (
         <span
           aria-hidden="true"
@@ -55,7 +55,7 @@ function WishlistLink() {
 }
 
 /** Cart count with a bump when items are added (transform only). */
-function CartButton() {
+function CartButton({ light = false }: { light?: boolean }) {
   const { totalItems, openCart } = useCart();
   const [pulse, setPulse] = useState(false);
   const prev = useRef(totalItems);
@@ -73,7 +73,7 @@ function CartButton() {
   const label = totalItems > 0 ? `Cart, ${totalItems} item${totalItems === 1 ? "" : "s"}` : "Cart";
   return (
     <span id="header-cart-btn" className="relative inline-flex">
-      <IconButton label={label} tooltip="Cart" variant="ghost" icon={<ShoppingBag className="size-5" />} onClick={openCart} />
+      <IconButton label={label} tooltip="Cart" variant="ghost" icon={<ShoppingBag className="size-5" />} onClick={openCart} className={light ? "text-cream" : undefined} />
       {totalItems > 0 && (
         <span
           aria-hidden="true"
@@ -116,10 +116,10 @@ export function Header({ overlay = false }: HeaderProps) {
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-3 sm:px-6 md:h-20 lg:px-8">
           {/* Mobile menu */}
           <span className="lg:hidden">
-            <IconButton label="Open menu" variant="ghost" icon={<Menu className="size-5" />} onClick={() => setMenuOpen(true)} />
+              <IconButton label="Open menu" variant="ghost" icon={<Menu className="size-5" />} onClick={() => setMenuOpen(true)} className={overlay && !solid ? "text-cream" : undefined} />
           </span>
 
-          <Logo size="sm" withWordmark priority href="/" className="shrink-0" />
+            <Logo size="sm" withWordmark priority href="/" tone="ink" className="shrink-0" />
 
           {/* Desktop nav */}
           <nav aria-label="Main" className="ml-6 hidden flex-1 items-center gap-1 lg:flex">
@@ -131,7 +131,9 @@ export function Header({ overlay = false }: HeaderProps) {
                   href={l.href}
                   aria-current={active ? "page" : undefined}
                   className={`group relative rounded-element px-3 py-2 text-sm font-medium transition-colors duration-fast ${
-                    active ? "text-ink" : "text-secondary hover:text-ink"
+                    overlay
+                      ? "text-ink hover:text-ink"
+                      : active ? "text-ink" : "text-secondary hover:text-ink"
                   }`}
                 >
                   {l.label}
@@ -147,12 +149,12 @@ export function Header({ overlay = false }: HeaderProps) {
           </nav>
 
           <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
-            <IconButton label="Search" tooltip="Search" variant="ghost" icon={<Search className="size-5" />} onClick={openSearch} />
-            <WishlistLink />
+            <IconButton label="Search" tooltip="Search" variant="ghost" icon={<Search className="size-5" />} onClick={openSearch} className={overlay && !solid ? "text-cream" : undefined} />
+            <WishlistLink light={overlay && !solid} />
             <span className="hidden sm:inline-flex">
-              <IconButton label="Account" tooltip="Account" variant="ghost" href="/account" as={Link} icon={<User className="size-5" />} />
+              <IconButton label="Account" tooltip="Account" variant="ghost" href="/account" as={Link} icon={<User className="size-5" />} className={overlay && !solid ? "text-cream" : undefined} />
             </span>
-            <CartButton />
+            <CartButton light={overlay && !solid} />
           </div>
         </div>
       </header>
