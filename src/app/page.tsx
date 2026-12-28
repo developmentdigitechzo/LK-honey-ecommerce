@@ -1,6 +1,7 @@
 import { Header } from "@/components/home/Header";
 import { Footer } from "@/components/home/Footer";
 import { HomeHero } from "@/components/home/HomeHero";
+import { HoneyBenefits } from "@/components/home/HoneyBenefits";
 import { HoneyBench } from "@/components/home/HoneyBench";
 import { HoneyNutsStory } from "@/components/home/HoneyNutsStory";
 import { HoneyCollection } from "@/components/home/HoneyCollection";
@@ -59,6 +60,7 @@ export default async function HomePage() {
         <WelcomeStrip products={ordered} />
         <HoneyCollection products={ordered} delivery={delivery} />
         <HoneyNutsStory />
+        <HoneyBenefits />
         <BrandStory image={img("home_story_image")} />
         <GiftingBand image={img("home_gifting_image")} />
         <ReviewsSection reviews={reviews} />

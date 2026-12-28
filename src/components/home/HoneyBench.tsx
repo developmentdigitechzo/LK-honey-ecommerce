@@ -16,7 +16,7 @@ import { BRAND } from "@/config/brand";
 /*
  * The honey bench: pick a honey, tap what goes with it, watch it happen.
  *
- * Content rules: kitchen facts only (taste, texture, how to use). No health claims, and the nut list is what
+ * Content rules: kitchen facts only (taste, texture, how to use). Benefit wording lives in src/lib/honey-benefits.ts. The nut list is what
  * is USUALLY paired with honey, not a statement of what is in LK's jar, until the client confirms the recipe.
  */
 
@@ -34,7 +34,7 @@ type NutId = (typeof NUTS)[number]["id"];
 
 const PETALS = [
   { id: "taste", name: "Taste", note: "Tart, close to cranberry. Honey rounds it off." },
-  { id: "colour", name: "Colour", note: "Deep ruby. It comes from anthocyanins, the pigments that also colour berries." },
+  { id: "colour", name: "Colour", note: "Deep ruby, from anthocyanins: the antioxidant pigments that also colour berries." },
   { id: "drink", name: "In a glass", note: "Stir a spoon into cool water with a squeeze of lime for a quick sherbet." },
   { id: "food", name: "On a plate", note: "Spoon it over curd, cut fruit or vanilla ice cream." },
   { id: "home", name: "At home here", note: "Sembaruthi (செம்பருத்தி) grows in gardens across Tamil Nadu." },

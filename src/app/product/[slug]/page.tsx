@@ -1,3 +1,4 @@
+import { HoneyBenefits } from "@/components/home/HoneyBenefits";
 import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -102,6 +103,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(product, reviews)).replace(/</g, "\\u003c") }}
         />
         <ProductDetailClient product={product} reviews={reviews} pairs={pairs} productUrl={`${siteUrl}/product/${product.slug}`} />
+        <HoneyBenefits hibiscus={/hibiscus/i.test(product.name)} />
       </main>
       <Footer />
       {/* room for the phone buy bar */}

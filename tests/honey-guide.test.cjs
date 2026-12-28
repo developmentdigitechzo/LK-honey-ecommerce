@@ -16,11 +16,26 @@ test("honey mixed nuts is enquiry only and never gets a price card", () => {
   assert.match(a.text, /enquiry only/);
 });
 test("health questions are never answered with a claim", () => {
-  for (const q of ["is honey good for diabetes", "will it cure cough", "for my baby", "health benefits of saffron honey", "Eucalyptus for cold"]) {
+  for (const q of ["is honey good for diabetes", "will it cure cough", "for my baby", "Eucalyptus for cold"]) {
     const a = ask(q);
     assert.match(a.text, /can't give health advice/, q);
     assert.equal(a.goal, undefined, q);
   }
+});
+test("benefit questions get the general facts, the baby caution and the page", () => {
+  for (const q of ["health benefits of saffron honey", "is honey healthy", "தேன் பயன்கள்"]) {
+    const a = ask(q);
+    assert.equal(a.link.href, "/#benefits", q);
+    assert.match(a.text, /baby under 1/, q);
+  }
+  assert.match(ask("health benefits for diabetes").text, /can't give health advice/);
+});
+test("benefit copy never claims to treat, prevent or cure", () => {
+  const b = require("../src/lib/honey-benefits.ts");
+  const copy = JSON.stringify([b.HONEY_BENEFITS, b.HIBISCUS_BENEFIT]);
+  assert.doesNotMatch(copy, /cure|treat|prevent|heal|immun|disease|blood|cholesterol|weight|cough/i);
+  assert.match(b.HONEY_CAUTION, /under 1 year/);
+  assert.match(b.HONEY_CAUTION, /diabetes/);
 });
 test("words are matched whole: 'this' is not 'hi', 'shipping' is delivery", () => {
   assert.doesNotMatch(ask("this").text, /Vanakkam/);

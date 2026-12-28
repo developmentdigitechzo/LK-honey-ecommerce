@@ -55,6 +55,6 @@ Hello Kishore, this is the Digitechzo team working on the LK Honey Products webs
 16. Please also resend your logo as a file (PNG or SVG), and confirm the shop address and timings for the Contact page.
 17. Honey Mixed Nuts: exactly which nuts and dry fruits go in the jar? The site now says "usually set in honey", not "in your jar", until you confirm.
 18. Hibiscus honey: is it on sale now? Please send its exact name, pack sizes, prices, stock, ingredients and a photo.
-19. Health benefits (hibiscus or any honey): please send the exact wording your FSSAI consultant approves. Until then the site gives taste and serving ideas only, no health claims.
+19. Health benefits: the site shows general honey facts with sources (`src/lib/honey-benefits.ts`). Please have your FSSAI consultant approve this wording before launch, and send any claims specific to your honey.
 
 Thank you, Kishore. We will keep the site private until you approve everything.

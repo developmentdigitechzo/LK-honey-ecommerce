@@ -4,7 +4,7 @@ import { isEnquiryOnly } from "./catalog";
 /**
  * Pure "what did they ask?" logic for the Honey guide chat. No AI API: it matches whole words and answers only
  * from the live catalogue (`products`) or by pointing at a real page. It never quotes a price in prose (the cards do,
- * from the store) and never gives health advice.
+ * from the store) and never gives medical advice.
  */
 export type GuideGoal = "try" | "family" | "gift" | "nuts" | "compare";
 
@@ -35,8 +35,10 @@ export function matchProducts(text: string, products: Product[]): Product[] {
 export function answerQuestion(raw: string, products: Product[]): GuideAnswer {
   const text = raw.trim().toLowerCase();
 
-  if (has(text, ["diabet\\p{L}*", "sugar level", "cure\\p{L}*", "medicin\\p{L}*", "disease", "doctor", "weight loss", "immun\\p{L}*", "cough", "cold", "pregnan\\p{L}*", "infant", "baby", "babies", "allerg\\p{L}*", "health\\p{L}*"]))
+  if (has(text, ["diabet\\p{L}*", "sugar level", "cure\\p{L}*", "medicin\\p{L}*", "disease", "doctor", "weight loss", "immun\\p{L}*", "cough", "cold", "pregnan\\p{L}*", "infant", "baby", "babies", "allerg\\p{L}*"]))
     return { text: "I can't give health advice, so please check with your doctor for that. I can help you compare our honeys and packs." };
+  if (has(text, ["benefit", "benefits", "health\\p{L}*", "nutrition\\p{L}*", "antioxidant\\p{L}*", "calorie", "calories", "payan", "பயன்\\p{L}*\\p{M}*"]))
+    return { text: "Honey gives quick energy and small amounts of plant antioxidants, and has practically no fat. It is still a sugar, so keep it small, and never give it to a baby under 1 year.", link: { href: "/#benefits", label: "What's good about honey" } };
   if (has(text, ["track", "where is my order", "order status", "my order"]))
     return { text: "You can see the live status of your order with your order number.", link: { href: "/track-order", label: "Track my order" } };
   if (has(text, ["refund", "return", "returns", "replace", "damaged", "broken"]))
