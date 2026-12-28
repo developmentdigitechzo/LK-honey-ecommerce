@@ -161,7 +161,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
         <div className="grid gap-5 sm:mt-4 lg:grid-cols-2 lg:items-start lg:gap-12">
           <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
 
-          <div className="flex flex-col gap-4" data-testid="pdp-buy">
+          <div className="flex flex-col gap-4" data-testid="pdp-buy" data-guide-clear>
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-1">
                 <Heading level={1} className="lk-display-1">{product.name}</Heading>

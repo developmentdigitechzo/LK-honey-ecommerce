@@ -69,7 +69,7 @@ export function HoneyGuide() {
   const [step, setStep] = useState<"start" | "done">("start");
   const [draft, setDraft] = useState("");
   const [tucked, setTucked] = useState(false);
-  const [atFooter, setAtFooter] = useState(false);
+  const [covering, setCovering] = useState(false);
   const idRef = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -131,12 +131,20 @@ export function HoneyGuide() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // ...and stays away while the footer is on screen, so it never covers the footer links.
+  // ...and stays away while the footer or an area full of controls (data-guide-clear) is behind it.
   useEffect(() => {
-    const footer = document.querySelector("footer");
-    if (!footer) return setAtFooter(false);
-    const io = new IntersectionObserver(([e]) => setAtFooter(e.isIntersecting), { rootMargin: "0px 0px -80px 0px" });
-    io.observe(footer);
+    const areas = document.querySelectorAll("footer, [data-guide-clear]");
+    const under = new Set<Element>();
+    setCovering(false);
+    // Only the strip of the screen where the button sits counts.
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => (e.isIntersecting ? under.add(e.target) : under.delete(e.target)));
+        setCovering(under.size > 0);
+      },
+      { rootMargin: "-80% 0px -8% 0px" },
+    );
+    areas.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [pathname]);
 
@@ -202,7 +210,7 @@ export function HoneyGuide() {
           onClick={() => setOpen(true)}
           aria-label="Open the honey guide: get help choosing a honey"
           className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 z-40 flex size-[3.25rem] items-center justify-center gap-2 rounded-full border-0 bg-ink text-sm font-semibold text-cream shadow-high transition-[transform,opacity] duration-medium ease-standard focus-visible:translate-y-0 focus-visible:opacity-100 motion-reduce:transition-none lg:bottom-6 lg:left-6 lg:w-auto lg:px-5 ${
-            tucked || atFooter ? "pointer-events-none translate-y-6 opacity-0" : ""
+            tucked || covering ? "pointer-events-none translate-y-6 opacity-0" : ""
           }`}
         >
           <MessageCircle aria-hidden="true" className="size-6 lg:size-5" />

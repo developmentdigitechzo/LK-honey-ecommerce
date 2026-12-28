@@ -330,7 +330,7 @@ export function HoneyBench({ products }: { products: Product[] }) {
   };
 
   return (
-    <section aria-labelledby="bench-title" className="hb" data-testid="honey-bench">
+    <section aria-labelledby="bench-title" className="hb" data-guide-clear data-testid="honey-bench">
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <h2 id="bench-title" className="lk-display-2 text-ink">Pick a honey and make it yours</h2>
         <div role="tablist" aria-label="Honeys" className="hb-tabs" onKeyDown={onKey}>
