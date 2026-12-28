@@ -26,10 +26,7 @@ const IMG = "/images/nuts";
 const NUTS = [
   { id: "almond", name: "Almond", ta: "பாதாம்", img: "almond-a", x: 25, y: 13, w: 17, r: -38, note: "Firm and toasty. Keeps its crunch in honey." },
   { id: "cashew", name: "Cashew", ta: "முந்திரி", img: "cashew-a", x: 53, y: 14.5, w: 20, r: 24, note: "Soft, buttery and lightly sweet." },
-  { id: "walnut", name: "Walnut", ta: "வால்நட்", img: "walnut-a", x: 37, y: 9, w: 21, r: 12, note: "Earthy and a little bitter, so the jar is not all sweetness." },
-  { id: "pistachio", name: "Pistachio", ta: "பிஸ்தா", img: "pistachio-a", x: 61, y: 8.5, w: 12, r: 48, note: "Mild and nutty, with a green that shows through the honey." },
   { id: "raisin", name: "Raisin", ta: "உலர் திராட்சை", img: "raisin-a", x: 47, y: 16, w: 11, r: -20, note: "Chewy. It swells as it soaks up honey." },
-  { id: "amla", name: "Amla", ta: "நெல்லிக்காய்", img: "amla-a", x: 30, y: 6.5, w: 14, r: 8, note: "Sharp and sour. An old partner for honey in South Indian kitchens." },
   { id: "date", name: "Date", ta: "பேரீச்சம்பழம்", img: "date-a", x: 18, y: 5.5, w: 15, r: -14, note: "Soft and caramel-like. The sweetest bite in the jar." },
   { id: "fig", name: "Fig", ta: "அத்திப்பழம்", img: "fig-a", x: 50, y: 4, w: 19, r: 10, note: "Chewy, with tiny seeds that pop." },
   { id: "pumpkin", name: "Pumpkin seeds", ta: "பூசணி விதை", img: "pumpkin-a", x: 38, y: 18, w: 18, r: 4, note: "Small, green and crisp." },
@@ -115,7 +112,6 @@ function NutsPanel({ product, picked, setPicked }: { product?: Product; picked: 
         <p className="hb-count" aria-hidden="true">
           <b>{picked.length}</b> of {NUTS.length} added
         </p>
-        <span className="hb-art">Illustrative image</span>
       </div>
 
       <div className="hb-side">
@@ -149,7 +145,7 @@ function NutsPanel({ product, picked, setPicked }: { product?: Product; picked: 
           <WhatsAppButton label="Ask for the price" variant="honey" size="lg" message={message} />
           {product && <Button label={`See the ${product.weight} jar`} variant="ghost" size="lg" href={`/product/${product.slug}`} as={Link} />}
         </div>
-        <p className="hb-fine">Nuts and fruit usually set in honey. Ask us what is in our jar before you order.</p>
+        <p className="hb-fine">On our label: cashew, almond, pumpkin seeds, black raisin, dry kiwi, date and fig in honey. Contains nuts. Not for babies under 12 months.</p>
       </div>
     </div>
   );
@@ -192,7 +188,6 @@ function HibiscusPanel({ product }: { product?: Product }) {
         <p className="hb-count" aria-hidden="true">
           <b>{seen.length}</b> of {PETALS.length} petals open
         </p>
-        <span className="hb-art">Illustrative image</span>
       </div>
 
       <div className="hb-side">
@@ -200,6 +195,7 @@ function HibiscusPanel({ product }: { product?: Product }) {
         <div className="hb-chips" role="group" aria-label="About hibiscus honey">
           {PETALS.map((p) => (
             <button key={p.id} type="button" className="hb-chip" aria-pressed={open === p.id} onClick={() => pick(p.id)}>
+              <span className="hb-chip-petal" data-open={seen.includes(p.id) || undefined} aria-hidden="true" />
               {p.name}
             </button>
           ))}
@@ -245,13 +241,14 @@ function HoneyPanel({ product }: { product: Product }) {
       <div className="hb-stage hb-stage-photo">
         {image && <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 1023px) 100vw, 50vw" className="object-cover" />}
         <Shot src={serve ? `/images/serve/${serve}.webp` : null} />
-        {(serve || image?.startsWith("/images/lk/products/")) && <span className="hb-art">Illustrative image</span>}
       </div>
       <div className="hb-side">
         <h3 className="lk-display-3 text-ink">{product.name}</h3>
         <div className="hb-chips" role="group" aria-label="How to have it">
           {SERVE.map((s) => (
             <button key={s.id} type="button" className="hb-chip" aria-pressed={serve === s.id} onClick={() => setServe(serve === s.id ? null : s.id)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/images/serve/${s.id}-thumb.webp`} alt="" width={96} height={96} loading="lazy" decoding="async" />
               {s.name}
             </button>
           ))}

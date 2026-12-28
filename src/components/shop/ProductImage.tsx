@@ -13,11 +13,6 @@ export interface ProductImageProps {
   sizes?: string;
   priority?: boolean;
   className?: string;
-  /**
-   * Show a visible "Illustration" tag when the drawn jar is shown instead of a real photo.
-   * Leave on for cards, the product page and the gallery; turn off for tiny thumbnails (cart, search, checkout).
-   */
-  showIllustrationLabel?: boolean;
 }
 
 /**
@@ -29,9 +24,9 @@ export interface ProductImageProps {
  * right picture, with no client manifest request and no swap. The onError path only covers remote/uploaded URLs
  * that break later.
  *
- * The drawn jar and the bundled generated artwork are illustrations, never photos of the real LK pack, and say so on screen.
+ * The drawn jar and the bundled generated artwork are illustrations, never photos of the real LK pack: pages that sell show <PackNote> once beside them.
  */
-export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw, 25vw", priority, className = "", showIllustrationLabel = true }: ProductImageProps) {
+export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw, 25vw", priority, className = "" }: ProductImageProps) {
   const [failed, setFailed] = useState(false);
   const valid = !!src && /^(\/(?!\/)|https?:\/\/)/.test(src);
 
@@ -48,24 +43,8 @@ export function ProductImage({ src, slug, name, sizes = "(max-width: 768px) 50vw
         <span className="block w-[72%]">
           <ProductVisual slug={slug} name={name} />
         </span>
-        {showIllustrationLabel && (
-          <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
-            Illustration
-          </span>
-        )}
       </span>
     );
   }
-  // Generated artwork shipped with the app (not a photo of the real pack) is tagged until real photography replaces it.
-  const generated = showIllustrationLabel && src!.startsWith("/images/lk/products/");
-  return (
-    <>
-      <Image ref={imgRef} src={src!} unoptimized={isRemoteImage(src)} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />
-      {generated && (
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
-          Illustrative image
-        </span>
-      )}
-    </>
-  );
+  return <Image ref={imgRef} src={src!} unoptimized={isRemoteImage(src)} alt={name} fill sizes={sizes} priority={priority} onError={() => setFailed(true)} className={`object-cover ${className}`} />;
 }

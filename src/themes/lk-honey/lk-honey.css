@@ -527,18 +527,20 @@
   .astryx-button {
     padding-inline: var(--spacing-5);
     font-weight: 600;
+    border-radius: 999px;
+    --_button-radius: 999px;
   }
 
   .astryx-button[data-variant="secondary"] {
-    background-color: transparent;
-    border-width: 1.5px;
+    background-color: light-dark(#1c2a2114, #d9b99524);
+    border-width: 0px;
     border-style: solid;
-    border-color: light-dark(#1c2a21, #d9b995);
+    border-color: transparent;
     color: light-dark(#1c2a21, #d9b995);
   }
 
   .astryx-button[data-variant="secondary"]:hover:where(:not(:disabled,[aria-disabled="true"])) {
-    background-color: light-dark(#d9a44122, #d9b9951f);
+    background-color: light-dark(#1c2a2122, #d9b99533);
   }
 
   .astryx-button[data-variant="ghost"] {
@@ -553,6 +555,7 @@
   .astryx-button[data-variant="honey"] {
     background-color: #d9a441;
     color: #1c2a21;
+    box-shadow: inset 0 -3px 0 #b78a3a;
   }
 
   .astryx-button[data-variant="honey"]:hover:where(:not(:disabled,[aria-disabled="true"])) {
@@ -562,12 +565,14 @@
   @media not all and (pointer: coarse) {
   .astryx-button[data-variant="honey"]:active {
     background-color: #ca9733;
+    box-shadow: none;
   }
   }
 
   @media (pointer: coarse) {
   .astryx-button[data-variant="honey"]:is([data-astryx-press="on"], [data-astryx-press="on"] :where(:not([data-astryx-pressable], [data-astryx-press="on"] [data-astryx-pressable] *)), :where(:not([data-astryx-pressable])):has([data-astryx-press="on"])) {
     background-color: #ca9733;
+    box-shadow: none;
   }
   }
 
@@ -938,15 +943,15 @@
   }
 
   .astryx-selector[data-variant="secondary"]:not(.astryx-input-group *) {
-    background-color: transparent;
-    border-width: 1.5px;
+    background-color: light-dark(#1c2a2114, #d9b99524);
+    border-width: 0px;
     border-style: solid;
-    border-color: light-dark(#1c2a21, #d9b995);
+    border-color: transparent;
     color: light-dark(#1c2a21, #d9b995);
   }
 
   .astryx-selector[data-variant="secondary"]:hover:not([data-disabled], [data-readonly], .astryx-input-group *):where(:not(:disabled,[aria-disabled="true"])) {
-    background-color: light-dark(#d9a44122, #d9b9951f);
+    background-color: light-dark(#1c2a2122, #d9b99533);
   }
 
   .astryx-selector[data-variant="input"] {
@@ -977,15 +982,15 @@
   }
 
   .astryx-multi-selector[data-variant="secondary"]:not(.astryx-input-group *) {
-    background-color: transparent;
-    border-width: 1.5px;
+    background-color: light-dark(#1c2a2114, #d9b99524);
+    border-width: 0px;
     border-style: solid;
-    border-color: light-dark(#1c2a21, #d9b995);
+    border-color: transparent;
     color: light-dark(#1c2a21, #d9b995);
   }
 
   .astryx-multi-selector[data-variant="secondary"]:hover:not([data-disabled], [data-readonly], .astryx-input-group *):where(:not(:disabled,[aria-disabled="true"])) {
-    background-color: light-dark(#d9a44122, #d9b9951f);
+    background-color: light-dark(#1c2a2122, #d9b99533);
   }
 
   .astryx-multi-selector[data-variant="input"] {

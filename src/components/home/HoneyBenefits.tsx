@@ -12,7 +12,6 @@ export function HoneyBenefits({ hibiscus = false, tone = "white" }: { hibiscus?:
           <h2 className="lk-display-2 text-ink">What&apos;s good about honey</h2>
           <div className="relative aspect-[16/9] overflow-hidden rounded-page lg:aspect-[4/3]">
             <Image src="/images/scene/honeycomb.webp" alt="" fill sizes="(max-width: 1023px) 100vw, 40vw" className="object-cover" />
-            <span className="absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative image</span>
           </div>
         </div>
         <div>

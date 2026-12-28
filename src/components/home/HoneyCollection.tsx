@@ -1,6 +1,8 @@
 import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import Link from "next/link";
+import { LabelSeal } from "@/components/shop/LabelArt";
+import { PackNote } from "@/components/shop/PackNote";
 import { Clock } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import type { Product } from "@/types";
@@ -28,17 +30,14 @@ function CollectionCard({ product, index }: { product: Product; index: number })
             {image ? (
               <>
               <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover" />
-                {image.startsWith("/images/lk/products/") && <span className="absolute bottom-2 right-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative image</span>}
               </>
             ) : (
               <>
                 <ProductVisual slug={product.slug} name={product.name} decorative className="max-h-full w-auto" />
-                <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs font-medium text-secondary backdrop-blur-sm">
-                  Illustration
-                </span>
               </>
             )}
           </span>
+          <LabelSeal slug={product.slug} className="absolute bottom-2 right-2" />
           {enquiry && (
             <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 text-xs font-semibold text-cream">
               <Clock aria-hidden="true" className="size-3.5" />
@@ -121,8 +120,9 @@ export function HoneyCollection({ products, delivery = null }: { products: Produ
           ))}
         </div>
       )}
+      <PackNote images={products.map((p) => usableImage(p.image))} className="mt-6" />
       {products.length > 0 && (
-        <div className="mt-8 flex flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left">
+        <div className="mt-6 flex flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left">
           <p className="m-0 text-sm text-secondary">
             {hasDelivery ? (
               <>

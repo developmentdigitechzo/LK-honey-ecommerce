@@ -75,7 +75,7 @@
   }
 
   /* Astryx text fields drop the native outline and show only a 1px border on focus: restore a visible ring (WCAG 2.4.7). */
-  input:focus-visible,
+  input:not(.lk-sf-input):focus-visible,
   textarea:focus-visible,
   select:focus-visible {
     outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--lk-honey-deep)) !important;
@@ -483,5 +483,4 @@
 @media (min-width: 1024px) { .lk-story-title > span { white-space: nowrap; } }
 .lk-story-title { color: var(--lk-cream); font-weight: 750; }
 .lk-story-body { margin: 0; max-width: 30rem; font-size: 1.1875rem; line-height: 1.5; color: color-mix(in srgb, var(--lk-cream) 84%, transparent); }
-.lk-story-ghost { color: var(--lk-cream) !important; border-color: color-mix(in srgb, var(--lk-cream) 55%, transparent) !important; }
-.lk-hs-note, .lk-ns-note { color: color-mix(in srgb, var(--lk-cream) 70%, transparent) !important; }
+.lk-story-ghost { background-color: color-mix(in srgb, var(--lk-cream) 16%, transparent) !important; color: var(--lk-cream) !important; border-color: color-mix(in srgb, var(--lk-cream) 55%, transparent) !important; }

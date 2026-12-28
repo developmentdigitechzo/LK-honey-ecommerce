@@ -104,9 +104,9 @@ Nothing was built (`next build` is not run here) and no screen was opened at 375
 
 ## Generated product artwork (added with the scroll hero)
 - `public/images/lk/products/{eucalyptus,wild-forest,kashmir-saffron}-honey.webp` and the hero layers in
-  `public/images/hero/` are generated/composited artwork built from the client's label design. They are tagged
-  "Illustrative image" on the product page and "Illustrative artwork" in the hero. Replace with real photography and
-  drop the tag (`ProductImage.tsx`, `generated`) once it is available.
+  `public/images/hero/` are generated/composited artwork built from the client's label design. Each page that
+  sells (home collection, shop, product page) says so once with `PackNote.tsx`; the line goes away by itself when every
+  picture shown is an uploaded photo. Replace with real photography once it is available.
 - **Label vs. catalogue mismatch:** every generated jar shows "Net Wt. 1200g", but the catalogue sells 500 g and 1 kg
   packs. Confirm the real pack sizes with Kishore, then regenerate the artwork or change the catalogue.
 - The labels also print "100% PURE & NATURAL". That is the client's own packaging text; site copy must not repeat

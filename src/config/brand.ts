@@ -23,6 +23,8 @@ export const BRAND = {
   shortName: "LK Honey",
   logoWording: "LK - Honey & Honey Mixed Nuts", // CONFIRMED
   tagline: "Honey & Honey Mixed Nuts", // from the logo
+  /** Printed on LK's final honey labels (Dec 2026). A slogan, not a purity claim: do not use it as one. */
+  labelTagline: "Purely Golden, Naturally Sweet",
   /** Public site URL. PENDING: the client has not chosen a domain yet. */
   siteUrl: resolveSiteUrl(),
 
@@ -36,9 +38,9 @@ export const BRAND = {
     city: "Tirunelveli", // CONFIRMED
     state: "Tamil Nadu",
     country: "IN",
-    /** Full street address and PIN: PENDING. Only the locality was shared. */
-    streetAddress: null as string | null,
-    postalCode: null as string | null,
+    /** From the final label file, spelled as printed there (check "Arunchalapuram" with the client). */
+    streetAddress: "1211 A, Arunchalapuram B Colony" as string | null,
+    postalCode: "627011" as string | null,
     mapsQuery: "KTC Nagar, Tirunelveli, Tamil Nadu",
   },
 
@@ -49,9 +51,9 @@ export const BRAND = {
     youtube: "",
   },
 
-  /** PENDING: show these on invoices and footer once the client sends them. */
+  /** Shown on invoices and in the footer. FSSAI: from the final label file. GSTIN: PENDING. */
   legal: {
-    fssaiLicence: "",
+    fssaiLicence: "22425586000245",
     gstin: "",
   },
 

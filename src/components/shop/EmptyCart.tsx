@@ -26,7 +26,7 @@ function Row({ product, onNavigate }: { product: Product; onNavigate?: () => voi
     <li className="flex items-center gap-3 py-3">
       <Link href={href} onClick={onNavigate} className="flex min-h-12 min-w-0 flex-1 items-center gap-3">
         <span className="relative size-16 shrink-0 overflow-hidden rounded-element">
-          <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="64px" showIllustrationLabel={false} />
+          <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="64px" />
         </span>
         <span className="flex min-w-0 flex-col">
           <span className="lk-card-title text-primary">{product.name}</span>

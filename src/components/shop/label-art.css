@@ -1,0 +1,21 @@
+/* Artwork and colours taken from LK's own label file (final label PDF, 24 Dec 2026). Not theme colours: they belong to each label. */
+.lk-seal { display: block; width: 56px; height: 56px; border-radius: 50%; box-shadow: 0 2px 8px rgb(30 20 10 / 0.35); }
+.lk-label-band { position: relative; display: grid; place-items: center; height: 132px; overflow: hidden; border-radius: var(--radius-container); background: var(--label-ground); --label-ribbon: #00465a; --label-script: #fffbe6; }
+.lk-label-band > img { position: absolute; bottom: 0; width: auto; max-width: none; height: 100%; user-select: none; }
+.lk-label-band > img:first-child { left: 0; }
+.lk-label-band > img:nth-child(2) { right: 0; }
+.lk-label-ribbon { position: relative; display: grid; place-items: center; width: min(62%, 340px); padding: 10px 16px; border-radius: 6px; background: var(--label-ribbon); }
+.lk-label-ribbon i { display: block; width: 100%; aspect-ratio: 1027 / 91; background: var(--label-script); -webkit-mask: url(/images/label/tagline.webp) center / contain no-repeat; mask: url(/images/label/tagline.webp) center / contain no-repeat; }
+.lk-label-band[data-label="wild-forest-honey"] { background: url(/images/label/forest.webp) center 35% / cover; }
+.lk-label-band[data-label="kashmir-saffron-honey"] { --label-ground: #faf1e2; --label-ribbon: #cf0a2c; }
+.lk-label-band[data-label="kashmir-saffron-honey"] > img { -webkit-mask-image: linear-gradient(var(--fade), #000 72%, transparent); mask-image: linear-gradient(var(--fade), #000 72%, transparent); }
+.lk-label-band[data-label="kashmir-saffron-honey"] > img:first-child { --fade: 90deg; }
+.lk-label-band[data-label="kashmir-saffron-honey"] > img:nth-child(2) { --fade: 270deg; }
+.lk-label-band[data-label="eucalyptus-honey"] { --label-ground: linear-gradient(#ffffff, #e9d7ba); --label-ribbon: #d0a000; --label-script: #1d1d1b; }
+.lk-label-band[data-label="honey-mixed-nuts"] { --label-ground: linear-gradient(#fdf1e4, #dcc0a2); }
+.lk-label-band[data-label="honey-mixed-nuts"] > img:first-child { top: 0; bottom: auto; left: 50%; height: 62%; transform: translateX(-50%); }
+.lk-label-band[data-label="honey-mixed-nuts"] .lk-seal { position: relative; top: 14px; width: 84px; height: 84px; }
+@media (max-width: 639px) {
+  .lk-label-band { height: 104px; }
+  .lk-label-band[data-label="honey-mixed-nuts"] .lk-seal { width: 68px; height: 68px; }
+}

@@ -2,16 +2,17 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpDown, PackageSearch, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, Check, PackageSearch, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Token } from "@astryxdesign/core/Token";
 import type { Category, Product } from "@/types";
 import { fromPrice, getAvailability, isEnquiryOnly } from "@/lib/catalog";
+import { PackNote } from "./PackNote";
+import { SHOP_SEARCH_EVENT, SearchField } from "./SearchField";
 import { ProductCard } from "./ProductCard";
 
 export type SortKey = "featured" | "price-asc" | "price-desc" | "name";
@@ -100,10 +101,11 @@ function ChipGroup<T extends string>({ label, value, options, onChange }: { labe
               role="radio"
               aria-checked={on}
               onClick={() => onChange(o.value)}
-              className={`press min-h-12 rounded-full border px-4 text-sm font-medium transition-colors duration-fast ${
-                on ? "border-ink bg-ink text-cream" : "border-border-control bg-surface text-primary hover:border-ink"
+              className={`press inline-flex min-h-12 items-center gap-1.5 rounded-element border-0 px-4 text-base font-medium transition-colors duration-fast ${
+                on ? "bg-ink text-cream" : "bg-surface text-primary shadow-[inset_0_0_0_1px_var(--color-border)] hover:shadow-[inset_0_0_0_1.5px_var(--lk-ink)]"
               }`}
             >
+              {on && <Check aria-hidden="true" className="size-4" />}
               {o.label}
             </button>
           );
@@ -122,6 +124,14 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
     sort: (SORTS.some((s) => s.value === initial.sort) ? initial.sort : "featured") as SortKey,
   });
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  // Searching from the header or tab bar while already on this page: same page, so apply it here.
+  useEffect(() => {
+    if (lockedCategory) return;
+    const onSearch = (e: Event) => setF((prev) => ({ q: String((e as CustomEvent).detail || ""), category: "", size: "", availability: "all", sort: prev.sort }));
+    window.addEventListener(SHOP_SEARCH_EVENT, onSearch);
+    return () => window.removeEventListener(SHOP_SEARCH_EVENT, onSearch);
+  }, [lockedCategory]);
 
   useEffect(() => {
     const url = `${basePath}${toQuery(f, lockedCategory)}`;
@@ -170,31 +180,25 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
       </aside>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <TextInput
-              type="search"
-              label="Search products"
-              isLabelHidden
-              placeholder="Search honey, nuts…"
-              startIcon="search"
-              value={f.q}
-              onChange={(v) => set("q", v)}
-              hasClear
-              width="100%"
-            />
+        <div className="flex items-center gap-2 lg:gap-3">
+          <div className="min-w-0 flex-1">
+            <SearchField value={f.q} onChange={(v) => set("q", v)} state={!f.q.trim() ? "idle" : results.length ? "found" : "none"} count={results.length} />
           </div>
-          <div className="flex items-end gap-2">
-            <span className="w-full lg:hidden">
-              <Button
-                label={activeCount ? `Filters and sort (${activeCount})` : "Filters and sort"}
-                variant="secondary"
-                width="100%"
-                className="min-h-12"
-                icon={<SlidersHorizontal size={16} />}
-                onClick={() => setSheetOpen(true)}
-              />
-            </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              aria-haspopup="dialog"
+              aria-label={activeCount ? `Filters and sort, ${activeCount} on` : "Filters and sort"}
+              className="press relative grid size-14 shrink-0 place-items-center rounded-[18px] border-0 bg-ink text-cream lg:hidden"
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-6" />
+              {activeCount > 0 && (
+                <span aria-hidden="true" className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full bg-honey px-1 text-xs font-bold tabular-nums text-ink ring-2 ring-surface">
+                  {activeCount}
+                </span>
+              )}
+            </button>
             <div className="hidden w-56 lg:block">
               <Selector label="Sort by" isLabelHidden options={SORTS} value={f.sort} onChange={(v) => v && set("sort", v as SortKey)} width="100%" startIcon={<ArrowUpDown size={16} />} />
             </div>
@@ -231,6 +235,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
             ))}
           </ul>
         )}
+        {results.length > 0 && <PackNote images={results.map((p) => p.image)} className="pt-2" />}
       </div>
 
       <BottomSheet isOpen={sheetOpen} onOpenChange={setSheetOpen} label="Filters" height="hug" padding={4}>

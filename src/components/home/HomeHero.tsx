@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { WhatsAppButton } from "@/components/brand";
 import { Button } from "@astryxdesign/core/Button";
+import { JarIcon } from "@/components/brand/icons";
 import { BRAND } from "@/config/brand";
 import { HeroScroll } from "./HeroScroll";
 
@@ -28,8 +29,8 @@ export function HomeHero({ desktopImage, mobileImage }: HomeHeroProps) {
       <p className="lk-story-body">
         Eucalyptus, Wild Forest and Kashmir Saffron honey, packed in {BRAND.contact.city} and sent to your door.
       </p>
-      <div className="flex w-full flex-row flex-wrap gap-3 pt-1 sm:w-auto [&>*]:shrink-0">
-        <Button label="Shop honey" variant="honey" size="lg" href="/shop" as={Link} />
+      <div className="lk-hero-actions flex w-full flex-row flex-wrap gap-3 pt-1 sm:w-auto [&>*]:shrink-0">
+        <Button label="Shop honey" variant="honey" size="lg" href="/shop" as={Link} icon={<JarIcon className="size-6" />} />
         <span className="sm:hidden">
           <WhatsAppButton label="WhatsApp" variant="secondary" size="lg" className="lk-story-ghost" message={`Hi ${BRAND.shortName}, I'd like to order honey.`} />
         </span>

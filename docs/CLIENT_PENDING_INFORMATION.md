@@ -58,3 +58,23 @@ Hello Kishore, this is the Digitechzo team working on the LK Honey Products webs
 19. Health benefits: the site shows general honey facts with sources (`src/lib/honey-benefits.ts`). Please have your FSSAI consultant approve this wording before launch, and send any claims specific to your honey.
 
 Thank you, Kishore. We will keep the site private until you approve everything.
+
+## Received 28 Dec 2026: final label file (`LK Label Designs.cdr.pdf`, 4 pages)
+
+Used on the site: FSSAI Lic. No. 22425586000245, address with PIN 627011, tagline, lid seals, label artwork, and the
+Honey Mixed Nuts ingredients (cashew, almond, pumpkin seeds, black raisin, dry kiwi, date, fig). Walnut, pistachio and
+amla were removed from the site because the label does not list them.
+
+Not used on the site (claims that need proof or FSSAI adviser review): "Certified Organic", "Raw & Unpasteurized",
+"Boosts Immunity", "Rich in Antioxidants", "Promotes Digestive Health", nutrition tables.
+
+Ask Kishore before the labels are printed:
+1. All three honeys list the ingredient "Certified Organic Forest Honey", also Eucalyptus and Saffron. Saffron is not listed as an ingredient.
+2. The pure honey labels say "Nutrient-Rich Blend of Premium Nuts" under Health Benefits (copied from the nuts label).
+3. Every honey label says 1.200 kg. The site sells 500 g and 1 kg.
+4. Which Honey Mixed Nuts label is final: black with flowers, or cream with dripping honey?
+5. Eucalyptus protein reads "0.3-.06g". "Arunchalapuram" may be a spelling mistake for "Arunachalapuram".
+6. Is there a certificate for "Certified Organic"?
+7. Second phone number on the label: +91 90255 76291. Show it on the site?
+
+The jar pictures on the site still carry the earlier label design; replace them with photos of the final jars.

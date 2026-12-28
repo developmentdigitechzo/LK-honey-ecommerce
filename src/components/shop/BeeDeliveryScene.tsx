@@ -56,7 +56,6 @@ export function BeeDeliveryScene({ status }: { status: string }) {
             <Check strokeWidth={3} />
           </span>
         )}
-        {phase === "done" && <span className="absolute bottom-0 right-0 text-xs text-secondary">Illustrative image</span>}
       </div>
       <figcaption className="flex flex-col gap-0.5" aria-live="polite">
         <span className="text-base font-semibold text-ink">{cap.title}</span>

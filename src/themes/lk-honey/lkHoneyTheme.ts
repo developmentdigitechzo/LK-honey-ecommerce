@@ -41,15 +41,15 @@ export const LK_COLORS = {
 const INK_ON = lightDark(neutral.light[10], neutral.dark[90]);
 const ACCENT_TEXT = lightDark(honey.light[40], honey.dark[80]);
 
-/** Secondary button: ink outline in light, champagne outline in dark. */
+/** Secondary button: a quiet ink wash, no outline (outlines are kept for things you choose between). */
 const SECONDARY_BUTTON = {
-  backgroundColor: 'transparent',
-  borderWidth: '1.5px',
+  backgroundColor: lightDark(withAlpha(neutral.light[10], '14'), withAlpha(champagne.dark[75], '24')),
+  borderWidth: '0px',
   borderStyle: 'solid',
-  borderColor: lightDark(neutral.light[10], champagne.dark[75]),
+  borderColor: 'transparent',
   color: lightDark(neutral.light[10], champagne.dark[75]),
   ':hover': {
-    backgroundColor: lightDark(withAlpha(honey.light[70], '22'), withAlpha(champagne.dark[75], '1f')),
+    backgroundColor: lightDark(withAlpha(neutral.light[10], '22'), withAlpha(champagne.dark[75], '33')),
   },
 } as const;
 
@@ -249,15 +249,18 @@ export const lkHoneyTheme = defineTheme({
 
   components: {
     button: {
-      base: {paddingInline: 'var(--spacing-5)', fontWeight: '600'},
+      // Buttons that DO something are round; things you choose between (chips, packs) are squarer.
+      base: {paddingInline: 'var(--spacing-5)', fontWeight: '600', borderRadius: '999px'},
       'variant:secondary': SECONDARY_BUTTON,
       'variant:ghost': {color: INK_ON},
       // Custom variant: the honey "Add to cart" / hero CTA. Ink label on honey (8:1).
       'variant:honey': {
         backgroundColor: honey.light[70],
         color: neutral.light[10],
+        // A thick lower edge, like the lip of the jar; it goes flat when pressed.
+        boxShadow: `inset 0 -3px 0 ${honey.light[60]}`,
         ':hover': {backgroundColor: honey.light[75]},
-        ':active': {backgroundColor: honey.light[65]},
+        ':active': {backgroundColor: honey.light[65], boxShadow: 'none'},
       },
     },
     badge: {

@@ -13,6 +13,7 @@ import { getAvailability, isEnquiryOnly } from "@/lib/catalog";
 import { packRows } from "@/lib/pack-compare";
 import { PriceTag, formatINR } from "@/components/brand/PriceTag";
 import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
+import { LabelSeal } from "./LabelArt";
 import { ProductImage } from "./ProductImage";
 import { WishlistButton } from "./WishlistButton";
 import { defaultPackSize } from "./PackSizePicker";
@@ -57,6 +58,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         <Link href={href} className="absolute inset-0 block" tabIndex={-1}>
           <ProductImage src={product.image} slug={product.slug} name={product.name} priority={priority} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" />
         </Link>
+        <LabelSeal slug={product.slug} className="pointer-events-none absolute bottom-2 right-2" />
         <span className="absolute left-2 top-2 flex flex-wrap gap-1">
           {enquiry ? (
             <Badge variant="neutral" label="On request" />

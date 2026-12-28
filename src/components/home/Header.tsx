@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, Info, Menu, MessageCircle, Newspaper, PackageSearch, Phone, Search, ShoppingBag, Store, User, X, Nut } from "lucide-react";
+import { Heart, Info, Menu, MessageCircle, Newspaper, PackageSearch, Phone, ShoppingBag, Store, User, X, Nut } from "lucide-react";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Logo } from "@/components/brand";
 import { useCart } from "@/context/CartContext";
+import "@/components/shop/search-field.css";
+import { CombSearchIcon } from "@/components/brand/icons";
 import { AnnouncementTicker } from "@/components/common/AnnouncementTicker";
 import { DESKTOP_QUERY, useMediaQuery } from "@/components/common/useMediaQuery";
 import { BRAND, whatsappLink } from "@/config/brand";
@@ -108,6 +110,18 @@ export function Header({ overlay = false }: HeaderProps) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // "/" opens search, as the key hint on the button says; never while someone is typing or a dialog is open.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable='true'], dialog, [role='dialog']")) return;
+      e.preventDefault();
+      openSearch();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openSearch]);
+
   // Close the menu on navigation.
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -157,7 +171,11 @@ export function Header({ overlay = false }: HeaderProps) {
           <div className="-mr-3 ml-auto flex items-center gap-1 lg:mr-0">
             {/* Search, account and cart live in the bottom tab bar below lg. */}
             <span className="hidden lg:inline-flex">
-              <IconButton label="Search" tooltip="Search" variant="ghost" icon={<Search className="size-5" />} onClick={openSearch} className={lightClass} />
+              <button type="button" onClick={openSearch} aria-haspopup="dialog" aria-keyshortcuts="/" className="lk-sf-open" data-light={light || undefined}>
+                <CombSearchIcon />
+                Search
+                <kbd aria-hidden="true">/</kbd>
+              </button>
             </span>
             <WishlistLink light={light} />
             <span className="hidden lg:inline-flex">

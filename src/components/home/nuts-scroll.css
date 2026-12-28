@@ -168,15 +168,6 @@
   align-items: flex-start;
   gap: 1.25rem;
 }
-.lk-ns-note {
-  position: absolute;
-  z-index: 5;
-  left: 14px;
-  bottom: 8px;
-  margin: 0;
-  font-size: 11px;
-  color: rgb(21 22 25 / 0.72);
-}
 
 @media (max-width: 1023px) {
   .lk-ns {
@@ -205,9 +196,6 @@
   }
 }
 @media (max-width: 1023px) {
-  .lk-ns-note {
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  }
 }
 @media (max-width: 767px) {
   .lk-ns {
@@ -226,11 +214,6 @@
   }
 }
 @media (max-width: 1023px) and (max-height: 520px) and (orientation: landscape) {
-  .lk-ns-note {
-    left: auto;
-    right: 14px;
-    bottom: 70px;
-  }
   .lk-ns-stage {
     min-height: 0;
   }

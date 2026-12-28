@@ -19,7 +19,6 @@
 .hb-count { position: absolute; left: 14px; bottom: 12px; margin: 0; padding: 4px 10px; border-radius: 8px; background: var(--lk-white); font-size: 0.875rem; color: var(--color-text-secondary); }
 .hb-count b { color: var(--lk-ink); font-variant-numeric: tabular-nums; }
 
-.hb-art { position: absolute; right: 10px; bottom: 10px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--lk-white) 85%, transparent); font-size: 0.75rem; color: var(--color-text-secondary); }
 
 .hb-jar { position: absolute; left: 50%; bottom: 14px; height: calc(100% - 28px); aspect-ratio: 720 / 897; transform: translateX(-50%); }
 .hb-jar-img { display: block; width: 100%; height: 100%; }
@@ -46,8 +45,12 @@
 .hb-actions > :first-child { flex: 1 1 auto; justify-content: center; }
 
 .hb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.hb-chip { min-height: 48px; padding: 0 16px; border: 1.5px solid var(--color-border); border-radius: var(--radius-element); background: var(--lk-white); font-weight: 500; transition: transform 120ms ease-out, background-color 120ms; }
-.hb-chip[aria-pressed="true"] { border-color: var(--lk-ink); background: var(--lk-ink); color: var(--lk-cream); }
+.hb-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px 0 12px; border: 0; border-radius: 16px; background: var(--lk-leaf-tint); font-weight: 500; transition: transform 120ms ease-out, background-color 120ms; }
+.hb-chip img { width: 38px; height: 38px; margin: 5px 0 5px -7px; border-radius: 12px; object-fit: cover; }
+/* one petal per note: hollow until read, red once open */
+.hb-chip-petal { width: 13px; height: 17px; border: 1.5px solid currentColor; border-radius: 60% 60% 50% 50% / 75% 75% 35% 35%; opacity: 0.55; transition: background-color 200ms; }
+.hb-chip-petal[data-open] { border-color: var(--lk-hibiscus); background: var(--lk-hibiscus); opacity: 1; }
+.hb-chip[aria-pressed="true"] { background: var(--lk-ink); color: var(--lk-cream); }
 .hb-packs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .hb-pack { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 14px; border: 1.5px solid var(--color-border); border-radius: var(--radius-element); background: var(--lk-white); font-variant-numeric: tabular-nums; }
 .hb-pack[aria-pressed="true"] { border-color: var(--lk-ink); box-shadow: inset 0 0 0 1px var(--lk-ink); }
@@ -64,7 +67,8 @@
 .hb-shot { object-fit: cover; animation: lk-fade-in 260ms ease-out; }
 
 @media (hover: hover) {
-  .hb-nut:hover, .hb-chip:hover, .hb-pack:hover:not(:disabled) { border-color: var(--lk-ink); }
+  .hb-chip:not([aria-pressed="true"]):hover { background: var(--lk-honey-tint); }
+  .hb-nut:hover, .hb-pack:hover:not(:disabled) { border-color: var(--lk-ink); }
 }
 @media (min-width: 640px) {
   .hb-tabs { margin-inline: 0; padding-inline: 0; }

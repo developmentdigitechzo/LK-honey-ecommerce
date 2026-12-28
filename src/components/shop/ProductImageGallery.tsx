@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IconButton } from "@astryxdesign/core/IconButton";
+import { PackNote } from "./PackNote";
 import { ProductImage } from "./ProductImage";
 
 export interface ProductImageGalleryProps {
@@ -111,11 +112,12 @@ export function ProductImageGallery({ images, slug, name, activeIndex = 0 }: Pro
               onClick={() => go(i)}
               className={`relative aspect-square w-16 overflow-hidden rounded-element border-2 ${i === index ? "border-ink" : "border-transparent opacity-70 hover:opacity-100"}`}
             >
-              <ProductImage src={src} slug={slug} name={name} sizes="64px" showIllustrationLabel={false} />
+              <ProductImage src={src} slug={slug} name={name} sizes="64px" />
             </button>
           ))}
         </div>
       )}
+      <PackNote images={list} />
     </section>
   );
 }

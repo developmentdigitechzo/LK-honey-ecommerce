@@ -439,16 +439,17 @@ export const lkHoneyTheme = {
     "button": {
       "base": {
         "paddingInline": "var(--spacing-5)",
-        "fontWeight": "600"
+        "fontWeight": "600",
+        "borderRadius": "999px"
       },
       "variant:secondary": {
-        "backgroundColor": "transparent",
-        "borderWidth": "1.5px",
+        "backgroundColor": "light-dark(#1c2a2114, #d9b99524)",
+        "borderWidth": "0px",
         "borderStyle": "solid",
-        "borderColor": "light-dark(#1c2a21, #d9b995)",
+        "borderColor": "transparent",
         "color": "light-dark(#1c2a21, #d9b995)",
         ":hover": {
-          "backgroundColor": "light-dark(#d9a44122, #d9b9951f)"
+          "backgroundColor": "light-dark(#1c2a2122, #d9b99533)"
         }
       },
       "variant:ghost": {
@@ -461,11 +462,13 @@ export const lkHoneyTheme = {
       "variant:honey": {
         "backgroundColor": "#d9a441",
         "color": "#1c2a21",
+        "boxShadow": "inset 0 -3px 0 #b78a3a",
         ":hover": {
           "backgroundColor": "#e4b259"
         },
         ":active": {
-          "backgroundColor": "#ca9733"
+          "backgroundColor": "#ca9733",
+          "boxShadow": "none"
         }
       }
     },
@@ -788,14 +791,14 @@ export const lkHoneyTheme = {
       },
       "variant:secondary": {
         ":not(.astryx-input-group *)": {
-          "backgroundColor": "transparent",
-          "borderWidth": "1.5px",
+          "backgroundColor": "light-dark(#1c2a2114, #d9b99524)",
+          "borderWidth": "0px",
           "borderStyle": "solid",
-          "borderColor": "light-dark(#1c2a21, #d9b995)",
+          "borderColor": "transparent",
           "color": "light-dark(#1c2a21, #d9b995)"
         },
         ":hover:not([data-disabled], [data-readonly], .astryx-input-group *)": {
-          "backgroundColor": "light-dark(#d9a44122, #d9b9951f)"
+          "backgroundColor": "light-dark(#1c2a2122, #d9b99533)"
         }
       },
       "variant:input": {
@@ -824,14 +827,14 @@ export const lkHoneyTheme = {
       },
       "variant:secondary": {
         ":not(.astryx-input-group *)": {
-          "backgroundColor": "transparent",
-          "borderWidth": "1.5px",
+          "backgroundColor": "light-dark(#1c2a2114, #d9b99524)",
+          "borderWidth": "0px",
           "borderStyle": "solid",
-          "borderColor": "light-dark(#1c2a21, #d9b995)",
+          "borderColor": "transparent",
           "color": "light-dark(#1c2a21, #d9b995)"
         },
         ":hover:not([data-disabled], [data-readonly], .astryx-input-group *)": {
-          "backgroundColor": "light-dark(#d9a44122, #d9b9951f)"
+          "backgroundColor": "light-dark(#1c2a2122, #d9b99533)"
         }
       },
       "variant:input": {

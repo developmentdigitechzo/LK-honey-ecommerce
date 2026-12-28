@@ -18,6 +18,7 @@ import { getAvailability, isEnquiryOnly, maxOrderableQty } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 import { PriceTag, formatINR } from "@/components/brand/PriceTag";
 import { WhatsAppButton } from "@/components/brand/WhatsAppButton";
+import { LabelBand } from "./LabelArt";
 import { ProductImageGallery } from "./ProductImageGallery";
 import { PackSizePicker, defaultPackSize } from "./PackSizePicker";
 import { QuantityStepper } from "./QuantityStepper";
@@ -251,7 +252,11 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
           </div>
         </div>
 
-        <div className="mt-12 grid gap-10 lg:grid-cols-2 lg:gap-12">
+        <div className="mt-10">
+          <LabelBand slug={product.slug} />
+        </div>
+
+        <div className="mt-10 grid gap-10 lg:grid-cols-2 lg:gap-12">
           {isHoney && highlights.length > 0 && (
             <section aria-labelledby="pdp-honey-highlights" className="flex flex-col gap-3">
               <Heading level={2} id="pdp-honey-highlights" className="lk-display-2">

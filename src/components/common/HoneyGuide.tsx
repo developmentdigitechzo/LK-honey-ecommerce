@@ -299,7 +299,7 @@ export function HoneyGuide() {
                     <li key={product.id} className="flex flex-col gap-3 rounded-container border border-border bg-surface p-3 shadow-low">
                       <div className="flex items-center gap-3">
                         <Link href={`/product/${product.slug}`} onClick={() => setOpen(false)} className="relative size-16 shrink-0 overflow-hidden rounded-element border border-border">
-                          <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="64px" showIllustrationLabel={false} />
+                          <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="64px" />
                         </Link>
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <Link href={`/product/${product.slug}`} onClick={() => setOpen(false)} className="text-sm font-semibold text-ink hover:underline">

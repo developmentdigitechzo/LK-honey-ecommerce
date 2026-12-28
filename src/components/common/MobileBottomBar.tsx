@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Search, ShoppingBag, Store, User, type LucideIcon } from "lucide-react";
+import { Home, ShoppingBag, Store, User, type LucideIcon } from "lucide-react";
+import { CombSearchIcon } from "@/components/brand/icons";
 import { useCart } from "@/context/CartContext";
 
 const TAB = "press flex h-16 min-w-12 flex-col items-center justify-end gap-1 border-0 bg-transparent p-0 pb-2 no-underline";
 
-function TabFace({ icon: Icon, label, active }: { icon: LucideIcon; label: string; active: boolean }) {
+function TabFace({ icon: Icon, label, active }: { icon: LucideIcon | typeof CombSearchIcon; label: string; active: boolean }) {
   return (
     <>
       <span
@@ -82,7 +83,7 @@ export function MobileBottomBar() {
             <span className={`text-xs leading-none ${isCartOpen ? "font-bold text-ink" : "font-medium text-secondary"}`}>Cart</span>
           </button>
           <button type="button" onClick={openSearch} aria-haspopup="dialog" className={TAB}>
-            <TabFace icon={Search} label="Search" active={isSearchOpen} />
+            <TabFace icon={CombSearchIcon} label="Search" active={isSearchOpen} />
           </button>
           {link("/account", "Account", User, pathname.startsWith("/account") || pathname.startsWith("/login"))}
         </div>

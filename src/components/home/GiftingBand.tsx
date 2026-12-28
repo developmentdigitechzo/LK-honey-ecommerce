@@ -28,7 +28,6 @@ export function GiftingBand({ image }: { image: string | null }) {
           ) : (
             <div className="relative aspect-[4/3] overflow-hidden rounded-container">
               <Image src="/images/scene/gift.webp" alt="" fill sizes="(max-width: 767px) 100vw, 40vw" className="object-cover" />
-              <span className="absolute bottom-2 left-2 rounded-full bg-surface/85 px-2 py-0.5 text-xs text-secondary">Illustrative image</span>
             </div>
           )}
         </div>

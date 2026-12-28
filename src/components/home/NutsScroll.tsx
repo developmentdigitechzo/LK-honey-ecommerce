@@ -5,23 +5,23 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 const IMG = "/images/nuts";
 
-/** Falling pieces: image, horizontal centre (% of art box), width (%), start (0..1 of scroll), spin. */
+/** Falling pieces (only what LK's label lists): image, horizontal centre (% of art box), width (%), start (0..1 of scroll), spin. */
 const PIECES: { img: string; x: number; w: number; t0: number; r0: number; dr: number }[] = [
   { img: "almond-a", x: 44, w: 17, t0: 0.2, r0: -30, dr: 80 },
   { img: "cashew-a", x: 58, w: 17, t0: 0.24, r0: 40, dr: -70 },
   { img: "raisin-a", x: 50, w: 11, t0: 0.28, r0: 0, dr: 140 },
-  { img: "walnut-a", x: 40, w: 18, t0: 0.31, r0: 20, dr: 60 },
-  { img: "pistachio-a", x: 56, w: 11, t0: 0.35, r0: -50, dr: 110 },
-  { img: "amla-a", x: 47, w: 12, t0: 0.38, r0: 10, dr: -90 },
+  { img: "fig-a", x: 40, w: 18, t0: 0.31, r0: 20, dr: 60 },
+  { img: "pumpkin-a", x: 56, w: 15, t0: 0.35, r0: -50, dr: 110 },
+  { img: "date-a", x: 47, w: 12, t0: 0.38, r0: 10, dr: -90 },
   { img: "almond-b", x: 60, w: 16, t0: 0.42, r0: 60, dr: -60 },
   { img: "cashew-b", x: 42, w: 17, t0: 0.46, r0: -20, dr: 75 },
-  { img: "walnut-b", x: 54, w: 16, t0: 0.5, r0: 35, dr: -50 },
+  { img: "date-a", x: 54, w: 16, t0: 0.5, r0: 35, dr: -50 },
   { img: "raisin-b", x: 46, w: 11, t0: 0.54, r0: 0, dr: 120 },
-  { img: "pistachio-b", x: 59, w: 11, t0: 0.57, r0: 70, dr: -100 },
-  { img: "amla-b", x: 51, w: 12, t0: 0.6, r0: -10, dr: 90 },
+  { img: "pumpkin-a", x: 59, w: 15, t0: 0.57, r0: 70, dr: -100 },
+  { img: "fig-a", x: 51, w: 12, t0: 0.6, r0: -10, dr: 90 },
 ];
 
-const PIECE_H: Record<string, number> = {"almond-a": 419, "almond-b": 145, "cashew-a": 220, "cashew-b": 185, "walnut-a": 281, "walnut-b": 182, "pistachio-a": 405, "pistachio-b": 156, "raisin-a": 393, "raisin-b": 160, "amla-a": 376, "amla-b": 165};
+const PIECE_H: Record<string, number> = {"almond-a": 419, "almond-b": 145, "cashew-a": 220, "cashew-b": 185, "raisin-a": 393, "raisin-b": 160, "date-a": 260, "fig-a": 224, "pumpkin-a": 208};
 
 /**
  * Pinned scroll story for Honey Mixed Nuts: nuts and dry fruits drop into the jar, then the
@@ -117,7 +117,7 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
           <div className="lk-ns-pieces">
             {PIECES.map((p) => (
               <div
-                key={p.img}
+                key={p.t0}
                 className="lk-ns-piece"
                 style={{ "--x": `${p.x}%`, "--w": `${p.w}%`, "--t0": p.t0, "--r0": p.r0, "--dr": p.dr } as CSSProperties}
               >
@@ -139,7 +139,6 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
         <div className="lk-story-tube" aria-hidden="true">
           <i />
         </div>
-        <p className="lk-ns-note">Illustrative artwork</p>
       </div>
     </section>
   );
