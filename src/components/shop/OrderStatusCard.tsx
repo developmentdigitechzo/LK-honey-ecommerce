@@ -9,6 +9,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { formatINR } from "@/components/brand/PriceTag";
 import { isHttpsUrl } from "@/lib/safe-url";
 import { OrderTimeline } from "./OrderTimeline";
+import { BeeDeliveryScene } from "./BeeDeliveryScene";
 import type { PublicOrder } from "./shop-api";
 
 /** Order view shared by tracking, confirmation and account history. Only shows fields the public API returns. */
@@ -28,6 +29,8 @@ export function OrderStatusCard({ order, headingLevel = 2, actions }: { order: P
           <Badge variant={paid ? "success" : order.paymentStatus === "Failed" ? "error" : "neutral"} label={paid ? "Paid" : `${order.paymentMethod}${order.paymentStatus ? ` · ${order.paymentStatus}` : ""}`} />
         </span>
       </header>
+
+      <BeeDeliveryScene status={order.status} />
 
       <OrderTimeline status={order.status} />
 

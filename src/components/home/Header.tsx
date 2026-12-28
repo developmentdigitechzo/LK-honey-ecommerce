@@ -14,7 +14,6 @@ import { BRAND } from "@/config/brand";
 
 export const NAV_LINKS = [
   { label: "Shop", href: "/shop", icon: Store },
-  { label: "Honey", href: "/category/honey", icon: Sparkles },
   { label: "Honey Mixed Nuts", href: "/category/honey-mixed-nuts", icon: Sparkles },
   { label: "About", href: "/about", icon: Info },
   { label: "Contact", href: "/contact", icon: Phone },

@@ -1,0 +1,110 @@
+/* Delivery bee scene. SVG child transforms use user units (viewBox 360x130). */
+.lk-bd .bd-bee,
+.lk-bd .bd-bee-inner,
+.lk-bd .bd-wing,
+.lk-bd .bd-parcel,
+.lk-bd .bd-confetti,
+.lk-bd .bd-tick {
+  transform-box: fill-box;
+}
+
+/* wings flap fast in every phase */
+.lk-bd .bd-wing {
+  transform-origin: 50% 100%;
+  animation: bd-flap 0.16s ease-in-out infinite alternate;
+}
+.lk-bd .bd-wing-b {
+  animation-delay: 0.05s;
+}
+@keyframes bd-flap {
+  from { transform: scaleY(1) rotate(-6deg); }
+  to { transform: scaleY(0.35) rotate(8deg); }
+}
+
+/* gentle hover bob */
+.lk-bd .bd-bee-inner {
+  animation: bd-bob 1.3s ease-in-out infinite alternate;
+}
+@keyframes bd-bob {
+  from { transform: translateY(-3px); }
+  to { transform: translateY(3px); }
+}
+
+/* the parcel swings a little under the bee */
+.lk-bd .bd-parcel {
+  transform-origin: 50% 0%;
+  animation: bd-swing 1.6s ease-in-out infinite alternate;
+}
+@keyframes bd-swing {
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(5deg); }
+}
+
+/* packing: hovers beside the hive */
+.lk-bd .bd-bee-pack {
+  transform: translate(96px, 52px);
+}
+
+/* shipped: hive to doorstep, looping */
+.lk-bd .bd-bee-fly {
+  animation: bd-fly 6.5s ease-in-out infinite;
+}
+@keyframes bd-fly {
+  0% { transform: translate(70px, 66px); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translate(170px, 44px); }
+  92% { opacity: 1; }
+  100% { transform: translate(250px, 62px); opacity: 0; }
+}
+
+/* delivered: bee rests at the door, parcel set down, confetti pops once */
+.lk-bd .bd-bee-rest {
+  transform: translate(232px, 84px);
+}
+.lk-bd .bd-doorparcel {
+  animation: bd-drop 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes bd-drop {
+  from { transform: translate(263px, 80px); opacity: 0; }
+  to { transform: translate(263px, 112px); opacity: 1; }
+}
+.lk-bd .bd-tick {
+  transform-origin: 50% 50%;
+  animation: bd-pop 0.5s 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes bd-pop {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+.lk-bd .bd-confetti {
+  transform-origin: 50% 50%;
+  animation: bd-rise 1.6s ease-out both;
+}
+@keyframes bd-rise {
+  0% { transform: translateY(14px) scale(0.4); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(-22px) scale(1); opacity: 0; }
+}
+
+/* reduced motion: still frames only (shipped shows the bee mid-flight) */
+@media (prefers-reduced-motion: reduce) {
+  .lk-bd .bd-wing,
+  .lk-bd .bd-bee-inner,
+  .lk-bd .bd-parcel,
+  .lk-bd .bd-doorparcel,
+  .lk-bd .bd-tick,
+  .lk-bd .bd-bee-fly {
+    animation: none;
+  }
+  .lk-bd .bd-bee-fly {
+    transform: translate(170px, 44px);
+    opacity: 1;
+  }
+  .lk-bd .bd-doorparcel {
+    transform: translate(263px, 112px);
+  }
+  .lk-bd .bd-confetti {
+    animation: none;
+    opacity: 0;
+  }
+}
