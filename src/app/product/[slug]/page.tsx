@@ -1,7 +1,7 @@
-import { HoneyBenefits } from "@/components/home/HoneyBenefits";
 import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { HoneyBenefits } from "@/components/home/HoneyBenefits";
 import { AnnouncementBar } from "@/components/home/AnnouncementBar";
 import { Header } from "@/components/home/Header";
 import { Footer } from "@/components/home/Footer";
@@ -93,7 +93,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const pairs = pairsFor(product, all.map((p) => withUsableImages(p)), 4);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--lk-leaf-tint)]">
+    <div className="flex min-h-screen flex-col bg-cream">
       <AnnouncementBar />
       <Header />
       <main className="flex-1">
@@ -103,12 +103,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(product, reviews)).replace(/</g, "\\u003c") }}
         />
         <ProductDetailClient product={product} reviews={reviews} pairs={pairs} productUrl={`${siteUrl}/product/${product.slug}`} />
-        {/* honey only: "no fat" and the rest are not true of a jar of nuts */}
-        {product.categorySlug === "honey" && <HoneyBenefits hibiscus={/hibiscus/i.test(product.name)} />}
+        <HoneyBenefits hibiscus={/hibiscus/i.test(product.name)} />
       </main>
       <Footer />
-      {/* room for the phone buy bar */}
-      <div aria-hidden="true" className="h-20 bg-ink lg:hidden" />
     </div>
   );
 }

@@ -53,69 +53,74 @@ export function ProductImageGallery({ images, slug, name, activeIndex = 0 }: Pro
 
   return (
     <section className="flex flex-col gap-3" aria-roledescription="carousel" aria-label={`${name} images`}>
-      <div className="relative overflow-hidden rounded-container border border-border bg-honey-tint">
-        <div
-          ref={railRef}
-          onScroll={onScroll}
-          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
-          tabIndex={0}
-          aria-label="Swipe to see more images"
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight") go(index + 1);
-            if (e.key === "ArrowLeft") go(index - 1);
-          }}
-        >
-          {list.map((src, i) => (
-            <figure
-              key={`${src}-${i}`}
-              className="relative aspect-square w-full shrink-0 snap-center overflow-hidden"
-              aria-roledescription="slide"
-              aria-label={`${i + 1} of ${list.length}`}
-              onPointerMove={onMove}
-              onPointerLeave={() => setZoom(null)}
-            >
-              <span
-                className="absolute inset-0 block transition-transform duration-fast ease-standard motion-reduce:!transform-none"
-                style={zoom && i === index && src ? { transform: "scale(1.8)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
-              >
-                <ProductImage src={src} slug={slug} name={name} priority={i === 0} sizes="(max-width: 1024px) 100vw, 50vw" />
-              </span>
-            </figure>
-          ))}
-        </div>
-        {list.length > 1 && (
-          <>
-            <span className="absolute left-2 top-1/2 hidden -translate-y-1/2 sm:block">
-              <IconButton label="Previous image" icon={<ChevronLeft size={18} />} variant="secondary" onClick={() => go(index - 1)} />
-            </span>
-            <span className="absolute right-2 top-1/2 hidden -translate-y-1/2 sm:block">
-              <IconButton label="Next image" icon={<ChevronRight size={18} />} variant="secondary" onClick={() => go(index + 1)} />
-            </span>
-            <span className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 sm:hidden" aria-hidden>
-              {list.map((_, i) => (
-                <span key={i} className={`h-1.5 rounded-full transition-[width] duration-fast ${i === index ? "w-5 bg-ink" : "w-1.5 bg-ink/30"}`} />
+      <div className="relative rounded-3xl border border-white/80 bg-cream/85 p-2 shadow-med backdrop-blur-sm sm:p-3">
+        <div className="flex items-center gap-3">
+          {list.length > 1 && (
+            <div className="hidden w-16 shrink-0 flex-col gap-2 sm:flex" role="tablist" aria-label="Choose image">
+              {list.map((src, i) => (
+                <button
+                  key={`t-${src}-${i}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === index}
+                  aria-label={`Show image ${i + 1}`}
+                  onClick={() => go(i)}
+                  className={`relative aspect-square w-full overflow-hidden rounded-xl border-2 bg-honey-tint ${
+                    i === index ? "border-leaf-700 shadow-low" : "border-champagne-500/50 opacity-75 hover:opacity-100"
+                  }`}
+                >
+                  <ProductImage src={src} slug={slug} name={name} sizes="64px" showIllustrationLabel={false} />
+                </button>
               ))}
-            </span>
-          </>
-        )}
-      </div>
-      {list.length > 1 && (
-        <div className="hidden gap-2 sm:flex" role="tablist" aria-label="Choose image">
-          {list.map((src, i) => (
-            <button
-              key={`t-${src}-${i}`}
-              type="button"
-              role="tab"
-              aria-selected={i === index}
-              aria-label={`Show image ${i + 1}`}
-              onClick={() => go(i)}
-              className={`relative aspect-square w-16 overflow-hidden rounded-element border-2 ${i === index ? "border-ink" : "border-transparent opacity-70 hover:opacity-100"}`}
+            </div>
+          )}
+
+          <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl bg-honey-tint">
+            <div
+              ref={railRef}
+              onScroll={onScroll}
+              className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+              tabIndex={0}
+              aria-label="Swipe to see more images"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight") go(index + 1);
+                if (e.key === "ArrowLeft") go(index - 1);
+              }}
             >
-              <ProductImage src={src} slug={slug} name={name} sizes="64px" showIllustrationLabel={false} />
-            </button>
-          ))}
+              {list.map((src, i) => (
+                <figure
+                  key={`${src}-${i}`}
+                  className="relative aspect-square w-full shrink-0 snap-center overflow-hidden"
+                  aria-roledescription="slide"
+                  aria-label={`${i + 1} of ${list.length}`}
+                  onPointerMove={onMove}
+                  onPointerLeave={() => setZoom(null)}
+                >
+                  <span
+                    className="absolute inset-0 block transition-transform duration-fast ease-standard motion-reduce:!transform-none"
+                    style={zoom && i === index && src ? { transform: "scale(1.8)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
+                  >
+                    <ProductImage src={src} slug={slug} name={name} priority={i === 0} sizes="(max-width: 1024px) 100vw, 50vw" />
+                  </span>
+                </figure>
+              ))}
+            </div>
+            {list.length > 1 && (
+              <>
+                <span className="absolute right-3 top-3 hidden gap-1 sm:flex">
+                  <IconButton label="Previous image" icon={<ChevronLeft size={18} />} variant="secondary" onClick={() => go(index - 1)} />
+                  <IconButton label="Next image" icon={<ChevronRight size={18} />} variant="secondary" onClick={() => go(index + 1)} />
+                </span>
+                <span className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 sm:hidden" aria-hidden>
+                  {list.map((_, i) => (
+                    <span key={i} className={`h-1.5 rounded-full transition-[width] duration-fast ${i === index ? "w-5 bg-leaf-800" : "w-1.5 bg-ink/30"}`} />
+                  ))}
+                </span>
+              </>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }
