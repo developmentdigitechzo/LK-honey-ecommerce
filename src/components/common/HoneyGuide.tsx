@@ -69,6 +69,7 @@ export function HoneyGuide() {
   const [step, setStep] = useState<"start" | "done">("start");
   const [draft, setDraft] = useState("");
   const [tucked, setTucked] = useState(false);
+  const [covering, setCovering] = useState(false);
   const idRef = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -129,6 +130,23 @@ export function HoneyGuide() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // ...and stays away while the footer or an area full of controls (data-guide-clear) is behind it.
+  useEffect(() => {
+    const areas = document.querySelectorAll("footer, [data-guide-clear]");
+    const under = new Set<Element>();
+    setCovering(false);
+    // Only the strip of the screen where the button sits counts.
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => (e.isIntersecting ? under.add(e.target) : under.delete(e.target)));
+        setCovering(under.size > 0);
+      },
+      { rootMargin: "-80% 0px -8% 0px" },
+    );
+    areas.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [pathname]);
 
   // Escape closes and focus returns to the launcher.
   useEffect(() => {
@@ -191,15 +209,17 @@ export function HoneyGuide() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open the honey guide: get help choosing a honey"
-          className={`fixed bottom-[88px] left-4 z-40 flex min-h-11 items-center gap-2 rounded-full border border-champagne/60 bg-ink px-4 py-3 text-sm font-semibold text-cream shadow-high transition-[transform,opacity] duration-medium ease-standard focus-visible:translate-y-0 focus-visible:opacity-100 motion-reduce:transition-none lg:bottom-6 lg:left-6 ${
-            tucked ? "pointer-events-none translate-y-6 opacity-0" : "hover:-translate-y-0.5"
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 z-40 flex size-[3.25rem] items-center justify-center gap-2 rounded-full border-0 bg-ink text-sm font-semibold text-cream shadow-high transition-[transform,opacity] duration-medium ease-standard focus-visible:translate-y-0 focus-visible:opacity-100 motion-reduce:transition-none lg:bottom-6 lg:left-6 lg:w-auto lg:px-5 ${
+            tucked || covering ? "pointer-events-none translate-y-6 opacity-0" : ""
           }`}
         >
-          <MessageCircle aria-hidden="true" className="size-5 text-champagne" />
-          <span className="max-sm:hidden">Help me choose</span>
-          <span className="sm:hidden">Choose</span>
+          <MessageCircle aria-hidden="true" className="size-6 lg:size-5" />
+          <span className="hidden lg:inline">Help me choose</span>
         </button>
       )}
+
+      {/* Phone scrim: tap outside the sheet to close. Keyboard users have Escape and the close button. */}
+      {open && <div aria-hidden="true" onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-overlay sm:hidden" />}
 
       {open && (
         <div
@@ -208,16 +228,16 @@ export function HoneyGuide() {
           aria-modal="false"
           aria-label="Honey guide"
           tabIndex={-1}
-          className="fixed inset-x-3 bottom-[84px] z-50 flex max-h-[min(78svh,640px)] flex-col overflow-hidden rounded-page border border-border bg-surface shadow-high outline-none sm:inset-x-auto sm:left-4 sm:w-[380px] lg:bottom-6 lg:left-6"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85svh] flex-col overflow-hidden rounded-t-page border border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-high outline-none sm:inset-x-auto sm:bottom-[84px] sm:left-4 sm:max-h-[min(78svh,640px)] sm:w-[380px] sm:rounded-b-page sm:pb-0 lg:bottom-6 lg:left-6"
         >
-          <header className="flex items-center justify-between gap-3 border-b border-border bg-ink px-4 py-3 text-cream">
+          <header className="flex items-center justify-between gap-3 border-b border-border bg-surface py-2 pl-4 pr-1">
             <span className="flex flex-col leading-tight">
-              <span className="text-sm font-semibold">Honey guide</span>
-              <span className="text-xs text-cream/70">{BRAND.shortName} · picks from our real range</span>
+              <span className="text-lg font-semibold text-ink">Honey guide</span>
+              <span className="text-xs text-secondary">Picks from our range, with real prices</span>
             </span>
             <span className="flex items-center gap-1">
-              <button type="button" onClick={reset} aria-label="Start over" className="rounded-element p-2 text-cream/80 hover:bg-ink-soft hover:text-cream">
-                <RotateCcw aria-hidden="true" className="size-4" />
+              <button type="button" onClick={reset} aria-label="Start over" className="inline-flex size-12 items-center justify-center rounded-element border-0 bg-transparent text-ink hover:bg-muted">
+                <RotateCcw aria-hidden="true" className="size-5" />
               </button>
               <button
                 type="button"
@@ -226,9 +246,9 @@ export function HoneyGuide() {
                   launcherRef.current?.focus();
                 }}
                 aria-label="Close the honey guide"
-                className="rounded-element p-2 text-cream/80 hover:bg-ink-soft hover:text-cream"
+                className="inline-flex size-12 items-center justify-center rounded-element border-0 bg-transparent text-ink hover:bg-muted"
               >
-                <X aria-hidden="true" className="size-4" />
+                <X aria-hidden="true" className="size-5" />
               </button>
             </span>
           </header>
@@ -249,7 +269,7 @@ export function HoneyGuide() {
                 );
               if (m.from === "link")
                 return (
-                  <Link key={m.id} href={m.href} onClick={() => setOpen(false)} className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-full border border-honey-deep bg-surface px-4 text-sm font-semibold text-honey-deep">
+                  <Link key={m.id} href={m.href} onClick={() => setOpen(false)} className="inline-flex min-h-12 items-center gap-1.5 self-start rounded-element border border-honey-deep bg-surface px-4 text-sm font-semibold text-honey-deep">
                     {m.label}
                     <ArrowRight aria-hidden="true" className="size-4" />
                   </Link>
@@ -305,7 +325,7 @@ export function HoneyGuide() {
                     type="button"
                     disabled={loading}
                     onClick={() => choose(g, goalLabel[g])}
-                    className="rounded-full border border-border bg-honey-tint px-3 py-2 text-sm font-medium text-ink transition-colors hover:border-honey-deep disabled:opacity-60"
+                    className="min-h-12 rounded-element border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink disabled:opacity-60"
                   >
                     {goalLabel[g]}
                   </button>
@@ -313,7 +333,7 @@ export function HoneyGuide() {
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={reset} className="rounded-full border border-border px-3 py-2 text-sm font-medium text-ink hover:border-honey-deep">
+                <button type="button" onClick={reset} className="min-h-12 rounded-element border border-border bg-surface px-4 text-sm font-medium text-ink hover:border-ink">
                   Ask something else
                 </button>
                 {totalItems > 0 && (
@@ -323,7 +343,7 @@ export function HoneyGuide() {
                       setOpen(false);
                       openCart();
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-honey px-3 py-2 text-sm font-semibold text-ink"
+                    className="inline-flex min-h-12 items-center gap-1.5 rounded-element border-0 bg-honey px-4 text-sm font-semibold text-ink"
                   >
                     <ShoppingBag aria-hidden="true" className="size-4" />
                     View cart ({totalItems})
@@ -345,9 +365,9 @@ export function HoneyGuide() {
                 enterKeyHint="send"
                 aria-label="Ask the honey guide"
                 placeholder="Or type a question"
-                className="h-11 min-w-0 flex-1 rounded-full border border-border bg-cream px-4 text-base text-ink placeholder:text-secondary focus:border-honey-deep focus:outline-none"
+                className="h-12 min-w-0 flex-1 rounded-element border border-border bg-cream px-4 text-base text-ink placeholder:text-secondary focus:border-honey-deep focus:outline-none"
               />
-              <button type="submit" disabled={!draft.trim() || !products} aria-label="Send" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-cream disabled:opacity-40">
+              <button type="submit" disabled={!draft.trim() || !products} aria-label="Send" className="inline-flex size-12 shrink-0 items-center justify-center rounded-element border-0 bg-ink text-cream disabled:opacity-40">
                 <Send aria-hidden="true" className="size-4" />
               </button>
             </form>
@@ -355,7 +375,7 @@ export function HoneyGuide() {
               href={whatsappLink(`Hi ${BRAND.shortName}, I need help choosing a honey.`)}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-center text-xs font-medium text-secondary underline-offset-2 hover:text-ink hover:underline"
+              className="flex min-h-12 items-center justify-center text-center text-sm font-medium text-secondary underline underline-offset-4 hover:text-ink"
             >
               Prefer a person? Chat with {person} on WhatsApp
             </a>

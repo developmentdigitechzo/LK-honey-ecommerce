@@ -445,11 +445,7 @@
 }
 /* end home ------------------------------------------------------------------ */
 
-/* Typography system (Cormorant Garamond display + Inter body) -------------------
-   Cormorant has a small x-height, so display sizes run larger than a typical serif.
-   .lk-display-2  section heading     .lk-display-3  band / panel heading
-   .lk-card-title product / card name .lk-eyebrow    small uppercase label
-   <em> inside a display class is the italic honey-gold highlight word. */
+/* Typography system: Anek, one family. .lk-display-1..4 headings, .lk-card-title product and card names. */
 @layer components {
   .lk-display-1,
   .lk-display-2,
@@ -462,7 +458,7 @@
     text-wrap: balance;
   }
   /* The wider cut of the same family carries the headings; body stays at normal width. */
-  .lk-display-1 { font-stretch: 112%; font-size: clamp(2.625rem, 1.7rem + 4.1vw, 5rem); line-height: 1; letter-spacing: -0.035em; }
+  .lk-display-1 { font-stretch: 112%; font-size: clamp(2.625rem, 1.2rem + 4vw, 4.75rem); line-height: 1; letter-spacing: -0.035em; }
   .lk-display-2 { font-stretch: 110%; font-size: clamp(2rem, 1.55rem + 1.9vw, 3.25rem); line-height: 1.06; letter-spacing: -0.03em; }
   .lk-display-3 { font-stretch: 108%; font-size: clamp(1.625rem, 1.4rem + 1vw, 2.25rem); line-height: 1.12; letter-spacing: -0.022em; }
   .lk-display-4 { font-stretch: 106%; font-size: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem); line-height: 1.18; letter-spacing: -0.015em; }
@@ -477,8 +473,15 @@
   border-radius: 999px; background: rgb(255 255 255 / 0.45); box-shadow: 0 0 0 1px rgb(21 22 25 / 0.12);
 }
 .lk-story-tube i {
-  position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, #f3c04f, #c9780f);
+  position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, var(--lk-honey), var(--lk-honey-deep));
   transform: translateY(calc((var(--p, 0) - 1) * 100%));
 }
 @media (min-width: 1024px) { .lk-story-tube { right: 18px; } }
 @media (prefers-reduced-motion: reduce) { .lk-story-tube { display: none; } }
+
+/* Copy on the two dark scroll stories: heavy, rice white, never on top of the artwork. */
+@media (min-width: 1024px) { .lk-story-title > span { white-space: nowrap; } }
+.lk-story-title { color: var(--lk-cream); font-weight: 750; }
+.lk-story-body { margin: 0; max-width: 30rem; font-size: 1.1875rem; line-height: 1.5; color: color-mix(in srgb, var(--lk-cream) 84%, transparent); }
+.lk-story-ghost { color: var(--lk-cream) !important; border-color: color-mix(in srgb, var(--lk-cream) 55%, transparent) !important; }
+.lk-hs-note, .lk-ns-note { color: color-mix(in srgb, var(--lk-cream) 70%, transparent) !important; }

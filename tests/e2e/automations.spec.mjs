@@ -46,7 +46,7 @@ const isExpectedFailure = (url, status) =>
 
 async function run(width) {
   console.log(`\n=== ${width}px ===`);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 812 : 900 } });
   const page = await ctx.newPage();
   page.setDefaultNavigationTimeout(180_000);

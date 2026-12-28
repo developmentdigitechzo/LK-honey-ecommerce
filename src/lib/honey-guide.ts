@@ -4,7 +4,7 @@ import { isEnquiryOnly } from "./catalog";
 /**
  * Pure "what did they ask?" logic for the Honey guide chat. No AI API: it matches whole words and answers only
  * from the live catalogue (`products`) or by pointing at a real page. It never quotes a price in prose (the cards do,
- * from the store) and never gives health advice.
+ * from the store) and never gives medical advice.
  */
 export type GuideGoal = "try" | "family" | "gift" | "nuts" | "compare";
 
@@ -35,8 +35,14 @@ export function matchProducts(text: string, products: Product[]): Product[] {
 export function answerQuestion(raw: string, products: Product[]): GuideAnswer {
   const text = raw.trim().toLowerCase();
 
-  if (has(text, ["diabet\\p{L}*", "sugar level", "cure\\p{L}*", "medicin\\p{L}*", "disease", "doctor", "weight loss", "immun\\p{L}*", "cough", "cold", "pregnan\\p{L}*", "infant", "baby", "babies", "allerg\\p{L}*", "health\\p{L}*"]))
+  // "tamil" words match as stems: Tamil adds its endings straight on to the word.
+  if (
+    has(text, ["diabet\\p{L}*", "sugar (level|patient|patients|complaint)", "cure\\p{L}*", "treat\\p{L}*", "heal", "heals", "healing", "medic\\p{L}*", "disease\\p{L}*", "doctor", "weight", "slim", "fat loss", "immun\\p{L}*", "cough\\p{L}*", "cold", "fever", "throat", "asthma", "wound\\p{L}*", "burns", "infection\\p{L}*", "ulcer\\p{L}*", "acidity", "digest\\p{L}*", "constipation", "cholesterol", "blood", "bp", "heart", "kidney", "liver", "cancer", "thyroid", "pcod", "pcos", "skin", "acne", "pain", "sick\\p{L}*", "patient\\p{L}*", "pregnan\\p{L}*", "infant\\p{L}*", "baby", "babies", "newborn", "allerg\\p{L}*", "irumal", "sali", "noi", "noikku", "kuzhandhai\\p{L}*", "kulanthai\\p{L}*"]) ||
+    /சர்க்கரை|நோய்|நோயா|இருமல்|சளி|காய்ச்சல்|தொண்டை|குழந்தை|கர்ப்ப|மருந்து|மருத்துவ|புண்|காயம்|ரத்த|இரத்த|இதய|கொழுப்பு|எடை|வலி|சர்ம|தோல்|அலர்ஜி|ஒவ்வாமை/u.test(text)
+  )
     return { text: "I can't give health advice, so please check with your doctor for that. I can help you compare our honeys and packs." };
+  if (has(text, ["benefit", "benefits", "health\\p{L}*", "nutrition\\p{L}*", "antioxidant\\p{L}*", "calorie", "calories", "payan", "பயன்\\p{L}*\\p{M}*"]))
+    return { text: "Honey gives quick energy and small amounts of plant antioxidants, and has practically no fat. It is still a sugar, so keep it small, and never give it to a baby under 1 year.", link: { href: "/#benefits", label: "What's good about honey" } };
   if (has(text, ["track", "where is my order", "order status", "my order"]))
     return { text: "You can see the live status of your order with your order number.", link: { href: "/track-order", label: "Track my order" } };
   if (has(text, ["refund", "return", "returns", "replace", "damaged", "broken"]))
@@ -53,6 +59,7 @@ export function answerQuestion(raw: string, products: Product[]): GuideAnswer {
     return { text: "Here you go:", goal: "try", slugs: buyable.map((p) => p.slug) };
   }
 
+  if (has(text, ["hibiscus", "sembaruthi", "semparuthi"]) || /செம்பருத்தி/u.test(text)) return { text: "Hibiscus honey is by enquiry only right now. Ask us on WhatsApp for pack sizes and price." };
   if (has(text, ["nut", "nuts", "dry fruit", "dry fruits"])) return { text: "Honey Mixed Nuts is by enquiry only right now. Ask us on WhatsApp for details.", link: { href: "/category/honey-mixed-nuts", label: "See Honey Mixed Nuts" } };
   if (has(text, ["gift", "gifts", "gifting", "wedding", "festival", "bulk"])) return { text: "Gift and bulk orders are easiest on WhatsApp. These are the honeys you can pick from:", goal: "gift" };
   if (has(text, ["family", "big", "bigger", "large", "value", "kg"])) return { text: "Here is the best-value pack of each honey:", goal: "family" };

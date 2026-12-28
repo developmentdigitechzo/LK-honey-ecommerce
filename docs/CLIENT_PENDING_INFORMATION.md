@@ -53,5 +53,8 @@ Hello Kishore, this is the Digitechzo team working on the LK Honey Products webs
 14. Are there any websites you like and want us to take inspiration from?
 15. Who will manage new orders, and should we send order alerts to WhatsApp +91 90806 29743, to kishoremadhuram@gmail.com, or both?
 16. Please also resend your logo as a file (PNG or SVG), and confirm the shop address and timings for the Contact page.
+17. Honey Mixed Nuts: exactly which nuts and dry fruits go in the jar? The site now says "usually set in honey", not "in your jar", until you confirm.
+18. Hibiscus honey: is it on sale now? Please send its exact name, pack sizes, prices, stock, ingredients and a photo.
+19. Health benefits: the site shows general honey facts with sources (`src/lib/honey-benefits.ts`). Please have your FSSAI consultant approve this wording before launch, and send any claims specific to your honey.
 
 Thank you, Kishore. We will keep the site private until you approve everything.

@@ -273,7 +273,7 @@ export function loadCatalogOnce(): Promise<Product[]> {
     catalogPromise = fetchCatalog().then((r) => {
       if (!r.ok) {
         catalogPromise = null;
-        return [];
+        throw new Error("catalogue unavailable");
       }
       return Array.isArray(r.products) ? r.products : [];
     });

@@ -33,9 +33,7 @@ export const viewport: Viewport = {
   themeColor: THEME_COLOR.light,
 };
 
-// Self-hosted fonts (no Google Fonts round-trip). The lk-honey theme reads
-// --font-playfair (headings, display) and --font-inter (body). The variable name is kept so the
-// theme and Tailwind need no change; it now carries Cormorant Garamond, the editorial display serif.
+// Self-hosted fonts (no Google Fonts round-trip).
 /** One family for everything: Anek (Ek Type, SIL OFL). Latin has a width axis, used for headings; Tamil matches it. */
 const anek = localFont({
   src: [{ path: "./fonts/anek-latin-latin-standard-normal.woff2", weight: "100 800", style: "normal" }],

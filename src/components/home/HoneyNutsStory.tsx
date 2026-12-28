@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { WhatsAppButton } from "@/components/brand";
 import { BRAND } from "@/config/brand";
@@ -9,17 +8,10 @@ import { NutsScroll } from "./NutsScroll";
 export function HoneyNutsStory() {
   return (
     <NutsScroll alt="Illustration: nuts and dry fruits drop into a jar of honey, then its lid closes">
-      <span className="text-xs font-semibold text-honey-deep">From the {BRAND.shortName} range</span>
-      <h2
-        id="nuts-story-title"
-        className="m-0 font-serif text-5xl font-semibold leading-[0.95] tracking-[-0.015em] text-ink sm:text-7xl lg:text-[clamp(4rem,7vw,5.75rem)]"
-      >
-        <span className="block">Honey Mixed</span>
-        Nuts
+      <h2 id="nuts-story-title" className="lk-display-1 lk-story-title">
+        <span className="block">Honey</span> <span className="block">Mixed Nuts</span>
       </h2>
-      <p className="m-0 max-w-md text-base leading-relaxed text-secondary sm:text-lg">
-        Nuts and dry fruits set in honey, sealed in a jar. Message us on WhatsApp to enquire.
-      </p>
+      <p className="lk-story-body">Nuts and dry fruit set in honey, sealed in a jar. Message us on WhatsApp for the price.</p>
       <div className="flex w-full flex-row flex-wrap gap-3 pt-1 sm:w-auto [&>*]:shrink-0">
         <span className="sm:hidden">
           <WhatsAppButton label="Enquire" variant="honey" size="lg" message={`Hi ${BRAND.shortName}, I'd like to know more about Honey Mixed Nuts.`} />
@@ -27,7 +19,7 @@ export function HoneyNutsStory() {
         <span className="max-sm:hidden">
           <WhatsAppButton label="Enquire on WhatsApp" variant="honey" size="lg" message={`Hi ${BRAND.shortName}, I'd like to know more about Honey Mixed Nuts.`} />
         </span>
-        <Button label="View product" variant="secondary" size="lg" href="/product/honey-mixed-nuts" as={Link} endContent={<ArrowRight className="size-4" />} />
+        <Button label="View product" variant="secondary" size="lg" href="/product/honey-mixed-nuts" as={Link} className="lk-story-ghost" />
       </div>
     </NutsScroll>
   );

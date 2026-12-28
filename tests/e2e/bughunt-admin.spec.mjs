@@ -328,7 +328,7 @@ await check("B22", "Low", "settings accept blank store name and absurd fees (COD
 if (!SKIP_UI) {
   const require = createRequire(import.meta.url);
   const { chromium } = require("playwright");
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctxFor = async (ck, opts = {}) => {
     const ctx = await browser.newContext({ viewport: { width: opts.width || 1280, height: opts.height || 800 }, timezoneId: opts.tz });
     if (ck) {

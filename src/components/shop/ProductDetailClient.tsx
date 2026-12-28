@@ -52,12 +52,6 @@ export interface ProductDetailClientProps {
   productUrl: string;
 }
 
-const HONEY_HIGHLIGHTS = [
-  "Naturally sweet and easy to add to everyday favourites.",
-  "Enjoy on toast, yoghurt, porridge, or breakfast bowls.",
-  "Stir into drinks or use in dressings, marinades, and baking.",
-];
-
 function deliveryLine(settings: Record<string, any> | null): string {
   if (!settings) return "Delivery charges shown at checkout.";
   const est = String(settings.deliveryEstimate || "").trim();
@@ -140,7 +134,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
 
   const addLabel = phase === "adding" ? "Adding" : phase === "added" ? "Added" : "Add to cart";
   const addIcon = phase === "added" ? <CheckCircle2 size={18} /> : <ShoppingBag size={18} />;
-  const comparable = !enquiry && packRows(product).length > 1;
+  const comparable = !enquiry && packRows(product).length > 1 && packRows(product).length === (product.variants?.length || 0); // every pack must stay selectable
 
   const highlights = (product.highlights?.length ? product.highlights : product.benefits || []).filter(Boolean);
 
@@ -167,7 +161,7 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
         <div className="grid gap-5 sm:mt-4 lg:grid-cols-2 lg:items-start lg:gap-12">
           <ProductImageGallery images={images} slug={product.slug} name={product.name} activeIndex={variantIndex} />
 
-          <div className="flex flex-col gap-4" data-testid="pdp-buy">
+          <div className="flex flex-col gap-4" data-testid="pdp-buy" data-guide-clear>
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-1">
                 <Heading level={1} className="lk-display-1">{product.name}</Heading>
@@ -258,13 +252,13 @@ export function ProductDetailClient({ product, reviews, pairs, productUrl }: Pro
         </div>
 
         <div className="mt-12 grid gap-10 lg:grid-cols-2 lg:gap-12">
-          {isHoney && (
+          {isHoney && highlights.length > 0 && (
             <section aria-labelledby="pdp-honey-highlights" className="flex flex-col gap-3">
               <Heading level={2} id="pdp-honey-highlights" className="lk-display-2">
-                Ways to enjoy it
+                Highlights
               </Heading>
               <ul className="flex flex-col divide-y divide-border border-y border-border">
-                {(highlights.length ? highlights : HONEY_HIGHLIGHTS).map((highlight) => (
+                {highlights.map((highlight) => (
                   <li key={highlight} className="py-3">
                     <Text>{highlight}</Text>
                   </li>

@@ -915,7 +915,7 @@ export function CheckoutClient() {
                   ? "The total above is confirmed by our server."
                   : "Your total is confirmed before payment."}
             </Text>
-      {/* phones: the pay button stays in the thumb zone with the step and total beside it */}
+            {/* phones: the pay button stays in the thumb zone with the step and total beside it */}
             {pay.kind !== "verify_failed" && (
               <BuyBar
                 testId="checkout-bar"
@@ -926,6 +926,7 @@ export function CheckoutClient() {
                     <span role="status">
                       <Text size="sm" color="secondary" maxLines={2}>{unavailableItems.length > 0 ? "Remove unavailable items to pay" : stepStatus}</Text>
                     </span>
+                    {total == null && <Text size="sm" color="secondary">Subtotal</Text>}
                     <Text size="xl" weight="bold" hasTabularNumbers>{formatINR(total ?? subtotal)}</Text>
                   </>
                 }

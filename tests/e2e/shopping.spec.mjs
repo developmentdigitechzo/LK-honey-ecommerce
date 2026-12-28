@@ -32,7 +32,7 @@ const IGNORE = [/Download the React DevTools/i, /\[Fast Refresh\]/i, /\[HMR\]/i]
 
 async function run(width) {
   const isMobile = width < 768;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctx = await browser.newContext({
     viewport: { width, height: isMobile ? 812 : 900 },
     deviceScaleFactor: process.env.DPR ? Number(process.env.DPR) : 1,
@@ -111,10 +111,9 @@ async function run(width) {
     await shot("pdp", false);
     await page.getByRole("button", { name: /^Add to cart$/ }).first().click();
     await page.waitForTimeout(700);
-    // open the cart from the header
-    const cartBtn = page.locator("#header-cart-btn");
-    if (await cartBtn.count()) await cartBtn.first().click();
-    else await page.getByRole("button", { name: /cart/i }).first().click();
+    // open the cart: header button on desktop, tab bar below lg
+    if (await page.locator("#header-cart-btn").count()) await page.locator("#header-cart-btn").click();
+    else await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: /^Open cart/ }).click();
     await page.waitForTimeout(900);
     const lines = page.getByTestId("cart-line");
     check(`[${tag}] drawer: shows 1 line`, (await lines.count()) === 1);

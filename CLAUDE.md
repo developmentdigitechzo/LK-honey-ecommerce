@@ -17,6 +17,7 @@ Requirements source of truth: the LK requirements brief (Claude Doc) summarised 
 ## Rules
 - Brand, contact and prices live in ONE place: `src/config/brand.ts` (identity) and the product store (`src/data/custom-products.json` seed / `products` table). Never hard-code them in components.
 - **Never invent** prices, stock, health benefits, certifications, reviews or ratings. Pending items stay empty/configurable. Honey Mixed Nuts price is pending: enquiry-only (WhatsApp), not purchasable.
+- Benefit wording (founder asked for it, 2026-12-28) lives only in `src/lib/honey-benefits.ts`: general sourced facts about honey plus the cautions. No treat/prevent/cure claims, no LK-specific values. Pending FSSAI adviser review.
 - AI-generated visuals are illustrative only: never present them as photos of the actual LK packaging.
 - No previous-brand data, names, images, credentials or IDs. `grep -ri "zuhi\|hijab" src` must stay empty.
 - Never commit secrets or `.env`. Runtime JSON data (orders, customers, kv) is git-ignored.
