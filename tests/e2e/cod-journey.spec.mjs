@@ -114,7 +114,7 @@ try {
     }
     await page.goto(`${BASE}/track-order?order=${orderId}`, { waitUntil: "load" });
     await page.getByLabel("Mobile number or email").fill(buyer.phone);
-    await page.locator("main").getByRole("button", { name: "Track order" }).click();
+    await page.locator("main").getByRole("button", { name: /^Track (my )?order/ }).click();
     await page.getByText("Total before delivery").or(page.getByText("Total", { exact: true })).first().waitFor({ timeout: 20000 });
     await page.waitForTimeout(2500);
     if (status === "Placed") check(await page.getByText("To be confirmed").first().isVisible(), "tracking says delivery is to be confirmed");

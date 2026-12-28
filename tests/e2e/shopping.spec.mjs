@@ -199,7 +199,7 @@ async function run(width) {
     await visit("/track-order");
     await page.getByLabel("Order number").fill("LK-000000-NOPE00");
     await page.getByLabel("Mobile number or email").fill("9876543210");
-    await page.getByRole("button", { name: "Track order" }).click();
+    await page.getByRole("button", { name: /^Track (my )?order/ }).click();
     await page.getByTestId("track-error").waitFor({ timeout: 15000 }).catch(() => {});
     check(`[${tag}] track: invalid id -> friendly error`, (await page.getByTestId("track-error").count()) === 1);
     await shot("track-order");

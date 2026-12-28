@@ -229,7 +229,7 @@ await check("BH-11", "Track-order must not title network / rate-limit failures '
   await page.route("**/api/order-status", (r) => r.abort("failed"));
   await page.getByLabel(/Order number/).fill("LK-261216-AB12CD");
   await page.getByLabel(/Mobile number or email/).fill("9876543210");
-  await page.getByRole("button", { name: "Track order" }).click();
+  await page.getByRole("button", { name: /^Track (my )?order/ }).click();
   await page.waitForTimeout(1200);
   const t = await page.getByTestId("track-error").innerText();
   await context.close();

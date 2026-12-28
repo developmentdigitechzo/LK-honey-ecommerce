@@ -2,9 +2,7 @@
 
 import React, { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PackageSearch } from "lucide-react";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
+import { ArrowRight, PackageSearch, Search, Truck } from "lucide-react";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Button } from "@astryxdesign/core/Button";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -28,7 +26,7 @@ export function TrackOrderClient() {
     const c = contact.trim();
     if (!(c.includes("@") ? isEmail(c) : isIndianMobile(c))) e.contact = "Enter the 10-digit mobile number or email used at checkout.";
     setErrors(e);
-    if (Object.keys(e).length) return setState({ kind: "idle" }); // an old "not found" must not sit beside a field error
+    if (Object.keys(e).length) return setState({ kind: "idle" });
     setState({ kind: "loading" });
     const r = await trackOrder(id, c);
     if (r.ok) return setState({ kind: "found", order: r.order });
@@ -38,20 +36,37 @@ export function TrackOrderClient() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <Heading level={1} className="lk-display-1">Track your order</Heading>
-        <Text color="secondary">Enter your order number and the phone or email you used at checkout.</Text>
+    <div className="flex w-full max-w-2xl flex-col gap-5">
+      <header className="flex flex-col items-start gap-3">
+        <span className="inline-flex items-center gap-2 rounded-full border border-champagne-500/70 bg-cream/90 px-4 py-2 text-sm font-semibold text-ink shadow-low">
+          <Truck aria-hidden="true" className="size-5 text-honey-deep" />
+          Track your order
+        </span>
+        <h1 className="m-0 lk-display-2 text-ink">
+          Track your <em className="italic text-honey-deep">order.</em>
+        </h1>
+        <p className="m-0 max-w-xl text-base leading-relaxed text-ink sm:text-lg">
+          Enter your order number and the phone or email you used at checkout to see the latest status.
+        </p>
       </header>
 
       <form
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5 rounded-3xl border border-champagne-500/70 bg-cream/95 p-4 shadow-med backdrop-blur-sm sm:p-6"
         noValidate
         onSubmit={(ev) => {
           ev.preventDefault();
           submit();
         }}
       >
+        <div className="flex items-start gap-3">
+          <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-honey-tint text-sm font-bold text-honey-deep">
+            01
+          </span>
+          <div>
+            <h2 className="m-0 text-lg font-semibold text-ink">Order details</h2>
+            <p className="m-0 mt-1 text-sm text-secondary">Use both details from your checkout.</p>
+          </div>
+        </div>
         <TextInput
           label="Order number"
           isRequired
@@ -71,12 +86,21 @@ export function TrackOrderClient() {
           status={errors.contact ? { type: "error", message: errors.contact } : undefined}
           width="100%"
         />
-        <Button type="submit" label="Track order" variant="primary" size="lg" className="min-h-12" isLoading={state.kind === "loading"} />
+        <Button
+          type="submit"
+          label="Track my order"
+          variant="primary"
+          size="lg"
+          width="100%"
+          icon={<Search size={18} />}
+          endContent={<ArrowRight aria-hidden="true" className="size-4" />}
+          isLoading={state.kind === "loading"}
+        />
       </form>
 
       <div aria-live="polite">
         {state.kind === "loading" && (
-          <div className="flex flex-col gap-3 rounded-container border border-border bg-surface p-6" aria-busy>
+          <div className="flex flex-col gap-3 rounded-3xl border border-border bg-surface p-6" aria-busy>
             <Skeleton height={24} width="50%" />
             <Skeleton height={40} />
             <Skeleton lines={3} />

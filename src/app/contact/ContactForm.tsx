@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, Send } from "lucide-react";
+import { CheckCircle2, List, Mail, MessageSquare, Phone, Send, UserRound } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -19,7 +19,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 type Errors = Partial<Record<"name" | "email" | "phone" | "message", string>>;
 
 /** Contact form → POST /api/contact (stored in Admin → Messages). */
-export function ContactForm() {
+export function ContactForm({ className = "" }: { className?: string }) {
   const [form, setForm] = useState({ name: "", email: "", phone: "", topic: "General enquiry", message: "" });
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -64,10 +64,11 @@ export function ContactForm() {
 
   if (state === "done") {
     return (
-      <div role="status" className="flex flex-col items-start gap-3 border-t border-border pt-4">
-        <h3 className="lk-display-4 m-0 flex items-center gap-2 text-ink">
-          <CheckCircle2 aria-hidden="true" className="size-6" /> Message sent
-        </h3>
+      <div role="status" className={`flex flex-col items-center gap-3 rounded-container border border-border bg-surface p-8 text-center ${className}`}>
+        <span aria-hidden="true" className="inline-flex size-12 items-center justify-center rounded-full bg-honey-tint text-honey-deep">
+          <CheckCircle2 className="size-6" />
+        </span>
+        <h3 className="m-0 font-serif text-2xl font-bold text-ink">Message sent</h3>
         <p className="m-0 text-secondary">Thank you, {form.name.split(" ")[0]}. We&apos;ll reply by email or phone.</p>
         <Button
           label="Send another"
@@ -82,12 +83,14 @@ export function ContactForm() {
   }
 
   return (
-    <form data-guide-clear onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <form data-guide-clear onSubmit={submit} noValidate className={`flex flex-col gap-4 rounded-container border border-border bg-surface p-5 shadow-low sm:p-6 ${className}`}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextInput label="Name" size="lg" value={form.name} onChange={set("name")} isRequired autoComplete="name" width="100%" status={errors.name ? { type: "error", message: errors.name } : undefined} />
+        <TextInput label="Name" placeholder="Enter your name" startIcon={<UserRound />} value={form.name} onChange={set("name")} isRequired autoComplete="name" width="100%" status={errors.name ? { type: "error", message: errors.name } : undefined} />
         <TextInput
-          label="Email" size="lg"
+          label="Email"
           type="email"
+          placeholder="Enter your email"
+          startIcon={<Mail />}
           value={form.email}
           onChange={set("email")}
           isRequired
@@ -97,8 +100,10 @@ export function ContactForm() {
           status={errors.email ? { type: "error", message: errors.email } : undefined}
         />
         <TextInput
-          label="Mobile" size="lg"
+          label="Mobile"
           type="tel"
+          placeholder="Enter your mobile number"
+          startIcon={<Phone />}
           value={form.phone}
           onChange={(v) => set("phone")(v.replace(/\D/g, "").slice(0, 10))}
           isOptional
@@ -107,10 +112,12 @@ export function ContactForm() {
           width="100%"
           status={errors.phone ? { type: "error", message: errors.phone } : undefined}
         />
-        <Selector label="Topic" size="lg" options={TOPICS} value={form.topic} onChange={(v) => set("topic")(v || "General enquiry")} width="100%" />
+        <Selector label="Topic" startIcon={<List />} options={TOPICS} value={form.topic} onChange={(v) => set("topic")(v || "General enquiry")} width="100%" />
       </div>
       <TextArea
         label="Message"
+        placeholder="Type your message here..."
+        startIcon={<MessageSquare />}
         value={form.message}
         onChange={set("message")}
         rows={5}
@@ -124,7 +131,7 @@ export function ContactForm() {
           {serverError}
         </p>
       )}
-      <Button type="submit" label="Send message" variant="honey" size="lg" className="min-h-12 w-full sm:w-auto sm:self-start" icon={<Send className="size-4" />} isLoading={state === "sending"} />
+      <Button type="submit" label="Send message" variant="primary" className="min-h-12 !bg-leaf-700 !text-white hover:!bg-leaf-600" icon={<Send className="size-4" />} isLoading={state === "sending"} />
     </form>
   );
 }
