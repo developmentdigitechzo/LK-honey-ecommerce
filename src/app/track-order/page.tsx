@@ -11,11 +11,13 @@ export const metadata: Metadata = {
 export default function TrackOrderPage() {
   return (
     <StorePage>
-      <PageContainer narrow>
-        <Suspense>
-          <TrackOrderClient />
-        </Suspense>
-      </PageContainer>
+      <div className="min-h-screen bg-[var(--lk-leaf-tint)]">
+        <PageContainer narrow>
+          <Suspense>
+            <TrackOrderClient />
+          </Suspense>
+        </PageContainer>
+      </div>
     </StorePage>
   );
 }

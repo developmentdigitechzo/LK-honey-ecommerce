@@ -23,6 +23,7 @@ import { HoneyGuide } from "@/components/common/HoneyGuide";
 import { PopupHost } from "@/components/common/PopupHost";
 import { MetaPixel } from "@/components/common/MetaPixel";
 
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -35,24 +36,22 @@ export const viewport: Viewport = {
 // Self-hosted fonts (no Google Fonts round-trip). The lk-honey theme reads
 // --font-playfair (headings, display) and --font-inter (body). The variable name is kept so the
 // theme and Tailwind need no change; it now carries Cormorant Garamond, the editorial display serif.
-const playfair = localFont({
-  src: [
-    { path: "./fonts/cormorant-garamond-latin-500-normal.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/cormorant-garamond-latin-600-normal.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/cormorant-garamond-latin-700-normal.woff2", weight: "700", style: "normal" },
-    { path: "./fonts/cormorant-garamond-latin-600-italic.woff2", weight: "600", style: "italic" },
-    { path: "./fonts/cormorant-garamond-latin-700-italic.woff2", weight: "700", style: "italic" },
-  ],
-  variable: "--font-playfair",
-  display: "swap",
-  fallback: ["Georgia", "Times New Roman", "serif"],
-});
-
-const inter = localFont({
-  src: [{ path: "./fonts/inter-latin-wght-normal.woff2", weight: "100 900", style: "normal" }],
-  variable: "--font-inter",
+/** One family for everything: Anek (Ek Type, SIL OFL). Latin has a width axis, used for headings; Tamil matches it. */
+const anek = localFont({
+  src: [{ path: "./fonts/anek-latin-latin-standard-normal.woff2", weight: "100 800", style: "normal" }],
+  declarations: [{ prop: "font-stretch", value: "75% 125%" }],
+  variable: "--font-anek",
   display: "swap",
   fallback: ["system-ui", "-apple-system", "Segoe UI", "Roboto", "Arial", "sans-serif"],
+});
+
+const anekTamil = localFont({
+  src: [{ path: "./fonts/anek-tamil-tamil-wght-normal.woff2", weight: "100 800", style: "normal" }],
+  declarations: [{ prop: "unicode-range", value: "U+0964-0965,U+0B82-0BFA,U+200C-200D,U+20B9,U+25CC" }],
+  variable: "--font-anek-tamil",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
 });
 
 const siteUrl = BRAND.siteUrl.replace(/\/$/, "");
@@ -150,7 +149,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       // Server-rendered so the built theme CSS (scoped to [data-astryx-theme]) applies at first paint.
       data-astryx-theme={LK_THEME_NAME}
       data-theme="light"
-      className={`${playfair.variable} ${inter.variable}`}
+      className={`${anek.variable} ${anekTamil.variable}`}
       suppressHydrationWarning
     >
       <head>

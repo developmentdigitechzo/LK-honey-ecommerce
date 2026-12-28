@@ -32,10 +32,10 @@ export const lkHoneyTheme = {
     "--font-size-4xl": "3.0625rem",
     "--font-size-5xl": "3.8125rem",
     "--text-heading-1-size": "var(--font-size-2xl)",
-    "--text-heading-1-weight": "var(--font-weight-bold)",
+    "--text-heading-1-weight": "var(--font-weight-semibold)",
     "--text-heading-1-leading": "1.4194",
     "--text-heading-2-size": "var(--font-size-xl)",
-    "--text-heading-2-weight": "var(--font-weight-bold)",
+    "--text-heading-2-weight": "var(--font-weight-semibold)",
     "--text-heading-2-leading": "1.44",
     "--text-heading-3-size": "var(--font-size-lg)",
     "--text-heading-3-weight": "var(--font-weight-semibold)",
@@ -92,8 +92,8 @@ export const lkHoneyTheme = {
     "--_astryx-pre-tempo-duration-slow": "800ms",
     "--_astryx-pre-tempo-duration-slow-max": "1065ms",
     "--_astryx-motion-tempo": "1",
-    "--font-family-body": "var(--font-inter), system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
-    "--font-family-heading": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
+    "--font-family-body": "var(--font-anek), var(--font-anek-tamil), system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "--font-family-heading": "var(--font-anek), var(--font-anek-tamil), system-ui, sans-serif",
     "--font-family-code": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace",
     "--color-syntax-keyword": "light-dark(#52237b, #ddb9f6)",
     "--color-syntax-string": "light-dark(#004a05, #a8d4a6)",
@@ -114,53 +114,53 @@ export const lkHoneyTheme = {
     "--color-syntax-diff-header": "transparent",
     "--color-syntax-added-marker": "var(--color-syntax-punctuation)",
     "--color-syntax-removed-marker": "var(--color-syntax-punctuation)",
-    "--color-accent": "light-dark(#151619, #d9b995)",
+    "--color-accent": "light-dark(#1c2a21, #d9b995)",
     "--color-accent-muted": "light-dark(#d9a44133, #d9b99533)",
-    "--color-neutral": "light-dark(#1516190f, #f2eae01a)",
-    "--color-background-surface": "light-dark(#ffffff, #1f2124)",
-    "--color-background-body": "light-dark(#fff8ef, #151619)",
-    "--color-overlay": "light-dark(#15161999, #0d0f10cc)",
-    "--color-overlay-hover": "light-dark(#1516190d, #f2eae00f)",
-    "--color-overlay-pressed": "light-dark(#1516191a, #f2eae01f)",
-    "--color-background-muted": "light-dark(#f2eae0, #2a2b2e)",
-    "--color-text-primary": "light-dark(#151619, #f2eae0)",
-    "--color-text-secondary": "light-dark(#5f5b5d, #c7bdb5)",
-    "--color-text-disabled": "light-dark(#ab9e9b, #6d6869)",
-    "--color-text-accent": "light-dark(#7c5700, #eec172)",
-    "--color-on-dark": "#fff8ef",
-    "--color-on-light": "#151619",
-    "--color-on-accent": "light-dark(#fff8ef, #151619)",
-    "--color-on-success": "light-dark(#ffffff, #151619)",
-    "--color-on-error": "light-dark(#ffffff, #151619)",
-    "--color-on-warning": "light-dark(#ffffff, #151619)",
-    "--color-info": "light-dark(#165dae, #79aef3)",
+    "--color-neutral": "light-dark(#1c2a210f, #eae8e31a)",
+    "--color-background-surface": "light-dark(#ffffff, #26342a)",
+    "--color-background-body": "light-dark(#f8f7f2, #1c2a21)",
+    "--color-overlay": "light-dark(#1c2a2199, #101813cc)",
+    "--color-overlay-hover": "light-dark(#1c2a210d, #eae8e30f)",
+    "--color-overlay-pressed": "light-dark(#1c2a211a, #eae8e31f)",
+    "--color-background-muted": "light-dark(#eae8e3, #324034)",
+    "--color-text-primary": "light-dark(#1c2a21, #eae8e3)",
+    "--color-text-secondary": "light-dark(#616d60, #c0c0b8)",
+    "--color-text-disabled": "light-dark(#a4a89d, #6e786c)",
+    "--color-text-accent": "light-dark(#7c5700, #edc074)",
+    "--color-on-dark": "#f8f7f2",
+    "--color-on-light": "#1c2a21",
+    "--color-on-accent": "light-dark(#f8f7f2, #1c2a21)",
+    "--color-on-success": "light-dark(#ffffff, #1c2a21)",
+    "--color-on-error": "light-dark(#ffffff, #1c2a21)",
+    "--color-on-warning": "light-dark(#ffffff, #1c2a21)",
+    "--color-info": "light-dark(#215ea8, #7daeee)",
     "--color-info-muted": "var(--color-background-blue)",
-    "--color-text-info": "light-dark(#07509e, #91bcf4)",
-    "--color-text-success": "light-dark(#0f561f, #aad3ad)",
-    "--color-text-warning": "light-dark(#6e4b00, #f6cd8d)",
-    "--color-text-error": "light-dark(#971e08, #f3b5a8)",
+    "--color-text-info": "light-dark(#155198, #95bcef)",
+    "--color-text-success": "light-dark(#195523, #add2af)",
+    "--color-text-warning": "light-dark(#6e4b00, #f4ce94)",
+    "--color-text-error": "light-dark(#922615, #f2b6a9)",
     "--color-on-info-muted": "var(--color-text-blue)",
-    "--color-on-success-muted": "light-dark(#044915, #bddfbe)",
-    "--color-on-warning-muted": "light-dark(#513500, #f6cd8d)",
-    "--color-on-error-muted": "light-dark(#730900, #f0deda)",
-    "--color-icon-accent": "light-dark(#7c5700, #eec172)",
-    "--color-icon-primary": "light-dark(#151619, #f2eae0)",
-    "--color-icon-secondary": "light-dark(#5f5b5d, #c7bdb5)",
-    "--color-icon-disabled": "light-dark(#ab9e9b, #6d6869)",
-    "--color-background-card": "light-dark(#ffffff, #1f2124)",
-    "--color-background-popover": "light-dark(#ffffff, #2a2b2e)",
-    "--color-background-inverted": "light-dark(#151619, #fff8ef)",
-    "--color-error": "light-dark(#a72b17, #f28a76)",
-    "--color-error-muted": "light-dark(#a72b171f, #f28a7633)",
-    "--color-warning": "light-dark(#7d5600, #e0b062)",
-    "--color-warning-muted": "light-dark(#da9f3233, #e0b06233)",
-    "--color-success": "light-dark(#1c6228, #87bb8a)",
-    "--color-success-muted": "light-dark(#1c622826, #87bb8a33)",
-    "--color-border": "light-dark(#e4dbd1, #f2eae01f)",
-    "--color-border-emphasized": "light-dark(#d9b995, #8b8382)",
-    "--color-border-control": "light-dark(#8c8282, #8b8382)",
-    "--color-skeleton": "light-dark(#f2eae0, #37363a)",
-    "--color-shadow": "light-dark(#1516191a, #0000004d)",
+    "--color-on-success-muted": "light-dark(#0e481a, #bfdec0)",
+    "--color-on-warning-muted": "light-dark(#513500, #f4ce94)",
+    "--color-on-error-muted": "light-dark(#710f01, #efdeda)",
+    "--color-icon-accent": "light-dark(#7c5700, #edc074)",
+    "--color-icon-primary": "light-dark(#1c2a21, #eae8e3)",
+    "--color-icon-secondary": "light-dark(#616d60, #c0c0b8)",
+    "--color-icon-disabled": "light-dark(#a4a89d, #6e786c)",
+    "--color-background-card": "light-dark(#ffffff, #26342a)",
+    "--color-background-popover": "light-dark(#ffffff, #324034)",
+    "--color-background-inverted": "light-dark(#1c2a21, #f8f7f2)",
+    "--color-error": "light-dark(#a23320, #ed8e7b)",
+    "--color-error-muted": "light-dark(#a233201f, #ed8e7b33)",
+    "--color-warning": "light-dark(#7d5600, #ddb16b)",
+    "--color-warning-muted": "light-dark(#d6a14333, #ddb16b33)",
+    "--color-success": "light-dark(#23612d, #8ab98d)",
+    "--color-success-muted": "light-dark(#23612d26, #8ab98d33)",
+    "--color-border": "light-dark(#dcdad4, #eae8e31f)",
+    "--color-border-emphasized": "light-dark(#d9b995, #888f84)",
+    "--color-border-control": "light-dark(#888f84, #888f84)",
+    "--color-skeleton": "light-dark(#eae8e3, #3d4b3f)",
+    "--color-shadow": "light-dark(#1c2a211a, #0000004d)",
     "--color-tint-hover": "light-dark(#000000, #ffffff)",
     "--size-element-sm": "32px",
     "--size-element-md": "40px",
@@ -181,14 +181,14 @@ export const lkHoneyTheme = {
     "--color-border-green": "light-dark(#a2d7a0, #a8d4a6)",
     "--color-icon-green": "light-dark(#004a05, #063c0a)",
     "--color-text-green": "light-dark(#004a05, #063c0a)",
-    "--color-background-orange": "light-dark(#e5e2df, #e4cfbf)",
+    "--color-background-orange": "light-dark(#e4e1e0, #e4d0bf)",
     "--color-border-orange": "light-dark(#d7ad8e, #c9a080)",
-    "--color-icon-orange": "light-dark(#6f3400, #5f2a00)",
-    "--color-text-orange": "light-dark(#6f3400, #5f2a00)",
-    "--color-background-pink": "light-dark(#f9edf2, #f3c6d9)",
-    "--color-border-pink": "light-dark(#f5aecf, #fa93c5)",
-    "--color-icon-pink": "light-dark(#810053, #6b0b45)",
-    "--color-text-pink": "light-dark(#810053, #6b0b45)",
+    "--color-icon-orange": "light-dark(#6f3400, #5e2b00)",
+    "--color-text-orange": "light-dark(#6f3400, #5e2b00)",
+    "--color-background-pink": "light-dark(#f8edf2, #f1c7d9)",
+    "--color-border-pink": "light-dark(#f4afce, #f596c4)",
+    "--color-icon-pink": "light-dark(#7e0d52, #671444)",
+    "--color-text-pink": "light-dark(#7e0d52, #671444)",
     "--color-background-purple": "light-dark(#f2daff, #f2daff)",
     "--color-border-purple": "light-dark(#ddb9f6, #ddb9f6)",
     "--color-icon-purple": "light-dark(#52237b, #52237b)",
@@ -201,20 +201,20 @@ export const lkHoneyTheme = {
     "--color-border-teal": "light-dark(#94d3bb, #94d3bb)",
     "--color-icon-teal": "light-dark(#00482d, #00482d)",
     "--color-text-teal": "light-dark(#00482d, #00482d)",
-    "--color-background-yellow": "light-dark(#f4e0c0, #f7cf8c)",
-    "--color-border-yellow": "light-dark(#e5b257, #d9a441)",
+    "--color-background-yellow": "light-dark(#f5e0c0, #f5cf90)",
+    "--color-border-yellow": "light-dark(#e4b259, #d9a441)",
     "--color-icon-yellow": "light-dark(#5e4100, #503600)",
     "--color-text-yellow": "light-dark(#5e4100, #503600)",
     "--radius-none": "0px",
     "--radius-inner": "0.375rem",
     "--radius-element": "0.625rem",
-    "--radius-container": "1rem",
-    "--radius-page": "1.75rem",
+    "--radius-container": "0.875rem",
+    "--radius-page": "1.25rem",
     "--radius-chat": "28px",
     "--radius-full": "9999px",
-    "--shadow-low": "0 1px 2px #1516190f, 0 2px 6px #1516190f",
-    "--shadow-med": "0 2px 6px #1516190f, 0 10px 24px -6px #1516191f",
-    "--shadow-high": "0 6px 12px #15161914, 0 24px 48px -12px #15161933",
+    "--shadow-low": "0 1px 2px #1c2a210f, 0 2px 6px #1c2a210f",
+    "--shadow-med": "0 2px 6px #1c2a210f, 0 10px 24px -6px #1c2a211f",
+    "--shadow-high": "0 6px 12px #1c2a2114, 0 24px 48px -12px #1c2a2133",
     "--shadow-inset-hover": "inset 0 0 0 2px #d9a44140",
     "--shadow-inset-selected": "inset 0 0 0 2px #d9a44180",
     "--shadow-inset-success": "inset 0px 0px 0px 2px #004a0530",
@@ -223,23 +223,27 @@ export const lkHoneyTheme = {
     "--focus-outline-color": "light-dark(#7c5700, #e4b259)"
   },
   localTokens: {
-    "--lk-ink": "#151619",
-    "--lk-ink-soft": "#2a2b2f",
-    "--lk-cream": "#fff8ef",
-    "--lk-cream-deep": "#f2eae0",
+    "--lk-ink": "#1c2a21",
+    "--lk-ink-soft": "#314035",
+    "--lk-cream": "#f8f7f2",
+    "--lk-cream-deep": "#eae8e3",
     "--lk-white": "#ffffff",
     "--lk-honey": "#d9a441",
-    "--lk-honey-light": "#face84",
-    "--lk-honey-tint": "#f6f0e6",
+    "--lk-honey-light": "#f8cf89",
+    "--lk-honey-tint": "#f5f0e7",
     "--lk-honey-deep": "#7c5700",
     "--lk-champagne": "#d9b995",
-    "--lk-champagne-light": "#e8d5c1",
+    "--lk-champagne-light": "#e8d5c0",
     "--lk-rosegold": "#c9a080",
-    "--lk-rosegold-deep": "#a67853",
-    "--lk-blossom": "#b22c79",
-    "--lk-gradient-gold": "linear-gradient(135deg, #e5c6a4 0%, #d9b995 40%, #c9a080 100%)",
-    "--lk-gradient-honey": "linear-gradient(180deg, #efc06e 0%, #d9a441 55%, #b58a3a 100%)",
-    "--lk-reveal-distance": "24px"
+    "--lk-rosegold-deep": "#a47956",
+    "--lk-blossom": "#ad3578",
+    "--lk-gradient-gold": "linear-gradient(135deg, #e6c7a4 0%, #d9b995 40%, #c9a080 100%)",
+    "--lk-gradient-honey": "linear-gradient(180deg, #efc070 0%, #d9a441 55%, #b78a3a 100%)",
+    "--lk-reveal-distance": "12px",
+    "--lk-leaf": "#2f5a3c",
+    "--lk-leaf-tint": "#eceee3",
+    "--lk-hibiscus": "#a3283a",
+    "--lk-hibiscus-tint": "#f6e9e6"
   },
   __localTokenOwners: {
     "--lk-ink": "lk-honey",
@@ -258,7 +262,11 @@ export const lkHoneyTheme = {
     "--lk-blossom": "lk-honey",
     "--lk-gradient-gold": "lk-honey",
     "--lk-gradient-honey": "lk-honey",
-    "--lk-reveal-distance": "lk-honey"
+    "--lk-reveal-distance": "lk-honey",
+    "--lk-leaf": "lk-honey",
+    "--lk-leaf-tint": "lk-honey",
+    "--lk-hibiscus": "lk-honey",
+    "--lk-hibiscus-tint": "lk-honey"
   },
   __localTokenLineage: ["lk-honey"],
   components: {
@@ -342,17 +350,17 @@ export const lkHoneyTheme = {
         "lineHeight": "var(--text-supporting-leading)"
       },
       "type:display-1": {
-        "fontFamily": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
+        "fontFamily": "var(--font-anek), var(--font-anek-tamil), system-ui, sans-serif",
         "fontSize": "var(--text-display-1-size)",
         "lineHeight": "var(--text-display-1-leading)"
       },
       "type:display-2": {
-        "fontFamily": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
+        "fontFamily": "var(--font-anek), var(--font-anek-tamil), system-ui, sans-serif",
         "fontSize": "var(--text-display-2-size)",
         "lineHeight": "var(--text-display-2-leading)"
       },
       "type:display-3": {
-        "fontFamily": "var(--font-playfair), Georgia, \"Times New Roman\", serif",
+        "fontFamily": "var(--font-anek), var(--font-anek-tamil), system-ui, sans-serif",
         "fontSize": "var(--text-display-3-size)",
         "lineHeight": "var(--text-display-3-leading)"
       }
@@ -409,16 +417,16 @@ export const lkHoneyTheme = {
     },
     "top-nav-heading": {
       "base": {
-        "color": "light-dark(#151619, #f2eae0)",
-        "--color-text-primary": "light-dark(#151619, #f2eae0)"
+        "color": "light-dark(#1c2a21, #eae8e3)",
+        "--color-text-primary": "light-dark(#1c2a21, #eae8e3)"
       }
     },
     "top-nav-item": {
       "base": {
-        "color": "light-dark(#444245, #d6cbc4)"
+        "color": "light-dark(#48564a, #cecec7)"
       },
       "selected": {
-        "color": "light-dark(#7c5700, #eec172)",
+        "color": "light-dark(#7c5700, #edc074)",
         "backgroundColor": "transparent",
         ":hover": {
           "backgroundColor": "var(--color-overlay-hover)"
@@ -437,14 +445,14 @@ export const lkHoneyTheme = {
         "backgroundColor": "transparent",
         "borderWidth": "1.5px",
         "borderStyle": "solid",
-        "borderColor": "light-dark(#151619, #d9b995)",
-        "color": "light-dark(#151619, #d9b995)",
+        "borderColor": "light-dark(#1c2a21, #d9b995)",
+        "color": "light-dark(#1c2a21, #d9b995)",
         ":hover": {
           "backgroundColor": "light-dark(#d9a44122, #d9b9951f)"
         }
       },
       "variant:ghost": {
-        "color": "light-dark(#151619, #f2eae0)"
+        "color": "light-dark(#1c2a21, #eae8e3)"
       },
       "variant:destructive": {
         "backgroundColor": "light-dark(#ffd9cf, #ffb09b)",
@@ -452,12 +460,12 @@ export const lkHoneyTheme = {
       },
       "variant:honey": {
         "backgroundColor": "#d9a441",
-        "color": "#151619",
+        "color": "#1c2a21",
         ":hover": {
-          "backgroundColor": "#e5b257"
+          "backgroundColor": "#e4b259"
         },
         ":active": {
-          "backgroundColor": "#ca9630"
+          "backgroundColor": "#ca9733"
         }
       }
     },
@@ -468,42 +476,42 @@ export const lkHoneyTheme = {
         "paddingInline": "var(--spacing-3)"
       },
       "variant:info": {
-        "backgroundColor": "#dde3ec",
-        "color": "#003979"
+        "backgroundColor": "#dde3eb",
+        "color": "#003a77"
       },
       "variant:neutral": {
-        "backgroundColor": "#f4e0c0",
-        "color": "#151619"
+        "backgroundColor": "#f5e0c0",
+        "color": "#1c2a21"
       },
       "variant:success": {
-        "backgroundColor": "#cbedcd",
-        "color": "#044915"
+        "backgroundColor": "#cdeccf",
+        "color": "#0e481a"
       },
       "variant:warning": {
-        "backgroundColor": "#fccc7f",
-        "color": "#151619"
+        "backgroundColor": "#f9cd87",
+        "color": "#1c2a21"
       },
       "variant:error": {
-        "backgroundColor": "#f0deda",
-        "color": "#730900"
+        "backgroundColor": "#efdeda",
+        "color": "#710f01"
       }
     },
     "banner": {
       "status:info": {
-        "--color-info-muted": "#dde3ec",
-        "--color-on-info-muted": "#003979"
+        "--color-info-muted": "#dde3eb",
+        "--color-on-info-muted": "#003a77"
       },
       "status:success": {
-        "--color-success-muted": "#cbedcd",
-        "--color-on-success-muted": "#044915"
+        "--color-success-muted": "#cdeccf",
+        "--color-on-success-muted": "#0e481a"
       },
       "status:warning": {
-        "--color-warning-muted": "#fccc7f",
-        "--color-on-warning-muted": "#151619"
+        "--color-warning-muted": "#f9cd87",
+        "--color-on-warning-muted": "#1c2a21"
       },
       "status:error": {
-        "--color-error-muted": "#f0deda",
-        "--color-on-error-muted": "#730900"
+        "--color-error-muted": "#efdeda",
+        "--color-on-error-muted": "#710f01"
       }
     },
     "card": {
@@ -529,53 +537,53 @@ export const lkHoneyTheme = {
       },
       "variant:blue": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:cyan": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:gray": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:green": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:orange": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:pink": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:purple": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:red": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:teal": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:yellow": {
         "--color-text-accent": "#6d4b00",
-        "--color-text-primary": "#151619",
-        "--color-text-secondary": "#5f5b5d"
+        "--color-text-primary": "#1c2a21",
+        "--color-text-secondary": "#616d60"
       },
       "variant:muted": {
         "--color-text-primary": "light-dark(#1d1c11, #f3f2e2)",
@@ -638,16 +646,16 @@ export const lkHoneyTheme = {
     },
     "field-status": {
       "type:success": {
-        "backgroundColor": "#cbedcd",
-        "color": "#044915"
+        "backgroundColor": "#cdeccf",
+        "color": "#0e481a"
       },
       "type:warning": {
-        "backgroundColor": "#fccc7f",
-        "color": "#151619"
+        "backgroundColor": "#f9cd87",
+        "color": "#1c2a21"
       },
       "type:error": {
-        "backgroundColor": "#f0deda",
-        "color": "#730900"
+        "backgroundColor": "#efdeda",
+        "color": "#710f01"
       }
     },
     "text-input": {
@@ -783,8 +791,8 @@ export const lkHoneyTheme = {
           "backgroundColor": "transparent",
           "borderWidth": "1.5px",
           "borderStyle": "solid",
-          "borderColor": "light-dark(#151619, #d9b995)",
-          "color": "light-dark(#151619, #d9b995)"
+          "borderColor": "light-dark(#1c2a21, #d9b995)",
+          "color": "light-dark(#1c2a21, #d9b995)"
         },
         ":hover:not([data-disabled], [data-readonly], .astryx-input-group *)": {
           "backgroundColor": "light-dark(#d9a44122, #d9b9951f)"
@@ -819,8 +827,8 @@ export const lkHoneyTheme = {
           "backgroundColor": "transparent",
           "borderWidth": "1.5px",
           "borderStyle": "solid",
-          "borderColor": "light-dark(#151619, #d9b995)",
-          "color": "light-dark(#151619, #d9b995)"
+          "borderColor": "light-dark(#1c2a21, #d9b995)",
+          "color": "light-dark(#1c2a21, #d9b995)"
         },
         ":hover:not([data-disabled], [data-readonly], .astryx-input-group *)": {
           "backgroundColor": "light-dark(#d9a44122, #d9b9951f)"
@@ -1205,15 +1213,15 @@ export const lkHoneyTheme = {
         "ratio": 1.25
       },
       "body": {
-        "family": "var(--font-inter)",
-        "fallbacks": "system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif"
+        "family": "var(--font-anek)",
+        "fallbacks": "var(--font-anek-tamil), system-ui, -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif"
       },
       "heading": {
-        "family": "var(--font-playfair)",
-        "fallbacks": "Georgia, \"Times New Roman\", serif",
+        "family": "var(--font-anek)",
+        "fallbacks": "var(--font-anek-tamil), system-ui, sans-serif",
         "weights": {
-          "1": "bold",
-          "2": "bold",
+          "1": "semibold",
+          "2": "semibold",
           "3": "semibold",
           "4": "semibold"
         }

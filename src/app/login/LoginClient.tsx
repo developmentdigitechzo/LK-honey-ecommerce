@@ -258,7 +258,7 @@ export function LoginClient() {
 
         {(mode === "login" || mode === "signup") && (
           <>
-            <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-secondary">
+            <div className="flex items-center gap-3 text-xs text-secondary">
               <span className="h-px flex-1 bg-border" />
               or
               <span className="h-px flex-1 bg-border" />

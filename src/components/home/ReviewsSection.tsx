@@ -29,7 +29,7 @@ export function ReviewsSection({ reviews }: { reviews: ReviewItem[] }) {
           <span aria-hidden="true" className="inline-flex size-12 items-center justify-center rounded-full bg-honey-tint text-honey-deep">
             <MessageSquareHeart className="size-6" />
           </span>
-          <h2 className="lk-display-3 text-ink">Tried our honey? <em>Tell us.</em></h2>
+          <h2 className="lk-display-3 text-ink">Tried our honey? Tell us.</h2>
           <p className="m-0 max-w-sm text-base text-secondary">No reviews yet. Be the first to share what you thought.</p>
           <Button label="Choose a honey to review" variant="secondary" href="/shop" as={Link} />
         </div>
@@ -39,7 +39,7 @@ export function ReviewsSection({ reviews }: { reviews: ReviewItem[] }) {
 
   return (
     <Section tone="white" space="lg" aria-label="Customer reviews">
-      <SectionHeading eyebrow="Reviews" title={<>From our <em>customers</em></>} />
+      <SectionHeading eyebrow="Reviews" title={<>From our customers</>} />
       <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
         {list.map((r, i) => (
           <li key={r.id}>

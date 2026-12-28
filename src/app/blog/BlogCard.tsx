@@ -37,7 +37,7 @@ export function BlogCard({ post, featured = false }: { post: BlogPost; featured?
     >
       <PostImage post={post} eager={featured} className={featured ? "aspect-[16/10] md:aspect-auto md:min-h-72" : "aspect-[16/10]"} />
       <span className={`flex flex-1 flex-col gap-2 ${featured ? "p-6 md:p-10" : "p-5"}`}>
-        <span className="text-xs font-semibold uppercase tracking-widest text-honey-deep">{post.category}</span>
+        <span className="text-xs font-semibold text-honey-deep">{post.category}</span>
         <span className={`font-serif font-bold leading-tight text-ink ${featured ? "text-3xl" : "text-xl"}`}>{post.title}</span>
         {post.excerpt && <span className="line-clamp-3 text-sm leading-relaxed text-secondary">{post.excerpt}</span>}
         <span className="mt-auto pt-2 text-xs text-secondary">{fmtDate(post.publishAt)}</span>

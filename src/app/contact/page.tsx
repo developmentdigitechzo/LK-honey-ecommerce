@@ -23,7 +23,7 @@ function ContactCard({ icon, title, children }: { icon: ReactNode; title: string
         {icon}
       </span>
       <span className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs font-semibold uppercase tracking-widest text-secondary">{title}</span>
+        <span className="text-xs font-semibold text-secondary">{title}</span>
         {children}
       </span>
     </li>
@@ -34,9 +34,9 @@ export default function ContactPage() {
   const { contact } = BRAND;
   return (
     <PageShell>
-      <PageIntro eyebrow="Contact" title="We'd love to hear from you" subtitle="Orders, questions, gifts or feedback. WhatsApp is the quickest way to reach us." />
+      <PageIntro title="We'd love to hear from you" subtitle="Orders, questions, gifts or feedback. WhatsApp is the quickest way to reach us." className="!bg-[var(--lk-leaf-tint)]" />
 
-      <Section tone="cream" space="lg" aria-label="Contact details and form">
+      <Section tone="cream" space="lg" className="!bg-[var(--lk-leaf-tint)]" aria-label="Contact details and form">
         <div className="grid gap-10 lg:grid-cols-12">
           <div className="flex flex-col gap-4 lg:col-span-5">
             <ul className="m-0 flex list-none flex-col gap-3 p-0">

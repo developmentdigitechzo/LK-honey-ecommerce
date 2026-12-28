@@ -71,7 +71,7 @@ const CARD_ACCENT_TEXT = {
   '--color-text-secondary': neutral.light[40],
 };
 
-const SERIF_DISPLAY = 'var(--font-playfair), Georgia, "Times New Roman", serif';
+const DISPLAY = 'var(--font-anek), var(--font-anek-tamil), system-ui, sans-serif';
 
 /** The color modes lk-honey draws (light is the brand default; dark is valid). */
 export const colorModes = ['light', 'dark'] as const;
@@ -84,13 +84,13 @@ export const lkHoneyTheme = defineTheme({
     // 16px body, 1.25 ratio: display-1 ≈ 61px, heading-1 ≈ 31px on desktop.
     scale: {base: 16, ratio: 1.25},
     body: {
-      family: 'var(--font-inter)',
-      fallbacks: 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+      family: 'var(--font-anek)',
+      fallbacks: 'var(--font-anek-tamil), system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     },
     heading: {
-      family: 'var(--font-playfair)',
-      fallbacks: 'Georgia, "Times New Roman", serif',
-      weights: {1: 'bold', 2: 'bold', 3: 'semibold', 4: 'semibold'},
+      family: 'var(--font-anek)',
+      fallbacks: 'var(--font-anek-tamil), system-ui, sans-serif',
+      weights: {1: 'semibold', 2: 'semibold', 3: 'semibold', 4: 'semibold'},
     },
     code: {family: 'ui-monospace', fallbacks: '"SF Mono", Menlo, Consolas, monospace'},
   },
@@ -150,7 +150,11 @@ export const lkHoneyTheme = defineTheme({
     '--lk-blossom': LK_COLORS.blossom,
     '--lk-gradient-gold': `linear-gradient(135deg, ${champagne.light[80]} 0%, ${champagne.light[75]} 40%, ${rosegold.light[70]} 100%)`,
     '--lk-gradient-honey': `linear-gradient(180deg, ${honey.light[80]} 0%, ${honey.light[70]} 55%, ${honey.light[60]} 100%)`,
-    '--lk-reveal-distance': '24px',
+    '--lk-reveal-distance': '12px',
+    '--lk-leaf': '#2f5a3c',
+    '--lk-leaf-tint': '#eceee3',
+    '--lk-hibiscus': '#a3283a',
+    '--lk-hibiscus-tint': '#f6e9e6',
   },
 
   tokens: {
@@ -232,8 +236,8 @@ export const lkHoneyTheme = defineTheme({
     // ── Radius: soft, premium (inner 6 · element 10 · container 16 · page 28)
     '--radius-inner': '0.375rem',
     '--radius-element': '0.625rem',
-    '--radius-container': '1rem',
-    '--radius-page': '1.75rem',
+    '--radius-container': '0.875rem',
+    '--radius-page': '1.25rem',
 
     // ── Shadows: warm ink tint, low and soft
     '--shadow-low': `0 1px 2px ${withAlpha(neutral.light[10], '0f')}, 0 2px 6px ${withAlpha(neutral.light[10], '0f')}`,
@@ -303,9 +307,9 @@ export const lkHoneyTheme = defineTheme({
     'multi-selector': {'variant:secondary': SECONDARY_SELECTOR},
     // Display sizes use Playfair Display (Butter used Sarina script).
     text: {
-      'type:display-1': {fontFamily: SERIF_DISPLAY},
-      'type:display-2': {fontFamily: SERIF_DISPLAY},
-      'type:display-3': {fontFamily: SERIF_DISPLAY},
+      'type:display-1': {fontFamily: DISPLAY},
+      'type:display-2': {fontFamily: DISPLAY},
+      'type:display-3': {fontFamily: DISPLAY},
     },
   },
 });

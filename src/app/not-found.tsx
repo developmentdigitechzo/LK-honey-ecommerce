@@ -14,7 +14,7 @@ export default function NotFound() {
         <span className="w-32 -rotate-12 md:w-40">
           <ProductVisual slug="honey" name="Honey jar" decorative />
         </span>
-        <p className="m-0 text-xs font-semibold uppercase tracking-widest text-honey-deep">404</p>
+        <p className="m-0 text-xs font-semibold text-honey-deep">404</p>
         <h1 className="m-0 font-serif text-4xl font-bold text-ink md:text-5xl">This jar is empty</h1>
         <p className="m-0 max-w-sm text-secondary">The page you are looking for has moved or doesn&apos;t exist.</p>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">

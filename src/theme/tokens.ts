@@ -17,9 +17,9 @@ export const LK_THEME_NAME = "lk-honey" as const;
 
 /** Brand anchors (exact hex). */
 export const LK_HEX = {
-  ink: neutral.light[10], // #151619
+  ink: neutral.light[10], // #1c2a21
   inkSoft: neutral.light[20], // #2a2b2f
-  cream: neutral.light[95], // #fff8ef
+  cream: neutral.light[95], // #f8f7f2
   creamDeep: neutral.light[90], // #f2eae0
   white: neutral.light[100], // #ffffff
   honey: honey.light[70], // #d9a441

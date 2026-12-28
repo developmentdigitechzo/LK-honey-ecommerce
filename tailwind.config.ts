@@ -179,15 +179,15 @@ const config: Config = {
         DEFAULT: v("--color-border"),
       },
       fontFamily: {
-        serif: ["var(--font-playfair)", "Playfair Display", "Georgia", "Cambria", "serif"],
-        sans: ["var(--font-inter)", "Inter", "system-ui", "-apple-system", "sans-serif"],
+        serif: ["var(--font-anek)", "var(--font-anek-tamil)", "system-ui", "sans-serif"],
+        sans: ["var(--font-anek)", "var(--font-anek-tamil)", "system-ui", "sans-serif"],
         heading: ["var(--font-family-heading)"],
         body: ["var(--font-family-body)"],
         // shim: old display families now resolve to the LK pair (Dancing Script dropped)
-        outfit: ["var(--font-inter)", "system-ui", "sans-serif"],
-        jakarta: ["var(--font-inter)", "system-ui", "sans-serif"],
-        handwriting: ["var(--font-playfair)", "Georgia", "serif"],
-        script: ["var(--font-playfair)", "Georgia", "serif"],
+        outfit: ["var(--font-anek)", "var(--font-anek-tamil)", "system-ui", "sans-serif"],
+        jakarta: ["var(--font-anek)", "var(--font-anek-tamil)", "system-ui", "sans-serif"],
+        handwriting: ["var(--font-anek)", "var(--font-anek-tamil)", "system-ui", "sans-serif"],
+        script: ["var(--font-anek)", "var(--font-anek-tamil)", "system-ui", "sans-serif"],
       },
       borderRadius: {
         inner: "var(--radius-inner)",

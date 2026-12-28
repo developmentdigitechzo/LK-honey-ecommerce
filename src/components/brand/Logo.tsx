@@ -65,7 +65,7 @@ export function Logo({
           </span>
           {showTagline && (
             <span
-              className={`mt-1 text-xs font-medium uppercase tracking-widest ${
+              className={`mt-1 text-xs font-medium ${
                 tone === "cream" ? "text-champagne" : "text-honey-deep"
               }`}
             >

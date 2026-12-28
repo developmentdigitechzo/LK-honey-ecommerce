@@ -9,6 +9,11 @@ export function flyToCart(
   onComplete?: () => void
 ) {
   if (typeof window === "undefined") return;
+  // Reduced motion: no flight. The toast, button state and cart badge already confirm the add.
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    onComplete?.();
+    return;
+  }
 
   const targetCartBtn =
     document.getElementById("header-cart-btn") ||
@@ -57,7 +62,17 @@ export function flyToCart(
 
   const particle = document.createElement("div");
   particle.className = "fly-particle";
-  particle.innerHTML = `<img src="${safeImg}" alt="Added Product">`;
+  particle.setAttribute("aria-hidden", "true");
+  const jar = document.createElement("img");
+  jar.src = safeImg;
+  jar.alt = "";
+  const bee = document.createElement("img");
+  bee.src = "/images/hero/bee-landed.webp";
+  bee.alt = "";
+  bee.className = "fly-bee";
+  // Face the direction of travel (the artwork faces right).
+  if (endX < startX) bee.style.transform = "translateX(-50%) scaleX(-1)";
+  particle.append(jar, bee);
   document.body.appendChild(particle);
 
   const midX = (startX + endX) / 2;

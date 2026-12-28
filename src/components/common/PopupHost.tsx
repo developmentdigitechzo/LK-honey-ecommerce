@@ -250,7 +250,7 @@ export function PopupHost() {
             </Text>
             {show.couponCode && (
               <div className="rounded-container border-2 border-dashed border-champagne bg-honey-tint p-4 text-center">
-                <p className="m-0 text-xs font-semibold uppercase tracking-widest text-honey-deep">Your code</p>
+                <p className="m-0 text-xs font-semibold text-honey-deep">Your code</p>
                 <p className="m-0 mt-1 select-all font-serif text-3xl font-bold text-ink">{show.couponCode}</p>
                 <p className="m-0 mt-1 text-xs text-secondary">Apply it at checkout.</p>
               </div>

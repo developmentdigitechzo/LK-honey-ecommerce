@@ -1,19 +1,19 @@
 {
   "recipe": "astryx-oklch-v2",
-  "vibrancy": 45,
+  "vibrancy": 38,
   "modeStrategy": "light-and-dark",
   "stops": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
   "families": [
     {
       "id": "neutral",
-      "name": "LK Warm Neutral",
-      "seed": "#8a7f72",
+      "name": "LK Leaf Neutral",
+      "seed": "#7d8375",
       "kind": "neutral",
       "anchors": [
-        {"mode": "light", "stop": 10, "color": "#151619", "policy": "exact"},
-        {"mode": "light", "stop": 95, "color": "#fff8ef", "policy": "exact"},
-        {"mode": "dark", "stop": 10, "color": "#151619", "policy": "exact"},
-        {"mode": "dark", "stop": 95, "color": "#fff8ef", "policy": "exact"}
+        {"mode": "light", "stop": 10, "color": "#1c2a21", "policy": "exact"},
+        {"mode": "light", "stop": 95, "color": "#f8f7f2", "policy": "exact"},
+        {"mode": "dark", "stop": 10, "color": "#1c2a21", "policy": "exact"},
+        {"mode": "dark", "stop": 95, "color": "#f8f7f2", "policy": "exact"}
       ]
     },
     {

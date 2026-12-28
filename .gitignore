@@ -78,3 +78,10 @@ src/data/email-campaigns.json
 src/data/site-images.json
 src/data/custom-coupons.json
 src/data/session-secret*
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

@@ -18,7 +18,7 @@ export function FlavourGuide({ products }: { products: Product[] }) {
 
   return (
     <Section tone="honey" space="lg" aria-label="Compare the packs">
-      <SectionHeading eyebrow="Choose your honey" title={<>Compare the <em>packs</em></>} align="center" subtitle="Real prices, with the price per 100 g so you can compare sizes." />
+      <SectionHeading title={<>Compare the packs</>} align="center" subtitle="Real prices, with the price per 100 g so you can compare sizes." />
       <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-3 md:gap-6">
         {list.map((p, i) => {
           const rows = packRows(p);

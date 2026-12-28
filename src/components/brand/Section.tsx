@@ -71,7 +71,7 @@ export function Section({
 }
 
 export interface SectionHeadingProps {
-  /** Short uppercase kicker above the title (1–3 words). */
+  /** Short kicker above the title (1–3 words). */
   eyebrow?: string;
   /** Serif title. Keep it short (≤ 6 words). */
   title: ReactNode;

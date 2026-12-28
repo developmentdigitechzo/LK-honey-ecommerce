@@ -36,7 +36,7 @@ export function BrandStory({ image }: { image: string | null }) {
               {BRAND.contact.locality}, {BRAND.contact.city}
             </span>
             <h2 className="lk-display-2 lk-on-ink text-cream">
-              A short list, <em>kept with care.</em>
+              A short list, kept with care.
             </h2>
             <p className="m-0 max-w-md text-base leading-relaxed text-cream/80 sm:text-lg">
               {BRAND.name} is a honey brand from {BRAND.contact.locality}, {BRAND.contact.city}. We keep the range small.

@@ -26,13 +26,13 @@ export default async function AboutPage() {
   return (
     <PageShell>
       {/* Intro */}
-      <section className="relative overflow-hidden bg-cream">
+      <section className="relative overflow-hidden bg-[var(--lk-leaf-tint)]">
         <HoneycombPattern className="text-champagne/25 [mask-image:linear-gradient(to_bottom,black,transparent_90%)]" />
         <div className="relative mx-auto grid w-full max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 md:py-20 lg:px-8">
           <div className="flex flex-col items-start gap-5">
-            <span className="text-xs font-semibold uppercase tracking-widest text-honey-deep">About {BRAND.shortName}</span>
+            <span className="text-xs font-semibold text-honey-deep">About {BRAND.shortName}</span>
             <h1 className="m-0 lk-display-2 text-ink">
-              Honey from <em className="italic text-honey-deep">{BRAND.contact.city}</em>.
+              Honey from {BRAND.contact.city}.
             </h1>
             <p className="m-0 max-w-md text-lg leading-relaxed text-secondary">
               {BRAND.name} is a honey brand based in {BRAND.contact.locality}, {BRAND.contact.city}, {BRAND.contact.state}. We make a short list of honeys, and honey mixed nuts.
@@ -46,11 +46,11 @@ export default async function AboutPage() {
         </div>
       </section>
 
-      <HoneyFlow className="h-8 w-full bg-cream md:h-12" />
+      <HoneyFlow className="h-8 w-full bg-[var(--lk-leaf-tint)] md:h-12" />
 
       {/* What we make */}
-      <Section tone="honey" space="lg" aria-label="What we make">
-        <SectionHeading eyebrow="What we make" title="Our range" align="center" />
+      <Section tone="honey" space="lg" className="!bg-[var(--lk-leaf-tint)]" aria-label="What we make">
+        <SectionHeading title="Our range" align="center" />
         <ul className="m-0 grid list-none grid-cols-2 gap-4 p-0 md:grid-cols-4 md:gap-6">
           {(products.length ? products : []).map((p, i) => (
             <li key={p.id}>
@@ -73,8 +73,8 @@ export default async function AboutPage() {
       </Section>
 
       {/* How to reach us */}
-      <Section tone="white" space="lg" aria-label="How we work">
-        <SectionHeading eyebrow="How it works" title="Simple, direct, local" />
+      <Section tone="white" space="lg" className="!bg-[var(--lk-leaf-tint)]" aria-label="How we work">
+        <SectionHeading title="Simple, direct, local" />
         <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-3">
           {[
             { icon: <ShieldCheck />, title: "Order online", text: "Pay securely online through Razorpay." },

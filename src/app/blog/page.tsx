@@ -22,7 +22,7 @@ export default async function BlogIndex() {
 
   return (
     <PageShell>
-      <PageIntro eyebrow="The journal" title="Notes from the honey shelf" subtitle="Recipes, storage tips and news from LK Honey." />
+      <PageIntro title="Notes from the honey shelf" subtitle="Recipes, storage tips and news from LK Honey." />
       <Section tone="cream" space="lg" aria-label="Articles">
         {!first ? (
           <div className="flex flex-col items-center gap-4 py-10 text-center">

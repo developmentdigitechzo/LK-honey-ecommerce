@@ -28,7 +28,7 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
         <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="160px" showIllustrationLabel={false} />
       </Link>
       <div className="flex flex-1 flex-col gap-1.5 p-3">
-        {label && <span className="text-xs font-semibold uppercase tracking-wider text-honey-deep">{label}</span>}
+        {label && <span className="text-xs font-semibold text-honey-deep">{label}</span>}
         <Link href={href} className="min-w-0">
           <span className="lk-card-title block !text-xl text-primary">{product.name}</span>
         </Link>

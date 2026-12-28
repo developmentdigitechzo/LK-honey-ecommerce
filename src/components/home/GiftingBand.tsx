@@ -1,8 +1,14 @@
 import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import { Gift } from "lucide-react";
-import { ProductVisual, Reveal, Section, WhatsAppButton } from "@/components/brand";
+import { Reveal, Section, WhatsAppButton } from "@/components/brand";
 import { BRAND } from "@/config/brand";
+
+const GIFT_PHOTOS = [
+  { src: "/images/lk/products/eucalyptus-honey.webp", pos: "left-0 top-[6%] w-[54%] -rotate-3" },
+  { src: "/images/lk/products/wild-forest-honey.webp", pos: "right-0 top-0 w-[48%] rotate-3" },
+  { src: "/images/lk/products/kashmir-saffron-honey.webp", pos: "bottom-0 left-[24%] w-[56%] rotate-1" },
+];
 
 /** Honey as a gift. No gift products are invented: it routes gift and bulk requests to WhatsApp. */
 export function GiftingBand({ image }: { image: string | null }) {
@@ -14,7 +20,7 @@ export function GiftingBand({ image }: { image: string | null }) {
             <Gift aria-hidden="true" className="size-4" />
             Gifting
           </span>
-          <h2 className="lk-display-3 text-ink">A jar of honey <em>says a lot.</em></h2>
+          <h2 className="lk-display-3 text-ink">A jar of honey says a lot.</h2>
           <p className="m-0 max-w-md text-base leading-relaxed text-secondary sm:text-lg">
             For festivals, family visits and thank-yous. Planning several jars? Message us for gift and bulk orders.
           </p>
@@ -26,11 +32,12 @@ export function GiftingBand({ image }: { image: string | null }) {
               <Image src={image} unoptimized={isRemoteImage(image)} alt={`${BRAND.name} honey as a gift`} fill sizes="(max-width: 767px) 80vw, 30vw" className="object-cover" />
             </div>
           ) : (
-            <div aria-hidden="true" className="relative flex aspect-[4/3] items-end justify-center gap-1 rounded-container bg-honey-tint px-4 pb-6 md:aspect-square md:pb-8">
-              {/* gift trio: three jars side by side */}
-              <ProductVisual slug="eucalyptus-honey" name="Eucalyptus" decorative className="w-1/3 -rotate-6" />
-              <ProductVisual slug="kashmir-saffron-honey" name="Saffron" decorative className="z-10 w-[38%] -translate-y-3" />
-              <ProductVisual slug="wild-forest-honey" name="Forest" decorative className="w-1/3 rotate-6" />
+            <div aria-hidden="true" className="relative aspect-square">
+              {GIFT_PHOTOS.map((g) => (
+                <span key={g.src} className={`absolute block aspect-square overflow-hidden rounded-container border-4 border-surface shadow-med ${g.pos}`}>
+                  <Image src={g.src} alt="" fill sizes="(max-width: 767px) 50vw, 18vw" className="object-cover" />
+                </span>
+              ))}
             </div>
           )}
         </Reveal>

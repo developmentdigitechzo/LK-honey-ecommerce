@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageCircle, RotateCcw, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, MessageCircle, RotateCcw, Send, ShoppingBag, X } from "lucide-react";
 import type { Product } from "@/types";
 import { BRAND, whatsappLink } from "@/config/brand";
 import { isEnquiryOnly } from "@/lib/catalog";
@@ -12,6 +12,7 @@ import { formatINR } from "@/components/brand/PriceTag";
 import { ProductImage } from "@/components/shop/ProductImage";
 import { QuickAddButton } from "@/components/home/QuickAddButton";
 import { useCart } from "@/context/CartContext";
+import { answerQuestion, type GuideGoal as Goal } from "@/lib/honey-guide";
 
 /**
  * "Honey guide": a small guided chat that walks a shopper from "I'm not sure" to a pack in the cart.
@@ -19,13 +20,20 @@ import { useCart } from "@/context/CartContext";
  * from the live product store, and it never makes a health claim. Hidden in admin and during checkout.
  */
 
-type Goal = "try" | "family" | "gift" | "nuts" | "compare";
 type Msg =
   | { id: number; from: "bot"; text: string }
   | { id: number; from: "me"; text: string }
-  | { id: number; from: "picks"; goal: Goal };
+  | { id: number; from: "link"; href: string; label: string }
+  | { id: number; from: "picks"; goal: Goal; slugs?: string[] };
 
-const HIDDEN_ON = ["/admin", "/checkout", "/login"];
+/** Any button can open the guide: `window.dispatchEvent(new Event(OPEN_GUIDE_EVENT))`. */
+export const OPEN_GUIDE_EVENT = "lk:open-guide";
+
+/** No guide at all here. */
+const HIDDEN_ON = ["/admin", "/checkout", "/login", "/order-confirmation"];
+/** Task pages: no floating button over the content. */
+const NO_LAUNCHER = ["/cart", "/track-order", "/account"];
+const onPath = (list: string[], pathname: string) => list.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 interface Pick {
   product: Product;
@@ -59,6 +67,8 @@ export function HoneyGuide() {
   const [failed, setFailed] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [step, setStep] = useState<"start" | "done">("start");
+  const [draft, setDraft] = useState("");
+  const [tucked, setTucked] = useState(false);
   const idRef = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -71,7 +81,7 @@ export function HoneyGuide() {
     idRef.current = 1;
     setStep("start");
     setMsgs([
-      { id: idRef.current++, from: "bot", text: `Vanakkam! I'm the ${BRAND.shortName} honey guide. Tell me what you need and I'll suggest a pack in a few taps.` },
+      { id: idRef.current++, from: "bot", text: `Vanakkam! I'm your ${BRAND.shortName} guide. Tell me what you need and I'll suggest a pack in a few taps.` },
     ]);
   }, []);
 
@@ -100,6 +110,25 @@ export function HoneyGuide() {
     const el = scroller.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [msgs, open]);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_GUIDE_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_GUIDE_EVENT, onOpen);
+  }, []);
+
+  // The button tucks away while the shopper reads down the page and returns when they scroll up.
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 12) return;
+      setTucked(y > last && y > 80);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   // Escape closes and focus returns to the launcher.
   useEffect(() => {
@@ -130,24 +159,41 @@ export function HoneyGuide() {
     setStep("done");
   };
 
+  const ask = () => {
+    const q = draft.trim().slice(0, 300);
+    if (!q || !products) return;
+    const a = answerQuestion(q, products);
+    setMsgs((m) => [
+      ...m,
+      { id: nextId(), from: "me", text: q },
+      { id: nextId(), from: "bot", text: a.text },
+      ...(a.goal ? [{ id: nextId(), from: "picks" as const, goal: a.goal, slugs: a.slugs }] : []),
+      ...(a.link ? [{ id: nextId(), from: "link" as const, ...a.link }] : []),
+    ]);
+    setDraft("");
+    setStep("done");
+  };
+
   const goalLabel: Record<Goal, string> = useMemo(
     () => ({ try: "I want to try a honey", family: "Stocking up for the family", gift: "It's a gift", nuts: "Tell me about Honey Mixed Nuts", compare: "Compare all packs" }),
     [],
   );
 
-  if (HIDDEN_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
+  if (onPath(HIDDEN_ON, pathname)) return null;
 
   const loading = open && !products && !failed;
 
   return (
     <>
-      {!open && (
+      {!open && !onPath(NO_LAUNCHER, pathname) && (
         <button
           ref={launcherRef}
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open the honey guide: get help choosing a honey"
-          className="fixed bottom-[88px] left-4 z-40 flex items-center gap-2 rounded-full border border-champagne/60 bg-ink px-4 py-3 text-sm font-semibold text-cream shadow-high transition-transform duration-medium ease-standard hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 lg:bottom-6 lg:left-6"
+          className={`fixed bottom-[88px] left-4 z-40 flex min-h-11 items-center gap-2 rounded-full border border-champagne/60 bg-ink px-4 py-3 text-sm font-semibold text-cream shadow-high transition-[transform,opacity] duration-medium ease-standard focus-visible:translate-y-0 focus-visible:opacity-100 motion-reduce:transition-none lg:bottom-6 lg:left-6 ${
+            tucked ? "pointer-events-none translate-y-6 opacity-0" : "hover:-translate-y-0.5"
+          }`}
         >
           <MessageCircle aria-hidden="true" className="size-5 text-champagne" />
           <span className="max-sm:hidden">Help me choose</span>
@@ -201,7 +247,14 @@ export function HoneyGuide() {
                     {m.text}
                   </p>
                 );
-              const picks = products ? pickFor(m.goal, products) : [];
+              if (m.from === "link")
+                return (
+                  <Link key={m.id} href={m.href} onClick={() => setOpen(false)} className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-full border border-honey-deep bg-surface px-4 text-sm font-semibold text-honey-deep">
+                    {m.label}
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  </Link>
+                );
+              const picks = products ? pickFor(m.goal, m.slugs ? products.filter((p) => m.slugs!.includes(p.slug)) : products) : [];
               if (!picks.length)
                 return (
                   <p key={m.id} className="m-0 text-sm text-secondary">
@@ -278,6 +331,26 @@ export function HoneyGuide() {
                 )}
               </div>
             )}
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask();
+              }}
+            >
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                maxLength={300}
+                enterKeyHint="send"
+                aria-label="Ask the honey guide"
+                placeholder="Or type a question"
+                className="h-11 min-w-0 flex-1 rounded-full border border-border bg-cream px-4 text-base text-ink placeholder:text-secondary focus:border-honey-deep focus:outline-none"
+              />
+              <button type="submit" disabled={!draft.trim() || !products} aria-label="Send" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-cream disabled:opacity-40">
+                <Send aria-hidden="true" className="size-4" />
+              </button>
+            </form>
             <a
               href={whatsappLink(`Hi ${BRAND.shortName}, I need help choosing a honey.`)}
               target="_blank"

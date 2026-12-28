@@ -98,10 +98,6 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
       </noscript>
       <div className="lk-ns-stage">
         {/* eslint-disable @next/next/no-img-element */}
-        <picture>
-          <source media="(min-width: 768px)" srcSet={`${IMG}/bg-desktop.webp`} />
-          <img src={`${IMG}/bg-mobile.webp`} alt="" className="lk-ns-bg" width={900} height={1599} loading="lazy" decoding="async" />
-        </picture>
         <div className="lk-ns-veil" aria-hidden="true" />
 
         <div className="lk-ns-art" role="img" aria-label={alt}>
@@ -140,6 +136,9 @@ export function NutsScroll({ children, alt }: { children: ReactNode; alt: string
         {/* eslint-enable @next/next/no-img-element */}
 
         <div className="lk-ns-copy">{children}</div>
+        <div className="lk-story-tube" aria-hidden="true">
+          <i />
+        </div>
         <p className="lk-ns-note">Illustrative artwork</p>
       </div>
     </section>

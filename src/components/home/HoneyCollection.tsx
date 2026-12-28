@@ -1,3 +1,4 @@
+import "./honey-collection.css";
 import { isRemoteImage } from "@/lib/image-src";
 import Image from "next/image";
 import Link from "next/link";
@@ -99,10 +100,9 @@ export function HoneyCollection({ products, delivery = null }: { products: Produ
   const hasDelivery = !!delivery && d.label !== "Delivery";
   const soon = products.filter((p) => isEnquiryOnly(p)).map((p) => p.name);
   return (
-    <Section tone="white" space="lg" id="collection" aria-label="The collection">
+    <Section tone="white" space="lg" id="collection" aria-label="The collection" className="lk-home-collection">
       <SectionHeading
-        eyebrow="The collection"
-        title={<>The <em>range</em></>}
+        title={<>The range</>}
         subtitle={soon.length ? `${soon.join(" and ")} coming soon.` : "Small-batch honey, in the pack that suits your kitchen."}
         action={<span className="max-md:hidden"><Button label="Shop all" variant="secondary" href="/shop" as={Link} endContent={<ArrowRight className="size-4" />} /></span>}
       />

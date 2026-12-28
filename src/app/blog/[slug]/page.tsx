@@ -65,7 +65,7 @@ export default async function BlogPostPage({ params }: Props) {
           <BreadcrumbItem href="/blog">Journal</BreadcrumbItem>
           <BreadcrumbItem>{post.category}</BreadcrumbItem>
         </Breadcrumbs>
-        <span className="mt-6 block text-xs font-semibold uppercase tracking-widest text-honey-deep">{post.category}</span>
+        <span className="mt-6 block text-xs font-semibold text-honey-deep">{post.category}</span>
         <h1 className="m-0 mt-2 font-serif text-4xl font-bold leading-tight text-ink [text-wrap:balance] md:text-5xl">{post.title}</h1>
         <p className="m-0 mt-3 text-sm text-secondary">
           {fmtDate(post.publishAt, "long")} · {BRAND.name}

@@ -31,7 +31,7 @@ const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComp
 function FooterLinks({ title, links }: { title: string; links: { label: string; href: string }[] }) {
   return (
     <nav aria-label={title} className="flex flex-col gap-3">
-      <p className="m-0 text-xs font-semibold uppercase tracking-widest text-champagne">{title}</p>
+      <p className="m-0 text-xs font-semibold text-champagne">{title}</p>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {links.map((l) => (
           <li key={l.href}>
@@ -90,7 +90,7 @@ export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } =
 
             {/* Contact */}
             <address className="flex flex-col gap-3 not-italic lg:col-span-3">
-              <p className="m-0 text-xs font-semibold uppercase tracking-widest text-champagne">Contact</p>
+              <p className="m-0 text-xs font-semibold text-champagne">Contact</p>
               <a href={`tel:${contact.phoneE164}`} className="inline-flex items-center gap-2 text-sm text-cream/80 hover:text-honey">
                 <Phone aria-hidden="true" className="size-4 shrink-0 text-honey" />
                 {contact.phoneDisplay}
