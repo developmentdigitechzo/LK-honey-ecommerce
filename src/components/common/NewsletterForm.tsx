@@ -60,12 +60,13 @@ export function NewsletterForm({ source, isLabelHidden = true, buttonLabel = "Su
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex w-full flex-col gap-2 sm:flex-row sm:items-start">
+    <form onSubmit={submit} noValidate className="flex w-full flex-row items-start gap-2">
       <span className="min-w-0 flex-1">
         <TextInput
           label="Email address"
           isLabelHidden={isLabelHidden}
           type="email"
+          size="lg"
           value={email}
           onChange={(v) => {
             setEmail(v);
@@ -79,7 +80,7 @@ export function NewsletterForm({ source, isLabelHidden = true, buttonLabel = "Su
           width="100%"
         />
       </span>
-      <Button type="submit" label={buttonLabel} variant="honey" isLoading={state === "sending"} />
+      <Button type="submit" label={buttonLabel} variant="honey" size="lg" isLoading={state === "sending"} />
     </form>
   );
 }
