@@ -34,12 +34,12 @@ function captionFor(status: string, phase: BeePhase) {
 
 const DIR = "/images/delivery";
 
-export function BeeDeliveryScene({ status }: { status: string }) {
+export function BeeDeliveryScene({ status, decorative = false }: { status: string; decorative?: boolean }) {
   const phase = beePhase(status);
   if (!phase) return null;
   const cap = captionFor(status, phase);
   return (
-    <figure className="lk-bd m-0 flex flex-col items-center gap-2 rounded-container bg-honey-tint px-3 py-4 text-center" data-phase={phase} data-testid="bee-delivery">
+    <figure aria-hidden={decorative || undefined} className="lk-bd m-0 flex flex-col items-center gap-2 rounded-container bg-honey-tint px-3 py-4 text-center" data-phase={phase} data-testid="bee-delivery">
       {/* Decorative: the caption and the status steps below say the same in words. */}
       <div className="bd-stage" aria-hidden="true">
         {/* eslint-disable @next/next/no-img-element */}
@@ -57,10 +57,12 @@ export function BeeDeliveryScene({ status }: { status: string }) {
           </span>
         )}
       </div>
-      <figcaption className="flex flex-col gap-0.5" aria-live="polite">
-        <span className="text-base font-semibold text-ink">{cap.title}</span>
-        <span className="text-sm text-secondary">{cap.sub}</span>
-      </figcaption>
+      {!decorative && (
+        <figcaption className="flex flex-col gap-0.5" aria-live="polite">
+          <span className="text-base font-semibold text-ink">{cap.title}</span>
+          <span className="text-sm text-secondary">{cap.sub}</span>
+        </figcaption>
+      )}
     </figure>
   );
 }

@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import Image from "next/image";
 import type { Metadata } from "next";
 import { StorePage } from "@/components/shop/StorePage";
+import { BeeDeliveryScene } from "@/components/shop/BeeDeliveryScene";
 import { TrackOrderClient } from "./TrackOrderClient";
 
 export const metadata: Metadata = {
@@ -35,7 +36,23 @@ export default function TrackOrderPage() {
           <Suspense>
             <TrackOrderClient />
           </Suspense>
-          <div aria-hidden="true" className="hidden md:block" />
+          <aside className="flex w-full flex-col gap-5 rounded-3xl border border-champagne-500/70 bg-cream/90 p-5 shadow-med backdrop-blur-sm sm:p-7" aria-label="How your order travels">
+            <header className="flex flex-col gap-2">
+              <span className="w-fit rounded-full border border-champagne-500/70 bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-wide text-honey-deep">
+                Order journey
+              </span>
+              <h2 className="m-0 lk-display-4 text-ink">From our hive to your home.</h2>
+              <p className="m-0 text-sm leading-relaxed text-secondary">
+                Look up your order to see its latest delivery update.
+              </p>
+            </header>
+            <BeeDeliveryScene status="Shipped" decorative />
+            <ol aria-label="Typical delivery steps" className="m-0 grid list-none grid-cols-3 gap-2 p-0 text-center text-xs font-semibold text-secondary sm:text-sm">
+              <li className="rounded-2xl border border-border bg-surface px-2 py-3">Packed with care</li>
+              <li className="rounded-2xl border border-border bg-surface px-2 py-3">On the way</li>
+              <li className="rounded-2xl border border-border bg-surface px-2 py-3">At your door</li>
+            </ol>
+          </aside>
         </div>
       </section>
     </StorePage>
