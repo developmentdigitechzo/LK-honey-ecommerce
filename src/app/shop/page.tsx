@@ -1,8 +1,8 @@
 import React from "react";
 import type { Metadata } from "next";
-import { Heading } from "@astryxdesign/core/Heading";
 import { StorePage, PageContainer } from "@/components/shop/StorePage";
 import { ShopCatalog } from "@/components/shop/ShopCatalog";
+import { ShopHero } from "@/components/shop/ShopHero";
 import { getProductsFromDb } from "@/lib/products-store";
 import { getCategoriesFromDb } from "@/lib/categories-store";
 import { BRAND } from "@/config/brand";
@@ -33,9 +33,13 @@ export default async function ShopPage() {
   const products = rawProducts.map((p) => withUsableImages(p));
   return (
     <StorePage>
-      <div className="min-h-screen bg-[var(--lk-leaf-tint)]">
+      <div className="min-h-screen bg-cream">
+        <ShopHero
+          eyebrow="Our honey collection"
+          title="Shop Pure Honey"
+          description="Discover the goodness of nature in every jar."
+        />
         <PageContainer>
-          <Heading level={1} className="lk-display-1 mb-5">Shop</Heading>
           <WelcomeStrip products={products} />
           <ShopCatalog
             products={products}

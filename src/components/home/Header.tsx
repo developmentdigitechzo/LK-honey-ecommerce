@@ -18,13 +18,13 @@ export const NAV_LINKS = [
   { label: "Shop", href: "/shop", icon: Store },
   { label: "Honey Mixed Nuts", href: "/category/honey-mixed-nuts", icon: Nut },
   { label: "About", href: "/about", icon: Info },
+  { label: "Contact", href: "/contact", icon: Phone },
   { label: "Track order", href: "/track-order", icon: PackageSearch },
 ] as const;
 
 const MENU_LINKS = [
   ...NAV_LINKS,
   { label: "Journal", href: "/blog", icon: Newspaper },
-  { label: "Contact", href: "/contact", icon: Phone },
   { label: "Wishlist", href: "/wishlist", icon: Heart },
   { label: "Account", href: "/account", icon: User },
 ] as const;
@@ -36,6 +36,8 @@ export interface HeaderProps {
    * the hero never shifts.
    */
   overlay?: boolean;
+  /** Overlay text/tint tone. Homepage uses dark; a light hero uses light. */
+  overlayTone?: "dark" | "light";
 }
 
 function isActive(pathname: string, href: string) {
@@ -97,7 +99,7 @@ function CartButton({ light = false }: { light?: boolean }) {
   );
 }
 
-export function Header({ overlay = false }: HeaderProps) {
+export function Header({ overlay = false, overlayTone = "dark" }: HeaderProps) {
   const pathname = usePathname() || "/";
   const { openSearch } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -126,8 +128,9 @@ export function Header({ overlay = false }: HeaderProps) {
   useEffect(() => setMenuOpen(false), [pathname]);
 
   /** Over the dark homepage photo: everything in the bar is light. */
-  const light = overlay && !scrolled;
-  const lightClass = light ? "text-cream" : undefined;
+  const lightText = overlay && !scrolled && overlayTone === "dark";
+  const lightOverlay = overlay && !scrolled && overlayTone === "light";
+  const lightClass = lightText ? "text-cream" : undefined;
 
   return (
     <>
@@ -135,14 +138,20 @@ export function Header({ overlay = false }: HeaderProps) {
       <header
         className={`sticky top-0 z-40 w-full border-b transition-[background-color,box-shadow,border-color] duration-medium ease-standard ${
           overlay ? "-mb-16 md:-mb-20" : ""
-        } ${light ? "border-transparent bg-origin-border bg-gradient-to-b from-ink/70 to-transparent" : "border-border bg-surface"}`}
+        } ${
+          lightText
+            ? "border-transparent bg-origin-border bg-gradient-to-b from-ink/70 to-transparent"
+            : lightOverlay
+              ? "border-transparent bg-cream/85 backdrop-blur-sm"
+              : "border-border bg-surface"
+        }`}
       >
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:px-6 md:h-20 lg:px-8">
           <span className="-ml-3 lg:hidden">
-            <IconButton label="Open menu" variant="ghost" icon={<Menu className="size-6" />} onClick={() => setMenuOpen(true)} className={`size-12 ${light ? "text-cream" : ""}`} />
+            <IconButton label="Open menu" variant="ghost" icon={<Menu className="size-6" />} onClick={() => setMenuOpen(true)} className={`size-12 ${lightText ? "text-cream" : ""}`} />
           </span>
 
-          <Logo size="sm" withWordmark priority href="/" tone={light ? "cream" : "ink"} className="shrink-0" />
+          <Logo size="sm" withWordmark priority href="/" tone={lightText ? "cream" : "ink"} className="shrink-0" />
 
           <nav aria-label="Main" className="ml-6 hidden flex-1 items-center gap-1 lg:flex">
             {NAV_LINKS.map((l) => {
@@ -153,7 +162,7 @@ export function Header({ overlay = false }: HeaderProps) {
                   href={l.href}
                   aria-current={active ? "page" : undefined}
                   className={`group relative rounded-element px-3 py-3 text-base font-medium no-underline transition-colors duration-fast ${
-                    light ? "text-cream" : active ? "text-ink" : "text-secondary hover:text-ink"
+                    lightText ? "text-cream" : active ? "text-ink" : "text-secondary hover:text-ink"
                   }`}
                 >
                   {l.label}
@@ -171,17 +180,17 @@ export function Header({ overlay = false }: HeaderProps) {
           <div className="-mr-3 ml-auto flex items-center gap-1 lg:mr-0">
             {/* Search, account and cart live in the bottom tab bar below lg. */}
             <span className="hidden lg:inline-flex">
-              <button type="button" onClick={openSearch} aria-haspopup="dialog" aria-keyshortcuts="/" className="lk-sf-open" data-light={light || undefined}>
+              <button type="button" onClick={openSearch} aria-haspopup="dialog" aria-keyshortcuts="/" className="lk-sf-open" data-light={lightText || undefined}>
                 <CombSearchIcon />
                 Search
                 <kbd aria-hidden="true">/</kbd>
               </button>
             </span>
-            <WishlistLink light={light} />
+            <WishlistLink light={lightText} />
             <span className="hidden lg:inline-flex">
               <IconButton label="Account" tooltip="Account" variant="ghost" href="/account" as={Link} icon={<User className="size-5" />} className={lightClass} />
             </span>
-            <CartButton light={light} />
+            <CartButton light={lightText} />
           </div>
         </div>
       </header>

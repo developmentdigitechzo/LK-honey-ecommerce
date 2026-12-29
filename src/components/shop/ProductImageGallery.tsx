@@ -53,8 +53,25 @@ export function ProductImageGallery({ images, slug, name, activeIndex = 0 }: Pro
   };
 
   return (
-    <section className="flex flex-col gap-3" aria-roledescription="carousel" aria-label={`${name} images`}>
-      <div className="relative overflow-hidden rounded-container border border-border bg-honey-tint">
+    <section className="grid gap-3 sm:grid-cols-[4.5rem_minmax(0,1fr)]" aria-roledescription="carousel" aria-label={`${name} images`}>
+      {list.length > 1 && (
+        <div className="order-2 flex gap-2 overflow-x-auto sm:order-1 sm:flex-col sm:overflow-visible" role="tablist" aria-label="Choose image">
+          {list.map((src, i) => (
+            <button
+              key={`t-${src}-${i}`}
+              type="button"
+              role="tab"
+              aria-selected={i === index}
+              aria-label={`Show image ${i + 1}`}
+              onClick={() => go(i)}
+              className={`relative aspect-square w-16 shrink-0 overflow-hidden rounded-2xl border-2 sm:w-full ${i === index ? "border-leaf-800 shadow-low" : "border-champagne-500/45 opacity-75 hover:opacity-100"}`}
+            >
+              <ProductImage src={src} slug={slug} name={name} sizes="64px" />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={`relative order-1 overflow-hidden rounded-3xl border border-champagne-500/55 bg-cream shadow-low sm:order-2 ${list.length === 1 ? "sm:col-span-2" : ""}`}>
         <div
           ref={railRef}
           onScroll={onScroll}
@@ -94,30 +111,13 @@ export function ProductImageGallery({ images, slug, name, activeIndex = 0 }: Pro
             </span>
             <span className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 sm:hidden" aria-hidden>
               {list.map((_, i) => (
-                <span key={i} className={`h-1.5 rounded-full transition-[width] duration-fast ${i === index ? "w-5 bg-ink" : "w-1.5 bg-ink/30"}`} />
+                <span key={i} className={`h-1.5 rounded-full transition-[width] duration-fast ${i === index ? "w-5 bg-leaf-800" : "w-1.5 bg-leaf-800/30"}`} />
               ))}
             </span>
           </>
         )}
       </div>
-      {list.length > 1 && (
-        <div className="hidden gap-2 sm:flex" role="tablist" aria-label="Choose image">
-          {list.map((src, i) => (
-            <button
-              key={`t-${src}-${i}`}
-              type="button"
-              role="tab"
-              aria-selected={i === index}
-              aria-label={`Show image ${i + 1}`}
-              onClick={() => go(i)}
-              className={`relative aspect-square w-16 overflow-hidden rounded-element border-2 ${i === index ? "border-ink" : "border-transparent opacity-70 hover:opacity-100"}`}
-            >
-              <ProductImage src={src} slug={slug} name={name} sizes="64px" />
-            </button>
-          ))}
-        </div>
-      )}
-      <PackNote images={list} />
+      <PackNote images={list} className="sm:col-span-2" />
     </section>
   );
 }

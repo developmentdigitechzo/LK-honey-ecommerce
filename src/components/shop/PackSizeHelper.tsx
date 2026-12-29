@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { Scale } from "lucide-react";
 import { Text } from "@astryxdesign/core/Text";
 import type { Product } from "@/types";
 import { lowestPer100, packRows } from "@/lib/pack-compare";
@@ -17,10 +18,13 @@ export function PackSizeHelper({ product, value, onChange }: { product: Product;
   const best = lowestPer100(rows);
 
   return (
-    <section aria-labelledby={`pick-size-${product.id}`} className="flex flex-col gap-2" data-testid="pack-helper">
-      <Text weight="semibold" size="sm" id={`pick-size-${product.id}`}>
-        Pick the right size
-      </Text>
+    <section aria-labelledby={`pick-size-${product.id}`} className="flex flex-col gap-3 rounded-2xl border border-champagne-500/45 bg-white/80 p-4 sm:p-5" data-testid="pack-helper">
+      <div className="flex items-center gap-2">
+        <Scale aria-hidden="true" className="size-4 text-leaf-700" />
+        <Text weight="semibold" id={`pick-size-${product.id}`} className="text-leaf-900">
+          Choose your pack size
+        </Text>
+      </div>
       <div role="radiogroup" aria-label={`Pack size for ${product.name}`} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
         {rows.map((r) => {
           const selected = r.size === value;
@@ -32,7 +36,7 @@ export function PackSizeHelper({ product, value, onChange }: { product: Product;
               aria-checked={selected}
               onClick={() => onChange(r.size)}
               className={`press flex min-h-16 flex-col items-start justify-center rounded-element border px-3 py-2 text-left transition-colors duration-fast motion-reduce:transition-none ${
-                selected ? "border-ink bg-ink text-cream" : "border-border-control bg-surface text-primary hover:border-ink"
+                selected ? "border-leaf-800 bg-leaf-50 text-leaf-950 ring-1 ring-leaf-800/20" : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700"
               }`}
             >
               <span className="flex w-full flex-wrap items-baseline justify-between gap-x-2">

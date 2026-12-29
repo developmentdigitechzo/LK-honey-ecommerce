@@ -5,7 +5,13 @@ import { useSearchParams } from "next/navigation";
 import type { Category, Product } from "@/types";
 import { CatalogBrowser, type CatalogFilters } from "./CatalogBrowser";
 
-type Props = { products: Product[]; categories: Pick<Category, "slug" | "name">[]; basePath: string; lockedCategory?: string };
+type Props = {
+  products: Product[];
+  categories: Pick<Category, "slug" | "name">[];
+  basePath: string;
+  lockedCategory?: string;
+  showLockedCategoryFilter?: boolean;
+};
 
 function WithQuery(props: Props) {
   const sp = useSearchParams();

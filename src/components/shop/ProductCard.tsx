@@ -53,8 +53,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
   };
 
   return (
-    <article className="group relative flex h-full flex-col" data-testid="product-card">
-      <span className="lk-sheen relative block aspect-square w-full overflow-hidden rounded-container bg-surface">
+    <article className="group relative flex h-full flex-col rounded-3xl border border-champagne-500/45 bg-surface p-2.5 shadow-low transition-shadow hover:shadow-med" data-testid="product-card">
+      <span className="lk-sheen relative block aspect-square w-full overflow-hidden rounded-2xl bg-honey-tint">
         <Link href={href} className="absolute inset-0 block" tabIndex={-1}>
           <ProductImage src={product.image} slug={product.slug} name={product.name} priority={priority} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" />
         </Link>
@@ -73,9 +73,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         </span>
       </span>
 
-      <span className="flex flex-1 flex-col gap-2 pt-3">
+      <span className="flex flex-1 flex-col gap-2 px-1 pb-1 pt-3">
         <Link href={href} className="rounded-inner focus-visible:outline-2">
-          <span className="lk-card-title block min-h-11 text-primary sm:min-h-0">{product.name}</span>
+          <span className="lk-card-title block min-h-11 text-leaf-950 sm:min-h-0">{product.name}</span>
         </Link>
 
         {variants.length > 1 ? (
@@ -90,7 +90,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
                   aria-checked={selected}
                   onClick={() => setSize(v.size)}
                   className={`press min-h-12 flex-1 whitespace-nowrap rounded-element border px-2 text-sm font-semibold transition-colors duration-fast motion-reduce:transition-none sm:max-w-24 ${
-                    selected ? "border-ink bg-ink text-cream" : "border-border-control bg-surface text-primary hover:border-ink"
+                    selected ? "border-leaf-800 bg-leaf-800 text-cream" : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700"
                   }`}
                 >
                   {v.size}
@@ -120,7 +120,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
               className="min-h-12"
             />
           ) : a.purchasable ? (
-            <Button label={addLabel} variant="honey" width="100%" className="min-h-12" icon={phase === "added" ? <Check size={16} /> : <ShoppingBag size={16} />} onClick={onAdd}>
+            <Button
+              label={addLabel}
+              variant="primary"
+              width="100%"
+              className="min-h-12 !bg-leaf-800 !text-white hover:!bg-leaf-700"
+              style={{ backgroundColor: "var(--color-text-green)", color: "#fff" }}
+              icon={phase === "added" ? <Check size={16} /> : <ShoppingBag size={16} />}
+              onClick={onAdd}
+            >
               {phase === "idle" ? (
                 <>
                   <span className="sm:hidden">Add</span>

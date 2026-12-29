@@ -3,6 +3,7 @@ import { Footer } from "@/components/home/Footer";
 import { HomeHero } from "@/components/home/HomeHero";
 import { HoneyBenefits } from "@/components/home/HoneyBenefits";
 import { HoneyBench } from "@/components/home/HoneyBench";
+import { PackCompareSection } from "@/components/home/PackCompareSection";
 import { HoneyNutsStory } from "@/components/home/HoneyNutsStory";
 import { HoneyCollection } from "@/components/home/HoneyCollection";
 import { BrandStory } from "@/components/home/BrandStory";
@@ -56,11 +57,12 @@ export default async function HomePage() {
       <main id="main" className="flex-1">
         <HomeHero desktopImage={img("home_hero_desktop")} mobileImage={img("home_hero_mobile")} />
         <TrustStrip settings={delivery} />
+        <PackCompareSection products={ordered} />
         <HoneyBench products={ordered} />
         <WelcomeStrip products={ordered} />
         <HoneyCollection products={ordered} delivery={delivery} />
         <HoneyNutsStory />
-        <HoneyBenefits />
+        <HoneyBenefits homepage />
         <BrandStory image={img("home_story_image")} />
         <GiftingBand image={img("home_gifting_image")} />
         <ReviewsSection reviews={reviews} />

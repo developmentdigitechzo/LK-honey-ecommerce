@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight, Headphones, Leaf, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Button } from "@astryxdesign/core/Button";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -75,10 +77,24 @@ export function CartClient() {
   const barQuote = state.status === "error" ? undefined : quote;
 
   return (
-    <PageContainer>
-      <ReorderPanel />
-      <Heading level={1} className="lk-display-1">{`Your cart (${totalItems})`}</Heading>
-      {!sellable && (
+    <>
+      <section className="relative isolate min-h-[220px] overflow-hidden bg-cream sm:min-h-[250px]">
+        <Image src="/images/hero/bg-desktop.webp" alt="" fill sizes="100vw" priority className="-z-20 object-cover object-center" />
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-cream/92 via-cream/72 to-cream/25" />
+        <div className="mx-auto flex min-h-[220px] w-full max-w-7xl items-center px-4 py-8 sm:min-h-[250px] sm:px-6 lg:px-8">
+          <div className="max-w-xl">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-champagne-500/60 bg-cream/90 px-3 py-1.5 text-sm font-semibold text-leaf-800 shadow-low">
+              <ShoppingBag aria-hidden="true" className="size-4" />
+              Your cart
+            </div>
+            <Heading level={1} className="lk-display-1 text-leaf-950">{`Your cart (${totalItems})`}</Heading>
+            <p className="mb-0 mt-2 text-base leading-relaxed text-ink sm:text-lg">Good choices for a healthier life.</p>
+          </div>
+        </div>
+      </section>
+      <PageContainer>
+        <ReorderPanel />
+        {!sellable && (
         <div role="alert" className="mt-4">
           <Banner
             status="warning"
@@ -87,16 +103,20 @@ export function CartClient() {
             collapsible={false}
           />
         </div>
-      )}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-10">
+        )}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-10">
         <section className="flex min-w-0 flex-col gap-4" aria-label="Items">
           <FreeShippingProgress />
-          <CartLines />
+          <CartLines pageStyle />
           <Button label="Continue shopping" variant="ghost" className="min-h-12" href="/shop" as={Link} />
         </section>
         <aside className="flex flex-col gap-4 lg:sticky lg:top-28 lg:self-start" aria-label="Order summary">
-          <div className="flex flex-col gap-4 border-t border-border pt-4 lg:rounded-container lg:border lg:bg-surface lg:p-6">
-            <Heading level={2} className="lk-display-3">Summary</Heading>
+          <div className="flex flex-col gap-4 overflow-hidden rounded-3xl border border-champagne-500/45 bg-cream shadow-med">
+            <div className="flex items-center gap-2 px-5 py-4" style={{ backgroundColor: "var(--color-text-green)", color: "#fff" }}>
+              <ShoppingBag aria-hidden="true" className="size-5" />
+              <Heading level={2} className="lk-display-4" style={{ color: "#fff" }}>Order summary</Heading>
+            </div>
+            <div className="flex flex-col gap-4 px-5 pb-5">
             <CouponBox
               cart={cart}
               applied={coupon}
@@ -114,7 +134,8 @@ export function CartClient() {
             )}
             <OrderTotals state={state} onRetry={refresh} estimateSubtotal={subtotal} />
             <div className="hidden lg:block">
-              <Button label="Checkout" variant="honey" size="lg" width="100%" href="/checkout" as={Link} isDisabled={!sellable} />
+              <Button label="Proceed to checkout" variant="honey" size="lg" width="100%" href="/checkout" as={Link} isDisabled={!sellable} endContent={<ArrowRight aria-hidden="true" className="size-4" />} />
+              </div>
             </div>
             <Text size="sm" color="secondary" justify="center">
               Secure payment
@@ -126,6 +147,19 @@ export function CartClient() {
       <div className="mt-12 flex flex-col gap-10">
         <CartPairs cartProducts={cart.map((i) => i.product)} />
         <RecentlyViewed />
+      </div>
+      <div className="mt-12 grid grid-cols-2 gap-3 rounded-3xl border border-champagne-500/45 bg-honey-tint/55 p-4 sm:grid-cols-4 sm:p-5">
+        {[
+          { icon: <Leaf aria-hidden="true" />, label: "100% pure & natural" },
+          { icon: <ShieldCheck aria-hidden="true" />, label: "Trusted quality" },
+          { icon: <Truck aria-hidden="true" />, label: "Fast delivery" },
+          { icon: <Headphones aria-hidden="true" />, label: "Dedicated support" },
+        ].map((item) => (
+          <div key={item.label} className="flex min-h-14 items-center justify-center gap-2 text-center text-sm font-semibold text-leaf-900 [&>svg]:size-5 [&>svg]:text-leaf-700">
+            {item.icon}
+            {item.label}
+          </div>
+        ))}
       </div>
       <BuyBar
         testId="cart-bar"
@@ -139,7 +173,8 @@ export function CartClient() {
         }
         action={<Button label="Checkout" variant="honey" size="lg" width="100%" className="min-h-12" href="/checkout" as={Link} isDisabled={!sellable} />}
       />
-    </PageContainer>
+      </PageContainer>
+    </>
   );
 }
 

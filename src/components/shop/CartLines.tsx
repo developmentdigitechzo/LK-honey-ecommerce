@@ -16,7 +16,7 @@ import { QuantityStepper } from "./QuantityStepper";
 const sizeOf = (i: CartItem) => i.selectedWeight || i.product.weight || "";
 
 /** Line items with pack size, stepper, remove (with an Undo bar for 5 s). Shared by the drawer and the cart page. */
-export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => void; compact?: boolean }) {
+export function CartLines({ onNavigate, compact = false, pageStyle = false }: { onNavigate?: () => void; compact?: boolean; pageStyle?: boolean }) {
   const { cart, updateQuantity, removeFromCart, restoreItem, changeLineSize, getItemUnitPrice, getLineMax } = useCart();
   const [removed, setRemoved] = useState<{ item: CartItem; index: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -48,7 +48,7 @@ export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => 
           />
         </div>
       )}
-      <ul className="flex flex-col divide-y divide-border" data-testid="cart-lines">
+      <ul className={pageStyle ? "flex flex-col gap-4" : "flex flex-col divide-y divide-border"} data-testid="cart-lines">
         {cart.map((item) => {
           const size = sizeOf(item);
           const a = getAvailability(item.product, size || null);
@@ -56,11 +56,11 @@ export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => 
           const max = getLineMax(item);
           const label = `${item.product.name} ${size}`;
           return (
-            <li key={`${item.product.id}-${size}`} className="flex gap-3 py-3 first:pt-0" data-testid="cart-line">
+            <li key={`${item.product.id}-${size}`} className={pageStyle ? "flex gap-4 rounded-3xl border border-champagne-500/45 bg-cream p-4 shadow-low sm:p-5" : "flex gap-3 py-3 first:pt-0"} data-testid="cart-line">
               <Link
                 href={`/product/${item.product.slug}`}
                 onClick={onNavigate}
-                className={`relative shrink-0 overflow-hidden rounded-element border border-border ${compact ? "size-16" : "size-20 sm:size-24"}`}
+                className={`relative shrink-0 overflow-hidden border border-border ${pageStyle ? "size-24 rounded-2xl sm:size-28" : compact ? "size-16 rounded-element" : "size-20 rounded-element sm:size-24"}`}
                 aria-label={item.product.name}
               >
                 <ProductImage src={item.product.image} slug={item.product.slug} name={item.product.name} sizes="96px" />
@@ -85,7 +85,7 @@ export function CartLines({ onNavigate, compact = false }: { onNavigate?: () => 
                     <Text size="sm" color="inherit">{`${a.label}. Please remove it to check out.`}</Text>
                   </span>
                 )}
-                <div className="mt-1 flex items-center justify-between gap-2">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <QuantityStepper
                     size="sm"
                     value={item.quantity}

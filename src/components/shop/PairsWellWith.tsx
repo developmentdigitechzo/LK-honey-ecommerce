@@ -42,9 +42,9 @@ export function CartPairs({ cartProducts }: { cartProducts: Product[] }) {
       <Heading level={2} id="cart-pairs" className="lk-display-3">
         Pairs well with your cart
       </Heading>
-      <ProductRail label="Pairs well with your cart">
+      <ProductRail label="Pairs well with your cart" columns={3}>
         {list.map((p) => (
-          <MiniProductCard key={p.id} product={p} />
+          <MiniProductCard key={p.id} product={p} cardStyle />
         ))}
       </ProductRail>
     </section>

@@ -6,10 +6,20 @@ import { Footer } from "@/components/home/Footer";
 export const PAGE_X = "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8";
 
 /** Standard storefront page frame: header, main landmark, footer. */
-export function PageShell({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function PageShell({
+  children,
+  className = "",
+  headerOverlay = false,
+  headerOverlayTone = "dark",
+}: {
+  children: ReactNode;
+  className?: string;
+  headerOverlay?: boolean;
+  headerOverlayTone?: "dark" | "light";
+}) {
   return (
     <div className={`flex min-h-screen flex-col bg-cream ${className}`}>
-      <Header />
+      <Header overlay={headerOverlay} overlayTone={headerOverlayTone} />
       <main id="main" className="flex-1">
         {children}
       </main>

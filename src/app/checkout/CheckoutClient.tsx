@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Lock, ShoppingBag } from "lucide-react";
+import { Check, Headphones, Leaf, Lock, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Button } from "@astryxdesign/core/Button";
@@ -128,11 +129,14 @@ function loadRazorpay(): Promise<boolean> {
 
 function SectionCard({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 border-t border-border pt-5 first:border-t-0 first:pt-0 lg:first:border-t lg:first:pt-5" aria-labelledby={`co-step-${n}`}>
-      <div className="flex items-center justify-between gap-3">
-        <Heading level={2} id={`co-step-${n}`} className="lk-display-3">
-          {title}
-        </Heading>
+    <section className="flex flex-col gap-5 rounded-3xl border border-champagne-500/45 bg-cream/95 p-5 shadow-low sm:p-6" aria-labelledby={`co-step-${n}`}>
+      <div className="flex items-center justify-between gap-3 border-b border-champagne-500/40 pb-4">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-leaf-800 text-sm font-bold text-cream">{n}</span>
+          <Heading level={2} id={`co-step-${n}`} className="lk-display-4 text-leaf-950">
+            {title}
+          </Heading>
+        </div>
         {done && (
           <span className="flex items-center gap-1 text-success-text">
             <Check size={18} aria-hidden />
@@ -593,10 +597,17 @@ export function CheckoutClient() {
 
   return (
     <PageContainer>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <Heading level={1} className="lk-display-1">Checkout</Heading>
-        <Button label="Back to cart" variant="ghost" className="min-h-12" href="/cart" as={Link} />
-      </div>
+      <section className="relative isolate mb-5 min-h-[180px] overflow-hidden rounded-3xl border border-champagne-500/45 bg-cream shadow-low">
+        <Image src="/images/hero/bg-desktop.webp" alt="" fill sizes="100vw" priority className="-z-20 object-cover object-center" />
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-cream/92 via-cream/75 to-cream/35" />
+        <div className="relative z-20 flex min-h-[180px] items-center justify-between gap-3 px-5 py-5 sm:px-7">
+          <div>
+            <span className="text-sm font-semibold uppercase tracking-[0.16em] text-honey-deep">Secure checkout</span>
+            <Heading level={1} className="lk-display-1 mt-1 text-leaf-950">Checkout</Heading>
+          </div>
+          <Button label="Back to cart" variant="ghost" className="min-h-12" href="/cart" as={Link} />
+        </div>
+      </section>
 
       {unavailableItems.length > 0 && (
         <div role="alert" className="mb-5">
@@ -621,7 +632,7 @@ export function CheckoutClient() {
       )}
 
       {/* progress */}
-      <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Checkout progress">
+      <ol className="mb-5 grid grid-cols-4 gap-2 rounded-3xl border border-champagne-500/45 bg-cream/90 p-3 shadow-low" aria-label="Checkout progress">
         {[
           { label: "Contact", ok: contactDone },
           { label: "Address", ok: addressDone },
@@ -629,7 +640,7 @@ export function CheckoutClient() {
           { label: "Payment", ok: false },
         ].map((s, i) => (
           <li key={s.label} className="flex flex-col gap-1.5">
-            <span className={`h-1 rounded-full transition-colors duration-medium ${s.ok ? "bg-honey-deep" : "bg-border"}`} aria-hidden />
+            <span className={`h-1 rounded-full transition-colors duration-medium ${s.ok ? "bg-leaf-800" : "bg-champagne-500/45"}`} aria-hidden />
             <Text size="sm" weight={s.ok ? "semibold" : "normal"} color={s.ok ? "primary" : "secondary"}>
               {`${i + 1}. ${s.label}`}
               {s.ok ? <span className="sr-only"> (done)</span> : null}
@@ -639,7 +650,7 @@ export function CheckoutClient() {
       </ol>
 
       {/* mobile order summary */}
-      <div className="mb-5 border-y border-border py-3 lg:hidden">
+      <div className="mb-5 rounded-3xl border border-champagne-500/45 bg-cream/95 px-4 py-3 shadow-low lg:hidden">
         <Collapsible
           defaultIsOpen={false}
           trigger={
@@ -655,7 +666,7 @@ export function CheckoutClient() {
         </Collapsible>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_24rem] lg:gap-10">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-10">
         <form
           id="checkout-form"
           className="flex min-w-0 flex-col gap-8 [&_[data-field]]:scroll-mb-32"
@@ -841,16 +852,18 @@ export function CheckoutClient() {
           </SectionCard>
 
           <SectionCard n={4} title="Payment" done={false}>
-            <RadioList label="Payment method" isLabelHidden value={method} onChange={(v) => setMethod(v as "online" | "cod")}>
-              <RadioListItem value="online" label="Pay online" description="UPI, cards, net banking and wallets via Razorpay" />
-              {codEnabled && (
-                <RadioListItem
-                  value="cod"
-                  label="Cash on delivery"
-                  description={settings?.codFee ? `Extra ${formatINR(Number(settings.codFee))} fee` : "Pay when it arrives"}
-                />
-              )}
-            </RadioList>
+            <div className="rounded-2xl border border-champagne-500/45 bg-white/75 p-3">
+              <RadioList label="Payment method" isLabelHidden value={method} onChange={(v) => setMethod(v as "online" | "cod")}>
+                <RadioListItem value="online" label="Pay online" description="UPI, cards, net banking and wallets via Razorpay" />
+                {codEnabled && (
+                  <RadioListItem
+                    value="cod"
+                    label="Cash on delivery"
+                    description={settings?.codFee ? `Extra ${formatINR(Number(settings.codFee))} fee` : "Pay when it arrives"}
+                  />
+                )}
+              </RadioList>
+            </div>
 
             <div ref={payMessage} className="flex flex-col gap-3 empty:hidden">
             {pay.kind === "error" && (
@@ -950,13 +963,31 @@ export function CheckoutClient() {
         </form>
 
         <aside className="hidden lg:block" aria-label="Order summary">
-          <div className="sticky top-28 flex flex-col gap-4 rounded-container border border-border bg-surface p-6">
-            <Heading level={2} className="lk-display-4">Order summary</Heading>
+          <div className="sticky top-28 flex flex-col gap-4 overflow-hidden rounded-3xl border border-champagne-500/45 bg-cream shadow-med">
+            <div className="flex items-center gap-2 px-5 py-4" style={{ backgroundColor: "var(--color-text-green)", color: "#fff" }}>
+              <ShoppingBag aria-hidden="true" className="size-5" />
+              <Heading level={2} className="lk-display-4" style={{ color: "#fff" }}>Order summary</Heading>
+            </div>
+            <div className="flex flex-col gap-4 px-5 pb-5">
             {summary}
+            </div>
           </div>
         </aside>
       </div>
 
+      <div className="mt-10 grid grid-cols-2 gap-3 rounded-3xl border border-champagne-500/45 bg-honey-tint/55 p-4 sm:grid-cols-4 sm:p-5">
+        {[
+          { icon: <Leaf aria-hidden="true" />, label: "Pure & natural" },
+          { icon: <ShieldCheck aria-hidden="true" />, label: "Secure checkout" },
+          { icon: <Truck aria-hidden="true" />, label: "Delivery updates" },
+          { icon: <Headphones aria-hidden="true" />, label: "Dedicated support" },
+        ].map((item) => (
+          <div key={item.label} className="flex min-h-14 items-center justify-center gap-2 text-center text-sm font-semibold text-leaf-900 [&>svg]:size-5 [&>svg]:text-leaf-700">
+            {item.icon}
+            {item.label}
+          </div>
+        ))}
+      </div>
     </PageContainer>
   );
 }

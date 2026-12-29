@@ -32,6 +32,8 @@ export interface CatalogBrowserProps {
   initial: Partial<CatalogFilters>;
   /** Fixed category (category pages): hides the category filter. */
   lockedCategory?: string;
+  /** Show the category chip section even when the category is fixed (used by the Honey Mixed Nuts category page). */
+  showLockedCategoryFilter?: boolean;
   /** Path to write the URL state to (default the current path). */
   basePath: string;
 }
@@ -100,8 +102,8 @@ function ChipGroup<T extends string>({ label, value, options, onChange }: { labe
               role="radio"
               aria-checked={on}
               onClick={() => onChange(o.value)}
-              className={`press inline-flex min-h-12 items-center gap-1.5 rounded-element border-0 px-4 text-base font-medium transition-colors duration-fast ${
-                on ? "bg-ink text-cream" : "bg-surface text-primary shadow-[inset_0_0_0_1px_var(--color-border)] hover:shadow-[inset_0_0_0_1.5px_var(--lk-ink)]"
+              className={`press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-fast ${
+                on ? "border-leaf-800 bg-leaf-800 text-cream" : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700"
               }`}
             >
               {on && <Check aria-hidden="true" className="size-4" />}
@@ -114,7 +116,7 @@ function ChipGroup<T extends string>({ label, value, options, onChange }: { labe
   );
 }
 
-export function CatalogBrowser({ products, categories, initial, lockedCategory, basePath }: CatalogBrowserProps) {
+export function CatalogBrowser({ products, categories, initial, lockedCategory, showLockedCategoryFilter = false, basePath }: CatalogBrowserProps) {
   const [f, setF] = useState<CatalogFilters>({
     q: initial.q || "",
     category: lockedCategory || initial.category || "",
@@ -154,7 +156,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
 
   const filterControls = (
     <div className="flex flex-col gap-6">
-      {!lockedCategory && categories.length > 0 && (
+      {(!lockedCategory || showLockedCategoryFilter) && categories.length > 0 && (
         <ChipGroup
           label="Category"
           value={f.category}
@@ -170,9 +172,9 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[16rem_1fr] lg:gap-10">
+    <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
       <aside className="hidden lg:block" aria-label="Filters">
-        <div className="sticky top-28 flex flex-col gap-6 border-t border-border pt-4">
+        <div className="sticky top-28 flex flex-col gap-6 rounded-3xl border border-champagne-500/45 bg-surface/90 p-5 shadow-low">
           {filterControls}
           {activeCount > 0 && <Button label="Clear filters" variant="ghost" icon={<X size={16} />} onClick={reset} />}
         </div>
@@ -189,7 +191,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
               onClick={() => setSheetOpen(true)}
               aria-haspopup="dialog"
               aria-label={activeCount ? `Filters and sort, ${activeCount} on` : "Filters and sort"}
-              className="press relative grid size-14 shrink-0 place-items-center rounded-[18px] border-0 bg-ink text-cream lg:hidden"
+              className="press relative grid size-12 shrink-0 place-items-center rounded-full border-0 bg-leaf-800 text-cream lg:hidden"
             >
               <SlidersHorizontal aria-hidden="true" className="size-6" />
               {activeCount > 0 && (
@@ -226,7 +228,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
             />
           </div>
         ) : (
-          <ul data-guide-clear className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-5 xl:grid-cols-3 2xl:grid-cols-4" data-testid="product-grid">
+          <ul data-guide-clear className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 xl:grid-cols-4" data-testid="product-grid">
             {results.map((p, i) => (
               <li key={p.id} className="min-w-0">
                 <ProductCard product={p} priority={i < 2} />

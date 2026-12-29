@@ -1,11 +1,8 @@
 import React from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
-import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
 import { StorePage, PageContainer } from "@/components/shop/StorePage";
+import { ShopHero } from "@/components/shop/ShopHero";
 import { ShopCatalog } from "@/components/shop/ShopCatalog";
 import { getProductsFromDb } from "@/lib/products-store";
 import { getCategoryBySlugFromDb } from "@/lib/categories-store";
@@ -38,25 +35,21 @@ export default async function CategoryPage({ params }: { params: Params }) {
   const category = await loadCategory(slug);
   if (!category) notFound();
   const products = (await getProductsFromDb("published").catch(() => [])).filter((p) => p.categorySlug === category.slug).map((p) => withUsableImages(p));
-  const isHoneyCategory = category.slug === "honey" || category.slug === "honey-mixed-nuts";
-
   return (
     <StorePage>
-      <div className={isHoneyCategory ? "min-h-screen bg-[var(--lk-leaf-tint)]" : ""}>
+      <div className="min-h-screen bg-cream">
+        <ShopHero
+          eyebrow="Browse the collection"
+          title={category.name}
+          description={category.description || `Explore our ${category.name.toLowerCase()} collection.`}
+          categoryName={category.name}
+        />
         <PageContainer>
-          <Breadcrumbs variant="supporting">
-            <BreadcrumbItem href="/" as={Link}>Home</BreadcrumbItem>
-            <BreadcrumbItem href="/category" as={Link}>Categories</BreadcrumbItem>
-            <BreadcrumbItem isCurrent>{category.name}</BreadcrumbItem>
-          </Breadcrumbs>
-          <header className="mb-6 mt-3 flex flex-col gap-1">
-            <Heading level={1} className="lk-display-1">{category.name}</Heading>
-            {category.description && <Text color="secondary">{category.description}</Text>}
-          </header>
           <ShopCatalog
             products={products}
             categories={[{ slug: category.slug, name: category.name }]}
             lockedCategory={category.slug}
+            showLockedCategoryFilter={category.slug === "honey-mixed-nuts"}
             basePath={`/category/${category.slug}`}
           />
         </PageContainer>

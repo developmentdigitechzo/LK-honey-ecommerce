@@ -13,7 +13,7 @@ import { ProductImage } from "./ProductImage";
 import { defaultPackSize } from "./PackSizePicker";
 
 /** Compact product tile for rails (pairs well with, recently viewed, welcome strip): photo, name, "from" price, one-tap add. */
-export function MiniProductCard({ product, label, showAdd = true }: { product: Product; label?: string; showAdd?: boolean }) {
+export function MiniProductCard({ product, label, showAdd = true, cardStyle = false }: { product: Product; label?: string; showAdd?: boolean; cardStyle?: boolean }) {
   const { addToCart } = useCartActions();
   const [added, setAdded] = React.useState(false);
   const size = defaultPackSize(product);
@@ -23,8 +23,8 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
   const href = `/product/${product.slug}`;
 
   return (
-    <article className="flex w-40 shrink-0 snap-start flex-col sm:w-auto" data-testid="mini-card">
-      <Link href={href} className="relative block aspect-square w-full overflow-hidden rounded-container">
+    <article className={`flex w-40 shrink-0 snap-start flex-col sm:w-auto ${cardStyle ? "rounded-3xl border border-champagne-500/45 bg-cream p-3 shadow-low" : ""}`} data-testid="mini-card">
+      <Link href={href} className={`relative block aspect-square w-full overflow-hidden ${cardStyle ? "rounded-2xl bg-honey-tint" : "rounded-container"}`}>
         <ProductImage src={product.image} slug={product.slug} name={product.name} sizes="160px" />
       </Link>
       <div className="flex flex-1 flex-col gap-1.5 pt-2">
@@ -58,12 +58,12 @@ export function MiniProductCard({ product, label, showAdd = true }: { product: P
 }
 
 /** Horizontal snap rail on phones, grid from sm up. */
-export function ProductRail({ children, label }: { children: React.ReactNode; label: string }) {
+export function ProductRail({ children, label, columns = 4 }: { children: React.ReactNode; label: string; columns?: 3 | 4 }) {
   return (
     <div
       role="list"
       aria-label={label}
-      className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4"
+      className={`no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 ${columns === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
     >
       {React.Children.map(children, (c) => (
         <div role="listitem" className="contents">

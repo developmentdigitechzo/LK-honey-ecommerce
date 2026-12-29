@@ -20,7 +20,7 @@ type Errors = Partial<Record<"name" | "email" | "phone" | "message", string>>;
 
 /** Contact form → POST /api/contact (stored in Admin → Messages). */
 export function ContactForm({ className = "" }: { className?: string }) {
-  const [form, setForm] = useState({ name: "", email: "", phone: "", topic: "General enquiry", message: "" });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", topic: "", message: "" });
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [serverError, setServerError] = useState("");
@@ -50,7 +50,7 @@ export function ContactForm({ className = "" }: { className?: string }) {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, name: form.name.trim(), email: form.email.trim(), message: form.message.trim() }),
+        body: JSON.stringify({ ...form, topic: form.topic || "General enquiry", name: form.name.trim(), email: form.email.trim(), message: form.message.trim() }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 429) throw new Error("Too many messages. Please try again later or WhatsApp us.");
@@ -74,7 +74,7 @@ export function ContactForm({ className = "" }: { className?: string }) {
           label="Send another"
           variant="ghost"
           onClick={() => {
-            setForm({ name: "", email: "", phone: "", topic: "General enquiry", message: "" });
+            setForm({ name: "", email: "", phone: "", topic: "", message: "" });
             setState("idle");
           }}
         />
@@ -112,7 +112,7 @@ export function ContactForm({ className = "" }: { className?: string }) {
           width="100%"
           status={errors.phone ? { type: "error", message: errors.phone } : undefined}
         />
-        <Selector label="Topic" startIcon={<List />} options={TOPICS} value={form.topic} onChange={(v) => set("topic")(v || "General enquiry")} width="100%" />
+        <Selector label="Topic" startIcon={<List />} options={TOPICS} value={form.topic || null} placeholder="Select a topic" hasClear onChange={(v) => set("topic")(v || "")} width="100%" />
       </div>
       <TextArea
         label="Message"
@@ -120,7 +120,7 @@ export function ContactForm({ className = "" }: { className?: string }) {
         startIcon={<MessageSquare />}
         value={form.message}
         onChange={set("message")}
-        rows={5}
+        rows={3}
         isRequired
         maxLength={2000}
         width="100%"
@@ -131,7 +131,7 @@ export function ContactForm({ className = "" }: { className?: string }) {
           {serverError}
         </p>
       )}
-      <Button type="submit" label="Send message" variant="primary" className="min-h-12 !bg-leaf-700 !text-white hover:!bg-leaf-600" icon={<Send className="size-4" />} isLoading={state === "sending"} />
+      <Button type="submit" label="Send message" variant="primary" width="100%" className="min-h-12 !bg-leaf-800 !text-white hover:!bg-leaf-700" icon={<Send className="size-4" />} isLoading={state === "sending"} />
     </form>
   );
 }
