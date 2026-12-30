@@ -1,4 +1,5 @@
-import type { Metadata, ReactNode } from "next";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Image from "next/image";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { WhatsAppButton } from "@/components/brand";
@@ -39,7 +40,7 @@ export default function ContactPage() {
         <Image src="/images/hero/bg-mobile.webp" alt="" fill sizes="100vw" className="z-0 object-cover object-[62%_center] md:hidden" />
         <Image src="/images/hero/bg-desktop.webp" alt="" fill sizes="100vw" className="z-0 hidden object-cover object-center md:block" />
         <div aria-hidden="true" className="absolute inset-0 z-10 bg-gradient-to-r from-cream/95 via-cream/82 to-cream/30" />
-        <div className="relative z-20 mx-auto flex min-h-[250px] w-full max-w-7xl items-center px-4 py-8 sm:min-h-[280px] sm:px-6 lg:px-8">
+        <div className="relative z-20 mx-auto flex min-h-[250px] w-full max-w-7xl items-start px-4 pb-8 pt-20 sm:min-h-[280px] sm:items-center sm:px-6 sm:py-8 lg:px-8">
           <div className="max-w-3xl">
             <h1 className="m-0 max-w-3xl font-serif text-4xl font-bold leading-tight tracking-tight text-leaf-950 sm:text-5xl lg:whitespace-nowrap">
               We&apos;d love to hear{" "}

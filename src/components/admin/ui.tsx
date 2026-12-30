@@ -74,7 +74,7 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string; tit
   action,
   padding = 4,
 }) => (
-  <AxCard padding={padding} className={`min-w-0 ${className}`}>
+  <AxCard padding={padding} className={`admin-card min-w-0 ${className}`}>
     <VStack gap={3}>
       {(title || action) && (
         <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
@@ -177,13 +177,16 @@ export const Tabs: React.FC<{ tabs: { key: string; label: string; count?: number
 );
 
 export const PageHead: React.FC<{ title: string; sub?: string; action?: React.ReactNode }> = ({ title, sub, action }) => (
-  <HStack gap={3} hAlign="between" vAlign="end" wrap="wrap">
-    <VStack gap={1} className="min-w-0">
-      <Heading level={1} className="text-2xl">{title}</Heading>
-      {sub && <Text color="secondary">{sub}</Text>}
-    </VStack>
-    {action && <HStack gap={2} wrap="wrap">{action}</HStack>}
-  </HStack>
+  <VStack gap={3} className="admin-pagehead px-5 py-4 sm:px-7 sm:py-6">
+    <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap" className="relative z-10">
+      <VStack gap={1} className="min-w-0">
+        <Text type="supporting" size="xs" weight="semibold" className="admin-pagehead-eyebrow">LK HONEY · STORE DESK</Text>
+        <Heading level={1} className="text-2xl font-bold text-primary sm:text-3xl">{title}</Heading>
+        {sub && <Text color="secondary" className="max-w-3xl">{sub}</Text>}
+      </VStack>
+      {action && <HStack gap={2} wrap="wrap" className="admin-pagehead-actions">{action}</HStack>}
+    </HStack>
+  </VStack>
 );
 
 /* ------------------------------------------------------------------ states */

@@ -49,8 +49,8 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <Center className="min-h-screen bg-body px-4 py-10">
-      <Card padding={6} width="100%" maxWidth={420} elevation="low">
+    <Center className="admin-login-page min-h-screen bg-body px-4 py-10">
+      <Card padding={6} width="100%" maxWidth={440} elevation="low" className="admin-login-card">
         <form onSubmit={submit} method="post" noValidate>
           <VStack gap={5}>
             <VStack gap={2} hAlign="center">

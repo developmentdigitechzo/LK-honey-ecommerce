@@ -90,7 +90,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
   ));
 
   const userChip = (
-    <HStack gap={2} vAlign="center" className={TOUCH_44}>
+    <HStack gap={2} vAlign="center" className={`admin-user-chip ${TOUCH_44}`}>
       <Avatar name={user.name || "Admin"} size="sm" tooltip={user.email} />
       <VStack gap={0} className="hidden min-w-0 sm:flex">
         <Text type="label" maxLines={1}>{user.name || "Admin"}</Text>
@@ -109,9 +109,11 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
         inset={isPhone ? { bottom: /\/(products\/(edit|new)|settings)/.test(pathname) ? 144 : 80, start: 12, end: 12 } : { top: 68 }}
       >
         <AppShell
+          className="admin-app-shell"
           variant="section"
           topNav={
             <TopNav
+              className="admin-top-nav"
               label="Admin"
               heading={
                 <Link href="/admin/dashboard" className="flex min-h-11 items-center gap-2 no-underline text-primary">
@@ -122,7 +124,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
               endContent={userChip}
             />
           }
-          sideNav={<SideNav>{navSections}</SideNav>}
+          sideNav={<SideNav className="admin-side-nav">{navSections}</SideNav>}
           mobileNav={{ hasToggle: false, isOpen: menuOpen, onOpenChange: setMenuOpen, breakpoint: "md" }}
         >
           <VStack className={`admin-page min-h-full bg-body px-4 pb-28 pt-4 sm:px-6 md:pb-10 md:pt-6 ${TOUCH_44}`}>{children}</VStack>
@@ -132,7 +134,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
       {/* Phone tab bar: the most used sections within thumb reach */}
       <nav
         aria-label="Admin quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-med md:hidden"
+        className="admin-mobile-nav fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-med md:hidden"
       >
         <ul className="m-0 grid h-16 list-none grid-cols-5 p-0">
           {tabs.map((t) => {

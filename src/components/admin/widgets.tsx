@@ -15,7 +15,7 @@ import { money } from "./ui";
 
 export function KpiTile({ label, value, hint, icon }: { label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: LucideIcon }) {
   return (
-    <Card padding={4} className="min-w-0">
+    <Card padding={4} className="admin-card min-w-0">
       <VStack gap={1}>
         <HStack gap={2} vAlign="center">
           {icon && (
