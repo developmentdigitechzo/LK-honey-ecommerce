@@ -23,7 +23,7 @@ export function PackCompareSection({ products }: { products: Product[] }) {
       aria-labelledby="pack-compare-title"
       className="relative isolate overflow-hidden py-10 sm:py-14 lg:py-20"
     >
-      <Image src="/images/hero/bg-desktop.webp" alt="" fill sizes="100vw" className="-z-20 object-cover object-center" />
+      <Image src="/images/nuts/Pastel%20Honeycomb%20Meadow%20Background.webp" alt="" fill sizes="100vw" className="-z-20 object-cover object-center" />
       <div
         aria-hidden="true"
         className="absolute inset-0 -z-10"
@@ -82,7 +82,7 @@ export function PackCompareSection({ products }: { products: Product[] }) {
           ))}
         </ul>
 
-        <PackNote images={comparisons.map(({ product }) => product.image)} className="mt-4" />
+        <PackNote images={comparisons.map(({ product }) => product.image)} className="mt-4 !text-ink" />
         <div className="mt-7 flex justify-center">
           <Button
             label="Shop all honey"

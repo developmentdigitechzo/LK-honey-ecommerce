@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpDown, Check, PackageSearch, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, Check, Grid2X2, PackageSearch, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -103,11 +103,52 @@ function ChipGroup<T extends string>({ label, value, options, onChange }: { labe
               aria-checked={on}
               onClick={() => onChange(o.value)}
               className={`press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors duration-fast ${
-                on ? "border-leaf-800 bg-leaf-800 text-cream" : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700"
+                on ? "border-leaf-700 bg-leaf-700 text-cream" : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700"
               }`}
             >
               {on && <Check aria-hidden="true" className="size-4" />}
               {o.label}
+            </button>
+          );
+        })}
+      </span>
+    </fieldset>
+  );
+}
+
+function CategoryGroup({ value, options, onChange }: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+  const iconFor = (label: string) => {
+    const name = label.toLowerCase();
+    if (name === "all") return <Grid2X2 aria-hidden="true" className="size-5" />;
+    if (name.includes("mixed") || name.includes("nut")) return <span aria-hidden="true" className="text-xl leading-none">🥜</span>;
+    if (name.includes("honey")) return <span aria-hidden="true" className="text-xl leading-none">🍯</span>;
+    return <span aria-hidden="true" className="text-xl leading-none">🌼</span>;
+  };
+
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 flex items-center gap-2 text-sm font-bold text-primary">
+        <Grid2X2 aria-hidden="true" className="size-5 text-leaf-800" />
+        Category
+      </legend>
+      <span className="flex flex-col gap-2" role="radiogroup" aria-label="Category">
+        {options.map((option) => {
+          const selected = option.value === value;
+          return (
+            <button
+              key={option.value || "all"}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(option.value)}
+              className={`press inline-flex min-h-12 w-full items-center gap-3 rounded-2xl border px-4 text-left text-sm font-semibold transition-colors duration-fast ${
+                selected
+                  ? "border-leaf-700 bg-leaf-700 text-cream shadow-low"
+                  : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700 hover:bg-honey-tint/45"
+              }`}
+            >
+              {iconFor(option.label)}
+              <span className={selected ? "text-cream" : "text-ink"}>{option.label || "All"}</span>
             </button>
           );
         })}
@@ -157,8 +198,7 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
   const filterControls = (
     <div className="flex flex-col gap-6">
       {(!lockedCategory || showLockedCategoryFilter) && categories.length > 0 && (
-        <ChipGroup
-          label="Category"
+        <CategoryGroup
           value={f.category}
           options={[{ value: "", label: "All" }, ...categories.map((c) => ({ value: c.slug, label: c.name }))]}
           onChange={(v) => set("category", v)}

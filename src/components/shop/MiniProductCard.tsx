@@ -39,7 +39,7 @@ export function MiniProductCard({ product, label, showAdd = true, cardStyle = fa
           <Button
             label={added ? `Added ${product.name}` : `Add ${product.name} ${size} to cart`}
             className="min-h-12"
-            variant="secondary"
+            variant="primary"
             width="100%"
             icon={added ? <Check size={14} /> : <Plus size={14} />}
             onClick={(e) => {
@@ -58,12 +58,12 @@ export function MiniProductCard({ product, label, showAdd = true, cardStyle = fa
 }
 
 /** Horizontal snap rail on phones, grid from sm up. */
-export function ProductRail({ children, label, columns = 4 }: { children: React.ReactNode; label: string; columns?: 3 | 4 }) {
+export function ProductRail({ children, label, columns = 4, alignToContent = false }: { children: React.ReactNode; label: string; columns?: 3 | 4; alignToContent?: boolean }) {
   return (
     <div
       role="list"
       aria-label={label}
-      className={`no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 ${columns === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
+      className={`no-scrollbar ${alignToContent ? "mx-0 px-0" : "-mx-4 px-4"} flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 ${columns === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
     >
       {React.Children.map(children, (c) => (
         <div role="listitem" className="contents">

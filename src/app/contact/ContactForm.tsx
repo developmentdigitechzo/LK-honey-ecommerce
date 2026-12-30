@@ -84,12 +84,12 @@ export function ContactForm({ className = "" }: { className?: string }) {
 
   return (
     <form data-guide-clear onSubmit={submit} noValidate className={`flex flex-col gap-4 rounded-container border border-border bg-surface p-5 shadow-low sm:p-6 ${className}`}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextInput label="Name" placeholder="Enter your name" startIcon={<UserRound />} value={form.name} onChange={set("name")} isRequired autoComplete="name" width="100%" status={errors.name ? { type: "error", message: errors.name } : undefined} />
+      <div className="grid gap-5">
+        <TextInput label="Full name" placeholder="Your name" startIcon={<UserRound />} value={form.name} onChange={set("name")} isRequired autoComplete="name" width="100%" status={errors.name ? { type: "error", message: errors.name } : undefined} />
         <TextInput
-          label="Email"
+          label="Email address"
           type="email"
-          placeholder="Enter your email"
+          placeholder="you@example.com"
           startIcon={<Mail />}
           value={form.email}
           onChange={set("email")}
@@ -100,9 +100,9 @@ export function ContactForm({ className = "" }: { className?: string }) {
           status={errors.email ? { type: "error", message: errors.email } : undefined}
         />
         <TextInput
-          label="Mobile"
+          label="Phone number"
           type="tel"
-          placeholder="Enter your mobile number"
+          placeholder="10-digit mobile number"
           startIcon={<Phone />}
           value={form.phone}
           onChange={(v) => set("phone")(v.replace(/\D/g, "").slice(0, 10))}
@@ -112,15 +112,15 @@ export function ContactForm({ className = "" }: { className?: string }) {
           width="100%"
           status={errors.phone ? { type: "error", message: errors.phone } : undefined}
         />
-        <Selector label="Topic" startIcon={<List />} options={TOPICS} value={form.topic || null} placeholder="Select a topic" hasClear onChange={(v) => set("topic")(v || "")} width="100%" />
+        <Selector label="How can we help?" startIcon={<List />} options={TOPICS} value={form.topic || null} placeholder="Select a topic" hasClear onChange={(v) => set("topic")(v || "")} width="100%" />
       </div>
       <TextArea
         label="Message"
-        placeholder="Type your message here..."
+        placeholder="Tell us how we can help..."
         startIcon={<MessageSquare />}
         value={form.message}
         onChange={set("message")}
-        rows={3}
+        rows={5}
         isRequired
         maxLength={2000}
         width="100%"

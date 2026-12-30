@@ -90,7 +90,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
                   aria-checked={selected}
                   onClick={() => setSize(v.size)}
                   className={`press min-h-12 flex-1 whitespace-nowrap rounded-element border px-2 text-sm font-semibold transition-colors duration-fast motion-reduce:transition-none sm:max-w-24 ${
-                    selected ? "border-leaf-800 bg-leaf-800 text-cream" : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700"
+                    selected ? "border-leaf-700 bg-leaf-700 text-cream" : "border-champagne-500/60 bg-cream text-ink hover:border-leaf-700"
                   }`}
                 >
                   {v.size}

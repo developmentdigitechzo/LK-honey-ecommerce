@@ -15,6 +15,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* LK glass surfaces: rounded cream, white and surface cards share one quiet treatment site-wide. */
+@layer components {
+  :is(.rounded-2xl, .rounded-3xl, .rounded-page)[class*="bg-cream"],
+  :is(.rounded-2xl, .rounded-3xl, .rounded-page)[class*="bg-white"],
+  :is(.rounded-2xl, .rounded-3xl, .rounded-page)[class*="bg-surface"] {
+    background-color: color-mix(in srgb, var(--lk-cream) 88%, transparent);
+    border-color: color-mix(in srgb, var(--lk-champagne) 58%, transparent);
+    box-shadow: var(--shadow-med);
+    -webkit-backdrop-filter: blur(0.75rem) saturate(1.08);
+    backdrop-filter: blur(0.75rem) saturate(1.08);
+  }
+}
+
 /* --------------------------------------------------------------------------
    Base (lowest priority: shares Astryx's reset layer)
    -------------------------------------------------------------------------- */

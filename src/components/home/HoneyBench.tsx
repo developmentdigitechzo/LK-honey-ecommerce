@@ -24,10 +24,10 @@ import { BRAND } from "@/config/brand";
 const IMG = "/images/nuts";
 /** x / y / w are % of the jar box: where each piece comes to rest in the jar's mouth. */
 const NUTS = [
-  { id: "almond", name: "Almond", ta: "பாதாம்", img: "almond-a", x: 25, y: 13, w: 17, r: -38, note: "Firm and toasty. Keeps its crunch in honey." },
+  { id: "almond", name: "Almond", ta: "பாதாம்", img: "almond-a", x: 38, y: 7, w: 14, r: -38, note: "Firm and toasty. Keeps its crunch in honey." },
   { id: "cashew", name: "Cashew", ta: "முந்திரி", img: "cashew-a", x: 53, y: 14.5, w: 20, r: 24, note: "Soft, buttery and lightly sweet." },
   { id: "raisin", name: "Raisin", ta: "உலர் திராட்சை", img: "raisin-a", x: 47, y: 16, w: 11, r: -20, note: "Chewy. It swells as it soaks up honey." },
-  { id: "date", name: "Date", ta: "பேரீச்சம்பழம்", img: "date-a", x: 18, y: 5.5, w: 15, r: -14, note: "Soft and caramel-like. The sweetest bite in the jar." },
+  { id: "date", name: "Date", ta: "பேரீச்சம்பழம்", img: "date-a", x: 25, y: 7, w: 15, r: -14, note: "Soft and caramel-like. The sweetest bite in the jar." },
   { id: "fig", name: "Fig", ta: "அத்திப்பழம்", img: "fig-a", x: 50, y: 4, w: 19, r: 10, note: "Chewy, with tiny seeds that pop." },
   { id: "pumpkin", name: "Pumpkin seeds", ta: "பூசணி விதை", img: "pumpkin-a", x: 38, y: 18, w: 18, r: 4, note: "Small, green and crisp." },
 ] as const;

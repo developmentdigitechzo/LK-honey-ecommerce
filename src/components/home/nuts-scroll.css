@@ -132,7 +132,7 @@
 /* lid: slides in from the left, drops onto the rim, twists shut; a shine sweeps across */
 .lk-ns-lid {
   left: 10.2%;
-  top: 11.9%;
+  top: 14.5%;
   width: 79.6%;
   opacity: clamp(0, calc(var(--t-lid) * 12), 1);
   transform: translate(calc((1 - var(--e-in)) * -95%), calc((1 - var(--e-down)) * -60%));

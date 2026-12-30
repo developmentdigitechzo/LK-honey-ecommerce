@@ -16,11 +16,12 @@ export function HoneyBenefits({ hibiscus = false, tone = "white", homepage = fal
       <div className={`relative grid gap-6 lg:grid-cols-[1fr_1.5fr] lg:gap-16 ${homepage ? "z-20" : ""}`}>
         <div className="flex flex-col gap-5">
           <h2 className="lk-display-2 text-ink">What&apos;s good about honey</h2>
-          <div className={`relative aspect-[16/9] overflow-hidden rounded-page lg:aspect-[4/3] ${homepage ? "border border-champagne-500/45 shadow-med" : ""}`}>
-            <Image src="/images/scene/honeycomb.webp" alt="" fill sizes="(max-width: 1023px) 100vw, 40vw" className="object-cover" />
+          <div className={`group/honey relative aspect-[16/9] overflow-hidden rounded-page lg:aspect-[4/3] ${homepage ? "border-2 border-honey/90 shadow-med" : ""}`}>
+            <Image src="/images/scene/honeycomb.webp" alt="" fill sizes="(max-width: 1023px) 100vw, 40vw" className="object-cover transition-transform duration-500 ease-out group-hover/honey:scale-105 motion-reduce:transition-none" />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/2 z-10 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/60 to-transparent opacity-0 transition-all duration-700 group-hover/honey:left-full group-hover/honey:opacity-100 motion-reduce:transition-none" />
           </div>
         </div>
-        <div className={homepage ? "rounded-3xl border border-champagne-500/45 bg-cream/92 p-5 shadow-med backdrop-blur-sm sm:p-7" : ""}>
+        <div className={homepage ? "rounded-3xl border-2 border-honey-deep/45 bg-cream/92 p-5 shadow-med backdrop-blur-sm sm:p-7" : ""}>
           <dl className="m-0 grid gap-x-10 gap-y-6 sm:grid-cols-2">
             {items.map((b) => (
               <div key={b.title}>

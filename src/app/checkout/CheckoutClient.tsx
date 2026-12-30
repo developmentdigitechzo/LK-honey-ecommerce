@@ -129,16 +129,16 @@ function loadRazorpay(): Promise<boolean> {
 
 function SectionCard({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-champagne-500/45 bg-cream/95 p-5 shadow-low sm:p-6" aria-labelledby={`co-step-${n}`}>
-      <div className="flex items-center justify-between gap-3 border-b border-champagne-500/40 pb-4">
+    <section className="flex flex-col gap-5 rounded-3xl border border-honey/50 border-t-4 border-t-honey bg-gradient-to-br from-cream via-surface to-honey-tint/25 p-5 shadow-med sm:p-7" aria-labelledby={`co-step-${n}`}>
+      <div className="flex items-center justify-between gap-3 border-b border-champagne-500/45 pb-5">
         <div className="flex items-center gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-leaf-800 text-sm font-bold text-cream">{n}</span>
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-leaf-800 text-sm font-bold text-white ring-4 ring-honey-tint">{n.toString().padStart(2, "0")}</span>
           <Heading level={2} id={`co-step-${n}`} className="lk-display-4 text-leaf-950">
             {title}
           </Heading>
         </div>
         {done && (
-          <span className="flex items-center gap-1 text-success-text">
+          <span className="flex items-center gap-1 rounded-full bg-leaf-50 px-3 py-1 text-success-text">
             <Check size={18} aria-hidden />
             <Text size="sm" color="inherit">Done</Text>
           </span>
@@ -577,6 +577,7 @@ export function CheckoutClient() {
   const total = quote?.total;
   const payLabel = busy ? pay.step : method === "cod" ? "Place order" : total !== undefined ? `Pay ${formatINR(total)}` : "Pay now";
   const stepStatus = busy ? pay.step : !contactDone ? "Step 1 of 4: contact" : !addressDone ? "Step 2 of 4: address" : !quote ? "Step 3 of 4: delivery" : "Step 4 of 4: payment";
+  const activeStepIndex = !contactDone ? 0 : !addressDone ? 1 : !quote ? 2 : 3;
 
   const summary = (
     <div className="flex flex-col gap-4">
@@ -600,12 +601,11 @@ export function CheckoutClient() {
       <section className="relative isolate mb-5 min-h-[180px] overflow-hidden rounded-3xl border border-champagne-500/45 bg-cream shadow-low">
         <Image src="/images/hero/bg-desktop.webp" alt="" fill sizes="100vw" priority className="-z-20 object-cover object-center" />
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-cream/92 via-cream/75 to-cream/35" />
-        <div className="relative z-20 flex min-h-[180px] items-center justify-between gap-3 px-5 py-5 sm:px-7">
+        <div className="relative z-20 flex min-h-[180px] flex-col items-start justify-center gap-4 px-5 py-5 sm:px-7">
           <div>
             <span className="text-sm font-semibold uppercase tracking-[0.16em] text-honey-deep">Secure checkout</span>
             <Heading level={1} className="lk-display-1 mt-1 text-leaf-950">Checkout</Heading>
           </div>
-          <Button label="Back to cart" variant="ghost" className="min-h-12" href="/cart" as={Link} />
         </div>
       </section>
 
@@ -632,19 +632,22 @@ export function CheckoutClient() {
       )}
 
       {/* progress */}
-      <ol className="mb-5 grid grid-cols-4 gap-2 rounded-3xl border border-champagne-500/45 bg-cream/90 p-3 shadow-low" aria-label="Checkout progress">
+      <ol className="mb-6 flex items-start rounded-3xl border border-honey/45 bg-gradient-to-r from-cream via-surface to-honey-tint/35 px-2 py-4 shadow-low sm:px-5" aria-label="Checkout progress">
         {[
           { label: "Contact", ok: contactDone },
           { label: "Address", ok: addressDone },
           { label: "Delivery", ok: contactDone && addressDone && !!quote },
           { label: "Payment", ok: false },
         ].map((s, i) => (
-          <li key={s.label} className="flex flex-col gap-1.5">
-            <span className={`h-1 rounded-full transition-colors duration-medium ${s.ok ? "bg-leaf-800" : "bg-champagne-500/45"}`} aria-hidden />
-            <Text size="sm" weight={s.ok ? "semibold" : "normal"} color={s.ok ? "primary" : "secondary"}>
-              {`${i + 1}. ${s.label}`}
-              {s.ok ? <span className="sr-only"> (done)</span> : null}
-            </Text>
+          <li key={s.label} className="relative flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+            {i > 0 && <span aria-hidden="true" className={`absolute left-0 right-1/2 top-4 h-0.5 ${i <= activeStepIndex ? "bg-leaf-700" : "bg-champagne-500/45"}`} />}
+            {i < 3 && <span aria-hidden="true" className={`absolute left-1/2 right-0 top-4 h-0.5 ${i < activeStepIndex ? "bg-leaf-700" : "bg-champagne-500/45"}`} />}
+            <span className={`relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold ${s.ok ? "border-leaf-700 bg-leaf-700 text-white" : i === activeStepIndex ? "border-leaf-700 bg-leaf-700 text-white ring-4 ring-honey-tint" : "border-champagne-500/60 bg-cream text-secondary"}`} aria-hidden>
+              {s.ok ? <Check className="size-4" /> : i + 1}
+            </span>
+            <span className={`text-xs sm:text-sm ${i === activeStepIndex ? "font-bold text-leaf-900" : s.ok ? "font-semibold text-ink" : "text-secondary"}`}>
+              {s.label}
+            </span>
           </li>
         ))}
       </ol>

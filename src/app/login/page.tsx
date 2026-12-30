@@ -26,8 +26,9 @@ function LoginFallback() {
 export default function LoginPage() {
   return (
     <PageShell>
-      <section className="px-4 pb-16 pt-6 sm:px-6 md:py-16">
-        <div>
+      <section className="relative isolate flex min-h-[70vh] items-center overflow-hidden bg-gradient-to-br from-cream via-honey-tint/45 to-leaf-50 px-4 py-10 sm:px-6 md:py-16">
+        <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-0 -z-10 size-72 rounded-full bg-honey-tint/45 blur-3xl" />
+        <div className="w-full">
           <Suspense fallback={<LoginFallback />}>
             <LoginClient />
           </Suspense>

@@ -10,6 +10,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { BRAND } from "@/config/brand";
+import { Logo } from "@/components/brand/Logo";
 
 type Mode = "login" | "signup" | "forgot" | "reset";
 
@@ -166,34 +167,38 @@ export function LoginClient() {
 
   return (
     <div className="mx-auto w-full max-w-md">
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <h1 className="lk-display-1 text-ink">{title}</h1>
-          <p className="m-0 text-sm text-secondary">
+      <div className="relative overflow-hidden rounded-3xl border border-champagne-500/55 bg-cream/95 p-5 shadow-med sm:p-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 size-48 rounded-full bg-honey-tint/80 blur-2xl" />
+        <div className="relative flex flex-col gap-5">
+          <Logo size="md" withWordmark showTagline href="/" />
+          <div className="h-px bg-gradient-to-r from-honey/60 via-champagne-500/45 to-transparent" />
+          <div className="flex flex-col gap-1">
+            <h1 className="lk-display-2 text-ink">{title}</h1>
+            <p className="m-0 text-sm leading-relaxed text-secondary">
             {mode === "forgot" ? "We'll email you a reset link." : `Track orders and check out faster at ${BRAND.shortName}.`}
-          </p>
-        </div>
+            </p>
+          </div>
 
-        {(mode === "login" || mode === "signup") && (
-          <SegmentedControl label="Sign in or sign up" value={mode} onChange={(v) => switchMode(v as Mode)} layout="fill">
-            <SegmentedControlItem value="login" label="Log in" />
-            <SegmentedControlItem value="signup" label="Sign up" />
-          </SegmentedControl>
-        )}
+          {(mode === "login" || mode === "signup") && (
+            <SegmentedControl label="Sign in or sign up" value={mode} onChange={(v) => switchMode(v as Mode)} layout="fill">
+              <SegmentedControlItem value="login" label="Log in" />
+              <SegmentedControlItem value="signup" label="Sign up" />
+            </SegmentedControl>
+          )}
 
-        {error && (
-          <p role="alert" className="m-0 rounded-element bg-error-muted px-3 py-2 text-sm text-error-text">
-            {error}
-          </p>
-        )}
-        {success && (
-          <p role="status" className="m-0 flex items-center gap-2 rounded-element bg-success-muted px-3 py-2 text-sm text-success-text">
-            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-            {success}
-          </p>
-        )}
+          {error && (
+            <p role="alert" className="m-0 rounded-element bg-error-muted px-3 py-2 text-sm text-error-text">
+              {error}
+            </p>
+          )}
+          {success && (
+            <p role="status" className="m-0 flex items-center gap-2 rounded-element bg-success-muted px-3 py-2 text-sm text-success-text">
+              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+              {success}
+            </p>
+          )}
 
-        <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+          <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           {mode === "signup" && (
             <TextInput label="Full name" value={fullName} onChange={setFullName} autoComplete="name" startIcon={<User className="size-4" />} width="100%" />
           )}
@@ -254,22 +259,23 @@ export function LoginClient() {
             isLoading={loading}
             label={{ login: "Log in", signup: "Create account", forgot: "Send reset link", reset: "Update password" }[mode]}
           />
-        </form>
+          </form>
 
-        {(mode === "login" || mode === "signup") && (
-          <>
-            <div className="flex items-center gap-3 text-xs text-secondary">
-              <span className="h-px flex-1 bg-border" />
-              or
-              <span className="h-px flex-1 bg-border" />
-            </div>
-            <Button label="Continue with Google" variant="secondary" size="lg" width="100%" icon={<GoogleGlyph />} onClick={google} isDisabled={loading} />
-          </>
-        )}
+          {(mode === "login" || mode === "signup") && (
+            <>
+              <div className="flex items-center gap-3 text-xs text-secondary">
+                <span className="h-px flex-1 bg-border" />
+                or
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <Button label="Continue with Google" variant="secondary" size="lg" width="100%" icon={<GoogleGlyph />} onClick={google} isDisabled={loading} />
+            </>
+          )}
 
-        {(mode === "forgot" || mode === "reset") && (
-          <Button label="Back to log in" variant="ghost" onClick={() => switchMode("login")} />
-        )}
+          {(mode === "forgot" || mode === "reset") && (
+            <Button label="Back to log in" variant="ghost" onClick={() => switchMode("login")} />
+          )}
+        </div>
       </div>
       <p className="m-0 mt-4 text-center text-xs text-secondary">
         By continuing you agree to our{" "}

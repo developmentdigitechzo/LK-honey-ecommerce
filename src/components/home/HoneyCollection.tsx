@@ -25,11 +25,11 @@ function CollectionCard({ product, index }: { product: Product; index: number })
   return (
     <Reveal delay={index * 80} className="h-full">
       <article className="group relative flex h-full flex-col">
-        <Link href={href} className="relative block aspect-[4/5] overflow-hidden rounded-container bg-[var(--lk-leaf-tint)]">
+        <Link href={href} className="group/image relative block aspect-[4/5] overflow-hidden rounded-container bg-[var(--lk-leaf-tint)]">
           <span className="absolute inset-0 flex items-center justify-center p-4 sm:p-6">
             {image ? (
               <>
-              <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover" />
+              <Image src={image} unoptimized={isRemoteImage(image)} alt={product.name} fill sizes="(max-width: 767px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover/image:scale-105 motion-reduce:transition-none" />
               </>
             ) : (
               <>
@@ -37,6 +37,7 @@ function CollectionCard({ product, index }: { product: Product; index: number })
               </>
             )}
           </span>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/2 z-10 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/55 to-transparent opacity-0 transition-all duration-700 group-hover/image:left-full group-hover/image:opacity-100 group-focus-visible/image:left-full group-focus-visible/image:opacity-100 motion-reduce:transition-none" />
           <LabelSeal slug={product.slug} className="absolute bottom-2 right-2" />
           {enquiry && (
             <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 text-xs font-semibold text-cream">

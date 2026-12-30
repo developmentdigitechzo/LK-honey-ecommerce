@@ -36,7 +36,7 @@ export function RecentlyViewed({ currentId, limit = 4 }: { currentId?: string; l
       <Heading level={2} id="recent-h" className="lk-display-3">
         Recently viewed
       </Heading>
-      <ProductRail label="Recently viewed">
+      <ProductRail label="Recently viewed" alignToContent>
         {items.map((p) => (
           <MiniProductCard key={p.id} product={p} />
         ))}

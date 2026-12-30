@@ -88,7 +88,7 @@ export function CartClient() {
               Your cart
             </div>
             <Heading level={1} className="lk-display-1 text-leaf-950">{`Your cart (${totalItems})`}</Heading>
-            <p className="mb-0 mt-2 text-base leading-relaxed text-ink sm:text-lg">Good choices for a healthier life.</p>
+            <p className="mb-0 mt-2 text-base leading-relaxed text-[#102817] sm:text-lg">Good choices for a healthier life.</p>
           </div>
         </div>
       </section>

@@ -22,12 +22,14 @@ export function GiftingBand({ image }: { image: string | null }) {
         </div>
         <div className="relative mx-auto w-full max-w-md md:max-w-none">
           {image ? (
-            <div className="relative aspect-square overflow-hidden rounded-container">
-              <Image src={image} unoptimized={isRemoteImage(image)} alt={`${BRAND.name} honey as a gift`} fill sizes="(max-width: 767px) 80vw, 30vw" className="object-cover" />
+            <div className="group/gift relative aspect-square overflow-hidden rounded-container border-2 border-honey/90 shadow-med">
+              <Image src={image} unoptimized={isRemoteImage(image)} alt={`${BRAND.name} honey as a gift`} fill sizes="(max-width: 767px) 80vw, 30vw" className="object-cover transition-transform duration-500 ease-out group-hover/gift:scale-105 motion-reduce:transition-none" />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/2 z-10 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/60 to-transparent opacity-0 transition-all duration-700 group-hover/gift:left-full group-hover/gift:opacity-100 motion-reduce:transition-none" />
             </div>
           ) : (
-            <div className="relative aspect-[4/3] overflow-hidden rounded-container">
-              <Image src="/images/scene/gift.webp" alt="" fill sizes="(max-width: 767px) 100vw, 40vw" className="object-cover" />
+            <div className="group/gift relative aspect-[4/3] overflow-hidden rounded-container border-2 border-honey/90 shadow-med">
+              <Image src="/images/scene/gift.webp" alt="" fill sizes="(max-width: 767px) 100vw, 40vw" className="object-cover transition-transform duration-500 ease-out group-hover/gift:scale-105 motion-reduce:transition-none" />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/2 z-10 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/60 to-transparent opacity-0 transition-all duration-700 group-hover/gift:left-full group-hover/gift:opacity-100 motion-reduce:transition-none" />
             </div>
           )}
         </div>

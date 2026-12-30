@@ -51,7 +51,7 @@ function WishlistLink({ light = false }: { light?: boolean }) {
   const n = isHydrated ? wishlistCount : 0;
   return (
     <span className="relative inline-flex">
-      <IconButton label={n > 0 ? `Wishlist, ${n} saved` : "Wishlist"} tooltip="Wishlist" variant="ghost" href="/wishlist" as={Link} icon={<Heart className="size-5" />} className={`max-lg:size-12 ${light ? "text-cream" : ""}`} />
+      <IconButton label={n > 0 ? `Wishlist, ${n} saved` : "Wishlist"} tooltip="Wishlist" variant="ghost" href="/wishlist" as={Link} icon={<Heart className="size-6 lg:size-5" />} className={`max-lg:size-12 ${light ? "text-cream" : ""}`} />
       {n > 0 && (
         <span
           aria-hidden="true"
@@ -183,7 +183,6 @@ export function Header({ overlay = false, overlayTone = "dark" }: HeaderProps) {
               <button type="button" onClick={openSearch} aria-haspopup="dialog" aria-keyshortcuts="/" className="lk-sf-open" data-light={lightText || undefined}>
                 <CombSearchIcon />
                 Search
-                <kbd aria-hidden="true">/</kbd>
               </button>
             </span>
             <WishlistLink light={lightText} />

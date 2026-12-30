@@ -28,11 +28,12 @@ const POLICIES = [
 
 const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.contact.mapsQuery)}`;
 
-const CONTACT_LINK = "press flex min-h-12 items-center justify-center gap-2 rounded-element border border-ink-soft px-3 text-sm font-semibold text-cream no-underline hover:border-cream";
+const CONTACT_LINK = "press flex min-h-12 items-center justify-center gap-2 rounded-element border border-ink-soft px-3 text-sm font-semibold text-cream no-underline transition-colors hover:border-cream/70 hover:bg-cream/5";
 
 /** Site footer (server component). Socials and licence numbers appear only once set in src/config/brand.ts. */
 export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } = {}) {
   const { contact, social, legal } = BRAND;
+  const addressParts = fullAddress().split(`${contact.city}, `);
   const socials = [
     { href: social.instagram, label: "Instagram", Icon: Instagram },
     { href: social.facebook, label: "Facebook", Icon: Facebook },
@@ -41,7 +42,7 @@ export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } =
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-auto w-full bg-ink text-cream">
+    <footer className="mt-auto w-full border-t-2 border-honey/80 bg-ink text-cream">
       <LkThemeProvider mode="dark">
         <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
           <div className="grid gap-6 lg:grid-cols-12 lg:gap-10">
@@ -67,9 +68,9 @@ export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } =
                     </a>
                   </li>
                 </ul>
-                <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center gap-2 text-sm text-cream/80 underline underline-offset-4 hover:text-cream">
-                  <MapPin aria-hidden="true" className="size-4 shrink-0" />
-                  {fullAddress()}
+                <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-start gap-2 text-sm text-cream/80 no-underline hover:text-cream">
+                  <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  {addressParts.length > 1 ? <>{addressParts[0]}<br />{contact.city}, {addressParts.slice(1).join(`${contact.city}, `)}</> : fullAddress()}
                 </a>
               </address>
               {socials.length > 0 && (
@@ -91,12 +92,20 @@ export function Footer({ showNewsletter = true }: { showNewsletter?: boolean } =
           </div>
 
           {showNewsletter && (
-            <div className="mt-6 flex flex-col gap-2 border-t border-ink-soft pt-6 md:flex-row md:items-center md:justify-between md:gap-6">
-              <p className="m-0 text-base font-semibold text-cream">New harvests and offers, by email</p>
-              <div className="w-full md:max-w-md">
+            <section aria-labelledby="footer-newsletter-title" className="mt-8 grid gap-4 rounded-3xl border border-champagne/25 bg-ink-soft/55 p-4 shadow-low sm:p-6 md:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] md:items-center md:gap-8">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-honey text-ink">
+                  <Mail aria-hidden="true" className="size-5" />
+                </span>
+                <div>
+                  <h2 id="footer-newsletter-title" className="m-0 text-lg font-semibold text-cream">Fresh from LK Honey</h2>
+                  <p className="m-0 mt-1 text-sm leading-relaxed text-cream/75">New harvests and offers, sent by email.</p>
+                </div>
+              </div>
+              <div className="w-full">
                 <NewsletterForm source="footer" />
               </div>
-            </div>
+            </section>
           )}
 
           <div className="mt-6 flex flex-col gap-1 border-t border-ink-soft pt-4 text-xs text-cream/70 md:flex-row md:justify-between">
