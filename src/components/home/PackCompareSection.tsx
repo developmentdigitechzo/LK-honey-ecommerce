@@ -28,10 +28,10 @@ export function PackCompareSection({ products }: { products: Product[] }) {
             <Scale aria-hidden="true" className="size-4" />
             Choose your honey
           </span>
-          <h2 id="pack-compare-title" className="lk-display-2 mb-2 mt-4 text-leaf-950">
-            Compare the <em className="text-honey-deep">packs</em>
+          <h2 id="pack-compare-title" className="lk-display-2 mb-2 mt-4 text-white">
+            Compare the <em className="text-white">packs</em>
           </h2>
-          <p className="m-0 max-w-lg text-base leading-relaxed text-ink sm:text-lg">
+          <p className="m-0 max-w-lg text-base leading-relaxed text-white sm:text-lg">
             Compare the listed pack prices and price per 100 g to find a size that suits you.
           </p>
         </div>
