@@ -86,3 +86,4 @@ src/data/session-secret*
 /playwright/.cache/
 /playwright/.auth/
 tests/e2e/screenshots/
+.vercel
