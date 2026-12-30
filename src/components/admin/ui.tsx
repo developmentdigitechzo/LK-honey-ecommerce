@@ -180,7 +180,7 @@ export const PageHead: React.FC<{ title: string; sub?: string; action?: React.Re
   <VStack gap={3} className="admin-pagehead px-5 py-4 sm:px-7 sm:py-6">
     <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap" className="relative z-10">
       <VStack gap={1} className="min-w-0">
-        <Text type="supporting" size="xs" weight="semibold" className="admin-pagehead-eyebrow">LK HONEY · STORE DESK</Text>
+        <Text type="supporting" weight="semibold" className="admin-pagehead-eyebrow">LK HONEY · STORE DESK</Text>
         <Heading level={1} className="text-2xl font-bold text-primary sm:text-3xl">{title}</Heading>
         {sub && <Text color="secondary" className="max-w-3xl">{sub}</Text>}
       </VStack>
