@@ -19,19 +19,28 @@ export function PackCompareSection({ products }: { products: Product[] }) {
   if (!comparisons.length) return null;
 
   return (
-    <section aria-labelledby="pack-compare-title" className="relative isolate overflow-hidden bg-cream py-10 sm:py-14 lg:py-20">
+    <section
+      aria-labelledby="pack-compare-title"
+      className="relative isolate overflow-hidden py-10 sm:py-14 lg:py-20"
+    >
       <Image src="/images/hero/bg-desktop.webp" alt="" fill sizes="100vw" className="-z-20 object-cover object-center" />
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-cream/92 via-cream/82 to-cream/55" />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10"
+        style={{
+          background: "linear-gradient(90deg, rgba(250, 248, 225, 0.96), rgba(220, 238, 190, 0.85))",
+        }}
+      />
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-7 max-w-xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-leaf-700/15 bg-cream/85 px-3 py-1.5 text-sm font-semibold text-leaf-800">
             <Scale aria-hidden="true" className="size-4" />
             Choose your honey
           </span>
-          <h2 id="pack-compare-title" className="lk-display-2 mb-2 mt-4 text-white">
-            Compare the <em className="text-white">packs</em>
+          <h2 id="pack-compare-title" className="lk-display-2 mb-2 mt-4 text-[#173D20]">
+            Compare the <em className="text-[#C58A16]">packs</em>
           </h2>
-          <p className="m-0 max-w-lg text-base leading-relaxed text-white sm:text-lg">
+          <p className="m-0 max-w-lg text-base leading-relaxed text-[#354B36] sm:text-lg">
             Compare the listed pack prices and price per 100 g to find a size that suits you.
           </p>
         </div>
