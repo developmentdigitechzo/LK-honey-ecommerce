@@ -59,6 +59,8 @@ type Form = {
   pincode: string;
 };
 type Field = keyof Form;
+type CheckoutStep = 1 | 2 | 3 | 4;
+const STEP_LABELS = ["Contact", "Address", "Delivery", "Payment"] as const;
 type Errors = Partial<Record<Field, string>>;
 
 const EMPTY: Form = { fullName: "", phone: "", email: "", address: "", city: "", state: "", pincode: "" };
@@ -129,10 +131,10 @@ function loadRazorpay(): Promise<boolean> {
 
 function SectionCard({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-honey/50 border-t-4 border-t-honey bg-gradient-to-br from-cream via-surface to-honey-tint/25 p-5 shadow-med sm:p-7" aria-labelledby={`co-step-${n}`}>
-      <div className="flex items-center justify-between gap-3 border-b border-champagne-500/45 pb-5">
+    <section className="flex flex-col gap-5 rounded-3xl border border-champagne-500/55 border-t-4 border-t-honey bg-gradient-to-br from-white/95 via-cream/95 to-honey-tint/35 p-5 shadow-med sm:p-7" aria-labelledby={`co-step-${n}`}>
+      <div className="flex items-center justify-between gap-3 border-b border-champagne-500/55 pb-5">
         <div className="flex items-center gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-leaf-800 text-sm font-bold text-white ring-4 ring-honey-tint">{n.toString().padStart(2, "0")}</span>
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-base font-extrabold text-white shadow-low ring-4 ring-honey-tint" style={{ backgroundColor: "var(--color-text-green)", color: "#fff" }}>{n}</span>
           <Heading level={2} id={`co-step-${n}`} className="lk-display-4 text-leaf-950">
             {title}
           </Heading>
@@ -193,6 +195,7 @@ export function CheckoutClient() {
   const [giftNote, setGiftNote] = useState("");
   const [serverErrors, setServerErrors] = useState<Errors>({});
   const [method, setMethod] = useState<"online" | "cod">("online");
+  const [currentStep, setCurrentStep] = useState<CheckoutStep>(1);
   const [coupon, setCoupon] = useState("");
   const [saved, setSaved] = useState<{ name?: string; phone?: string; email?: string; address?: string } | null>(null);
   const [pay, setPay] = useState<PayState>({ kind: "idle" });
@@ -277,6 +280,25 @@ export function CheckoutClient() {
     if (serverErrors[k]) setServerErrors((e) => ({ ...e, [k]: undefined }));
   };
   const blur = (k: Field) => () => setTouched((t) => ({ ...t, [k]: true }));
+  const openStep = (step: CheckoutStep) => {
+    setCurrentStep(step);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const continueTo = (fields: Field[], step: CheckoutStep) => {
+    setTouched((current) => {
+      const next = { ...current };
+      fields.forEach((field) => { next[field] = true; });
+      return next;
+    });
+    const firstInvalid = fields.find((field) => errors[field]);
+    if (firstInvalid) {
+      const field = document.querySelector<HTMLElement>(`[data-field="${firstInvalid}"] input, [data-field="${firstInvalid}"] textarea, [data-field="${firstInvalid}"] button`);
+      field?.focus();
+      field?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    openStep(step);
+  };
   const contactDone = CONTACT.every((k) => !errors[k]);
   const addressDone = ADDRESS.every((k) => !errors[k]);
 
@@ -431,6 +453,7 @@ export function CheckoutClient() {
   const explain = (r: ApiError) => {
     const code = r.code || "";
     if (code === "invalid_state") {
+      setCurrentStep(2);
       setSubmitted(true);
       setServerErrors((e) => ({ ...e, state: r.error }));
       setPay({ kind: "error", message: r.error });
@@ -576,8 +599,8 @@ export function CheckoutClient() {
   const busy = pay.kind === "busy";
   const total = quote?.total;
   const payLabel = busy ? pay.step : method === "cod" ? "Place order" : total !== undefined ? `Pay ${formatINR(total)}` : "Pay now";
-  const stepStatus = busy ? pay.step : !contactDone ? "Step 1 of 4: contact" : !addressDone ? "Step 2 of 4: address" : !quote ? "Step 3 of 4: delivery" : "Step 4 of 4: payment";
-  const activeStepIndex = !contactDone ? 0 : !addressDone ? 1 : !quote ? 2 : 3;
+  const stepStatus = busy ? pay.step : `Step ${currentStep} of 4: ${STEP_LABELS[currentStep - 1].toLowerCase()}`;
+  const activeStepIndex = currentStep - 1;
 
   const summary = (
     <div className="flex flex-col gap-4">
@@ -597,6 +620,15 @@ export function CheckoutClient() {
   );
 
   return (
+    <div
+      className="min-h-full"
+      style={{
+        backgroundImage: "linear-gradient(color-mix(in srgb, var(--color-background-body) 65%, transparent), color-mix(in srgb, var(--color-background-body) 65%, transparent)), url('/images/nuts/Dreamy%20Honey%20Garden%20Bokeh%20Banner.webp')",
+        backgroundAttachment: "fixed",
+        backgroundPosition: "center",
+        backgroundSize: "cover",
+      }}
+    >
     <PageContainer>
       <section className="relative isolate mb-5 min-h-[180px] overflow-hidden rounded-3xl border border-champagne-500/45 bg-cream shadow-low">
         <Image src="/images/hero/bg-desktop.webp" alt="" fill sizes="100vw" priority className="-z-20 object-cover object-center" />
@@ -632,22 +664,23 @@ export function CheckoutClient() {
       )}
 
       {/* progress */}
-      <ol className="mb-6 flex items-start rounded-3xl border border-honey/45 bg-gradient-to-r from-cream via-surface to-honey-tint/35 px-2 py-4 shadow-low sm:px-5" aria-label="Checkout progress">
+      <ol className="mb-7 flex items-start px-2 pb-2 pt-2 sm:px-5" aria-label="Checkout progress">
         {[
-          { label: "Contact", ok: contactDone },
-          { label: "Address", ok: addressDone },
-          { label: "Delivery", ok: contactDone && addressDone && !!quote },
+          { label: "Contact", ok: currentStep > 1 && contactDone },
+          { label: "Address", ok: currentStep > 2 && addressDone },
+          { label: "Delivery", ok: currentStep > 3 && contactDone && addressDone && !!quote },
           { label: "Payment", ok: false },
         ].map((s, i) => (
-          <li key={s.label} className="relative flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
-            {i > 0 && <span aria-hidden="true" className={`absolute left-0 right-1/2 top-4 h-0.5 ${i <= activeStepIndex ? "bg-leaf-700" : "bg-champagne-500/45"}`} />}
-            {i < 3 && <span aria-hidden="true" className={`absolute left-1/2 right-0 top-4 h-0.5 ${i < activeStepIndex ? "bg-leaf-700" : "bg-champagne-500/45"}`} />}
-            <span className={`relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold ${s.ok ? "border-leaf-700 bg-leaf-700 text-white" : i === activeStepIndex ? "border-leaf-700 bg-leaf-700 text-white ring-4 ring-honey-tint" : "border-champagne-500/60 bg-cream text-secondary"}`} aria-hidden>
+          <li key={s.label} aria-current={i === activeStepIndex ? "step" : undefined} className="relative flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+            {i > 0 && <span aria-hidden="true" className={`absolute left-0 right-1/2 top-5 h-0.5 ${i <= activeStepIndex ? "bg-leaf-700" : "bg-champagne-500/55"}`} />}
+            {i < 3 && <span aria-hidden="true" className={`absolute left-1/2 right-0 top-5 h-0.5 ${i < activeStepIndex ? "bg-leaf-700" : "bg-champagne-500/55"}`} />}
+            <span className={`relative z-10 inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold shadow-low ${s.ok ? "border-leaf-700 bg-leaf-700 text-white" : i === activeStepIndex ? "border-leaf-700 bg-leaf-700 text-white ring-4 ring-honey-tint" : "border-champagne-500/70 bg-cream text-leaf-900"}`} aria-hidden>
               {s.ok ? <Check className="size-4" /> : i + 1}
             </span>
-            <span className={`text-xs sm:text-sm ${i === activeStepIndex ? "font-bold text-leaf-900" : s.ok ? "font-semibold text-ink" : "text-secondary"}`}>
+            <span className={`text-xs sm:text-sm ${i === activeStepIndex ? "font-bold text-leaf-900" : s.ok ? "font-semibold text-ink" : "font-medium text-secondary"}`}>
               {s.label}
             </span>
+            {i === activeStepIndex && <span aria-hidden="true" className="absolute -bottom-2 h-0.5 w-12 rounded-full bg-leaf-700 sm:w-16" />}
           </li>
         ))}
       </ol>
@@ -679,6 +712,7 @@ export function CheckoutClient() {
             placeOrder();
           }}
         >
+          {currentStep === 1 && (
           <SectionCard n={1} title="Contact" done={contactDone}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2" data-field="fullName">
@@ -732,8 +766,13 @@ export function CheckoutClient() {
                 </div>
               </div>
             </div>
+            <div className="flex justify-end border-t border-border pt-4">
+              <Button type="button" label="Continue to address" variant="primary" size="lg" onClick={() => continueTo(CONTACT, 2)} />
+            </div>
           </SectionCard>
+          )}
 
+          {currentStep === 2 && (
           <SectionCard n={2} title="Delivery address" done={addressDone}>
             {saved?.address && (
               <Button
@@ -811,8 +850,14 @@ export function CheckoutClient() {
                 />
               )}
             </div>
+            <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-4">
+              <Button type="button" label="Back to contact" variant="secondary" onClick={() => openStep(1)} />
+              <Button type="button" label="Continue to delivery" variant="primary" size="lg" onClick={() => continueTo(ADDRESS, 3)} />
+            </div>
           </SectionCard>
+          )}
 
+          {currentStep === 3 && (
           <SectionCard n={3} title="Delivery" done={!!quote}>
             {quoteState.status === "loading" && !quote ? (
               <span className="flex items-center gap-2">
@@ -852,9 +897,18 @@ export function CheckoutClient() {
                 Delivery is worked out as you fill in your details.
               </Text>
             )}
+            <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-4">
+              <Button type="button" label="Back to address" variant="secondary" onClick={() => openStep(2)} />
+              <Button type="button" label="Continue to payment" variant="primary" size="lg" isDisabled={!quote || unavailableItems.length > 0 || busy} onClick={() => openStep(4)} />
+            </div>
           </SectionCard>
+          )}
 
+          {currentStep === 4 && (
           <SectionCard n={4} title="Payment" done={false}>
+            <div className="flex justify-start">
+              <Button type="button" label="Back to delivery" variant="secondary" isDisabled={busy || pay.kind === "verify_failed"} onClick={() => openStep(3)} />
+            </div>
             <div className="rounded-2xl border border-champagne-500/45 bg-white/75 p-3">
               <RadioList label="Payment method" isLabelHidden value={method} onChange={(v) => setMethod(v as "online" | "cod")}>
                 <RadioListItem value="online" label="Pay online" description="UPI, cards, net banking and wallets via Razorpay" />
@@ -963,6 +1017,7 @@ export function CheckoutClient() {
               />
             )}
           </SectionCard>
+          )}
         </form>
 
         <aside className="hidden lg:block" aria-label="Order summary">
@@ -992,6 +1047,7 @@ export function CheckoutClient() {
         ))}
       </div>
     </PageContainer>
+    </div>
   );
 }
 
