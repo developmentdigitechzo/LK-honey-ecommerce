@@ -246,6 +246,11 @@ export function CatalogBrowser({ products, categories, initial, lockedCategory, 
           </div>
         </div>
 
+        <aside aria-label="Shop filters" className="flex flex-col gap-5 rounded-3xl border border-champagne-500/45 bg-surface/90 p-5 shadow-low lg:hidden">
+          {filterControls}
+          {activeCount > 0 && <Button label="Clear filters" variant="ghost" icon={<X size={16} />} onClick={reset} />}
+        </aside>
+
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
           <Text size="sm" color="secondary">
             {`${results.length} product${results.length === 1 ? "" : "s"}`}
